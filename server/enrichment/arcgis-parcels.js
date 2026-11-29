@@ -933,9 +933,10 @@ const COUNTY_ARCGIS_REGISTRY = {
     endpoint: 'https://services.arcgis.com/f5HgUpxURgEzTccH/arcgis/rest/services/Pinellas_ParcelPropertyInfo/FeatureServer/0/query',
     apnField: 'PARCELID',
     landUseField: 'PROPERTY_USE',
-    assessedTotalField: 'CNTY_TAXABLE_VALUE',
+    assessedTotalField: null,
     assessedLandField: 'JUST_LAND',
     assessedImprvField: 'JUST_BUILDING',
+    sumLandAndImprvForTotal: true,
     legalDescField: 'LEGAL',
     situsAddressField: 'SITE_ADDRESS'
   },

@@ -259,6 +259,9 @@ function evaluateHoaSuperLien(params = {}) {
       warnings.push(
         `NEVADA TRUE SUPER-PRIORITY (NRS 116.3116): Nevada 9-month HOA super-priority assessment primes first deed of trust and EXTINGUISHES prior first mortgage upon foreclosure (SFR Investments Pool 1 v. U.S. Bank, 334 P.3d 408). Winning bidder takes free and clear of senior mortgage.`
       );
+      warnings.push(
+        `FEDERAL FORECLOSURE BAR & REDEMPTION CAVEATS (12 U.S.C. § 4617(j)(3) / NRS 116.31166): Fannie Mae, Freddie Mac, and FHA-insured first mortgages are NOT extinguished without FHFA/agency consent, a pre-sale super-priority tender preserves the 1st mortgage, and NRS 116.31166 grants a 60-day post-sale redemption right.`
+      );
     } else if (isSuperPriorityState) {
       seniorMortgageExtinguished = false;
       riskRating = 'SUPER_PRIORITY_ASSESSMENT';
@@ -323,14 +326,16 @@ function evaluateHoaSuperLien(params = {}) {
       // 4 months or $1,200, whichever is less
       estimatedSuperLienAmount = Math.min(rawDues * 4, 1200);
     } else if (state === 'FL') {
+      const isFirstMortgagee = params.isFirstMortgagee !== false;
       const rawDebt = params.originalMortgageDebt;
       const hasValidDebt = typeof rawDebt === 'number' && Number.isFinite(rawDebt) && rawDebt > 0;
-      if (hasValidDebt) {
-        // Lesser of 12 months assessments or 1% of original mortgage debt
-        estimatedSuperLienAmount = Math.min(rawDues * 12, rawDebt * 0.01);
+      const rawArrears = params.totalUnpaidAssessments;
+      const hasValidArrears = typeof rawArrears === 'number' && Number.isFinite(rawArrears) && rawArrears > 0;
+      if (isFirstMortgagee) {
+        estimatedSuperLienAmount = hasValidDebt ? Math.min(rawDues * 12, rawDebt * 0.01) : rawDues * 12;
       } else {
-        // 12 months assessments (subject to 1% debt safe harbor ceiling if debt known)
-        estimatedSuperLienAmount = rawDues * 12;
+        // 3rd-party auction investor inherits full unpaid assessments without 1st-mortgagee safe harbor
+        estimatedSuperLienAmount = hasValidArrears ? rawArrears : rawDues * 12;
       }
     } else if (isSuperPriorityState) {
       estimatedSuperLienAmount = rawDues * statutoryCapMonths;
@@ -339,10 +344,18 @@ function evaluateHoaSuperLien(params = {}) {
     }
   }
 
+  const flIsFirstMortgagee = state === 'FL' ? params.isFirstMortgagee !== false : safeHarborApplicable;
+  const thirdPartySafeHarborInapplicable = state === 'FL' ? params.isFirstMortgagee === false : false;
+  const nvFederalCaveat = state === 'NV'
+    ? '12 U.S.C. § 4617(j)(3) Federal Foreclosure Bar: Fannie Mae, Freddie Mac, and FHA first mortgages are NOT extinguished without agency consent.'
+    : null;
+
   return {
     isSuperPriorityState,
     statutoryCapMonths,
-    safeHarborApplicable,
+    safeHarborApplicable: flIsFirstMortgagee,
+    thirdPartySafeHarborInapplicable,
+    ...(state === 'NV' ? { redemptionDays: 60, federalForeclosureBarCaveat: nvFederalCaveat } : {}),
     safeHarborScope: state === 'FL' ? 'FIRST_MORTGAGEE_ONLY' : null,
     thirdPartyInvestorLiability: state === 'FL' ? 'UNLIMITED_JOINT_AND_SEVERAL' : null,
     safeHarborFirstMortgageeOnly: state === 'FL',

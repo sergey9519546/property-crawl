@@ -571,7 +571,24 @@ class SheriffSaleScraper extends BaseScraper {
               continue;
             }
             if (res && typeof res.status === 'number' && typeof countyBreaker.validateResponse === 'function') {
-              countyBreaker.validateResponse(targetUrl, res.status, '');
+              const rawText = typeof res.text === 'function' ? await res.text() : '';
+              const clonedHeaders = res.headers;
+              const check = countyBreaker.validateResponse({
+                status: res.status,
+                body: rawText,
+                headers: clonedHeaders,
+              });
+              if (check && check.isValid === false && check.code === 'UPSTREAM_FORBIDDEN') {
+                return res;
+              }
+              return {
+                ...res,
+                ok: res.ok,
+                status: res.status,
+                headers: clonedHeaders,
+                text: async () => rawText,
+                json: async () => JSON.parse(rawText),
+              };
             }
             return res;
           } catch (err) {

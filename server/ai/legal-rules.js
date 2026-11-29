@@ -137,9 +137,21 @@ function getRedemptionRule(state, options = {}) {
   const hasFederalTaxLien = Boolean(options?.hasFederalTaxLien);
   let baselineDays = rule.days;
   let baselineLabel = rule.label;
-  if (st === 'TX' && (options?.saleType === 'trustee' || /deed\s+of\s+trust|substitute\s+trustee|power\s+of\s+sale/i.test(options?.noticeText || ''))) {
+  const NON_JUDICIAL_ZERO_POST_SALE_STATES = new Set(['GA', 'PA', 'NV', 'WA', 'AZ', 'OR', 'UT', 'MS', 'TN', 'WI']);
+  const saleTypeLower = String(options?.saleType || '').toLowerCase().trim();
+  const sourceLower = String(options?.source || '').toLowerCase().trim();
+  const isNonJudicialMortgageSale = (
+    saleTypeLower === 'trustee'
+    || saleTypeLower === 'non_judicial'
+    || saleTypeLower === 'non-judicial'
+    || sourceLower === 'trustee'
+    || /deed\s+of\s+trust|substitute\s+trustee|power\s+of\s+sale/i.test(options?.noticeText || '')
+  );
+  if ((st === 'TX' || NON_JUDICIAL_ZERO_POST_SALE_STATES.has(st)) && isNonJudicialMortgageSale) {
     baselineDays = 0;
-    baselineLabel = 'No post-sale redemption for non-judicial deed of trust (Tex. Prop. Code § 51.003)';
+    baselineLabel = st === 'TX'
+      ? 'No post-sale redemption for non-judicial deed of trust (Tex. Prop. Code § 51.003)'
+      : `No post-sale redemption for non-judicial trustee/mortgage foreclosure (${st})`;
   }
   const days = hasFederalTaxLien ? Math.max(baselineDays, 120) : baselineDays;
   let warning = baselineDays > 0 ? `${st}: ${baselineDays}-Day Statutory Right of Redemption Applies as a State-Level Baseline; Sale Type and Current Official Terms Require Verification` : null;
@@ -160,7 +172,7 @@ function getRedemptionRule(state, options = {}) {
 
 const SUPER_PRIORITY_HOA_STATES = new Set([
   'NV', 'CO', 'WA', 'MA', 'CT', 'MD', 'DC', 'FL', 'NJ', 'PA', 'RI',
-  'AL', 'AK', 'HI', 'IL', 'MN', 'MO', 'NH', 'NY', 'OR', 'TN', 'VT'
+  'AL', 'AK', 'HI', 'IL', 'MN', 'MO', 'OR', 'TN', 'VT', 'WV'
 ]);
 
 /**

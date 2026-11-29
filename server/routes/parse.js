@@ -509,7 +509,8 @@ async function callLlmWithRouting(promptOrOptions, modelArg, envArg = process.en
   const geminiKey = env?.GEMINI_API_KEY || env?.GOOGLE_AI_API_KEY || null;
   const openaiKey = env?.OPENAI_API_KEY || null;
   const desiredProvider = ModelRouter.providerForModel(model);
-  const freeOnly = String(env?.AI_GATEWAY_FREE_ONLY || '').trim() === '1';
+  const freeOnly = Boolean((isOpts && promptOrOptions.freeOnly) || String(env?.AI_GATEWAY_FREE_ONLY || '').trim() === '1');
+  if (freeOnly && !gatewayToken) return null;
   const baseUrl = ModelRouter.gatewayBaseUrl(env);
 
   const pushGatewayAttempts = (targetAttempts) => {
@@ -525,18 +526,20 @@ async function callLlmWithRouting(promptOrOptions, modelArg, envArg = process.en
   };
 
   const attempts = [];
-  if (desiredProvider === 'gemini') {
-    if (geminiKey) attempts.push((sig) => callGeminiExtraction(prompt, model || 'gemini-2.0-flash-lite', geminiKey, sig, fetchFn));
+  if (freeOnly) {
+    pushGatewayAttempts(attempts);
+  } else if (desiredProvider === 'gemini') {
+    if (geminiKey) attempts.push((sig) => callGeminiExtraction(prompt, model || 'gemini-2.5-flash-lite', geminiKey, sig, fetchFn));
     if (openaiKey) attempts.push((sig) => callOpenAiExtraction(prompt, 'gpt-4o-mini', openaiKey, sig, fetchFn));
     pushGatewayAttempts(attempts);
   } else if (desiredProvider === 'openai') {
     if (openaiKey) attempts.push((sig) => callOpenAiExtraction(prompt, model || 'gpt-4o-mini', openaiKey, sig, fetchFn));
-    if (geminiKey) attempts.push((sig) => callGeminiExtraction(prompt, 'gemini-2.0-flash-lite', geminiKey, sig, fetchFn));
+    if (geminiKey) attempts.push((sig) => callGeminiExtraction(prompt, 'gemini-2.5-flash-lite', geminiKey, sig, fetchFn));
     pushGatewayAttempts(attempts);
   } else {
     pushGatewayAttempts(attempts);
     if (openaiKey) attempts.push((sig) => callOpenAiExtraction(prompt, 'gpt-4o-mini', openaiKey, sig, fetchFn));
-    if (geminiKey) attempts.push((sig) => callGeminiExtraction(prompt, 'gemini-2.0-flash-lite', geminiKey, sig, fetchFn));
+    if (geminiKey) attempts.push((sig) => callGeminiExtraction(prompt, 'gemini-2.5-flash-lite', geminiKey, sig, fetchFn));
   }
 
   for (const attempt of attempts) {

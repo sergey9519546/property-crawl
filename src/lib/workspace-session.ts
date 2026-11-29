@@ -257,8 +257,8 @@ export function readWorkspaceSession(
     const expiresAtMs = Number(parts[1]) * 1000;
     if (!Number.isFinite(expiresAtMs) || expiresAtMs <= now) return { authenticated: false, expiresAt: null, role: null };
     const candidateRole = parts[2] as Role;
-    const role: Role = CANONICAL_ROLES.includes(candidateRole) ? candidateRole : "operator";
-    return { authenticated: true, expiresAt: new Date(expiresAtMs).toISOString(), role };
+    if (!CANONICAL_ROLES.includes(candidateRole)) return { authenticated: false, expiresAt: null, role: null };
+    return { authenticated: true, expiresAt: new Date(expiresAtMs).toISOString(), role: candidateRole };
   }
 
   return { authenticated: false, expiresAt: null, role: null };
@@ -299,6 +299,12 @@ export function workspaceMutationAllowed(request: Request) {
   if (sameBrowserOrigin(origin, request.url)) return true;
   const publicApp = String(process.env.PUBLIC_APP_ORIGIN || "").trim();
   if (publicApp && (origin === publicApp || sameBrowserOrigin(origin, publicApp))) return true;
+  const corsAllowed = String(process.env.CORS_ALLOWED_ORIGINS || "")
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean);
+  if (corsAllowed.some((allowed) => origin === allowed || sameBrowserOrigin(origin, allowed))) return true;
+  if (process.env.NODE_ENV === "production") return false;
   // Forwarded Host/Proto are client-influenced unless a reverse proxy is
   // explicitly trusted. Never mint same-origin from untrusted XFH.
   if (!trustedProxyEnabled(process.env)) return false;

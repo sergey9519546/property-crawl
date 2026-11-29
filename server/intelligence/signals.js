@@ -199,7 +199,7 @@ function evaluateOpportunitySignals(listing = {}, options = {}) {
   const docketPriorPostponements = Number.isInteger(sourceFacts.priorPostponements) && sourceFacts.priorPostponements > 0
     ? sourceFacts.priorPostponements
     : 0;
-  let priorPostponements = docketPriorPostponements;
+  let historyPostponements = 0;
   let hasDatePushRelist = docketPriorPostponements > 0 && currentActive;
   for (let i = 0; i < recordHistory.length; i += 1) {
     const h = recordHistory[i];
@@ -209,10 +209,11 @@ function evaluateOpportunitySignals(listing = {}, options = {}) {
     const nextSnapSaleMs = nextSnap ? parseSaleDateMs(nextSnap?.fields?.saleDate ?? nextSnap?.saleDate) : currentSaleMs;
     const pushedForward = !isInactive && currSnapSaleMs !== null && nextSnapSaleMs !== null && nextSnapSaleMs > currSnapSaleMs;
     if (isInactive || pushedForward) {
-      priorPostponements += 1;
+      historyPostponements += 1;
       if (pushedForward && currentActive) hasDatePushRelist = true;
     }
   }
+  const priorPostponements = Math.max(docketPriorPostponements, historyPostponements);
   const hasHistoryRelist = hasDatePushRelist || recordHistory.some((h) => classifyStatusActivity(h?.fields?.status || h?.status) === 'inactive'
     && currentActive);
   const isNJ = String(listing.state || '').trim().toUpperCase() === 'NJ' || String(listing.source || '').trim().toLowerCase() === 'civilview';
@@ -332,7 +333,7 @@ function evaluateOpportunitySignals(listing = {}, options = {}) {
       estHigh = Math.round(mid * 1.08);
       valuationProvenance = 'enrolled_assessor_registry';
       valuationLabel = assessorRes.citation || 'Enrolled county assessor market conversion (±8% band)';
-    } else if (bid > 1000) {
+    } else if (bid > 1000 && !/commercial|industrial|warehouse|office|vacant\s*land|\bland\b|agricultural|special\s*purpose/i.test(String(listing.propType || ''))) {
       // 2. Fallback to HUD FY2025 SAFMR 1.20x DSCR ceiling when zip/hudSafmr exists (no estLow/estHigh mutation)
       const safmrInfo = resolveListingSafmrRentFloor(listing);
       if (safmrInfo && safmrInfo.rentFloor > 0) {

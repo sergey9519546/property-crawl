@@ -143,7 +143,7 @@ function computePublicBenchmarkConsensus(listingContext = {}, options = {}) {
     if (baselinePeriod !== null) {
       try {
         const appreciation = computeHpiAppreciation(state, baselinePeriod, currentPeriod, activeHpiSeries, {
-          assessedValue: assessorRoll.assessedValue,
+          assessedValue: assessorRoll.marketComparison ?? assessorRoll.assessedValue,
         });
 
         if (appreciation) {

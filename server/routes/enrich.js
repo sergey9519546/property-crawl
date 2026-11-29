@@ -192,10 +192,25 @@ async function generateAiNarrative(listing, options = {}) {
   }
 
   const prompt = buildBriefingPrompt(deterministicSummary);
-  const requestedModel = options.model || (openaiKey ? 'gpt-4o-mini' : 'gemini-2.0-flash-lite');
+  const requestedModel = options.model || (openaiKey ? 'gpt-4o-mini' : 'gemini-2.5-flash-lite');
   const preferredProvider = options.model ? ModelRouter.providerForModel(options.model) : null;
+  const freeOnly = Boolean(options.freeOnly || String(env?.AI_GATEWAY_FREE_ONLY || '').trim() === '1');
+  if (freeOnly && !gatewayToken) {
+    return {
+      narrative: null,
+      provider: null,
+      model: null,
+      costUsd: 0,
+      inputTokens: 0,
+      outputTokens: 0,
+      cached: false,
+      fallback: true,
+      reason: 'free_only_no_gateway',
+    };
+  }
   const explicitLegacyOverride = Boolean(
-    options.model
+    !freeOnly
+    && options.model
     && ((preferredProvider === 'openai' && openaiKey) || (preferredProvider === 'gemini' && geminiKey))
   );
 
@@ -203,7 +218,6 @@ async function generateAiNarrative(listing, options = {}) {
 
   if (gatewayToken && !explicitLegacyOverride) {
     const baseUrl = ModelRouter.gatewayBaseUrl(env);
-    const freeOnly = String(env?.AI_GATEWAY_FREE_ONLY || '').trim() === '1';
     const baseChain = ModelRouter.gatewayModelChain(env);
     const chain = (options.model && ModelRouter.providerForModel(options.model) === 'vercel_gateway')
       ? [options.model, ...baseChain.filter((m) => m !== options.model)]
@@ -298,11 +312,11 @@ async function generateAiNarrative(listing, options = {}) {
 
   const callGemini = async () => {
     if (!geminiKey) return null;
-    const actualModel = requestedModel.startsWith('gemini') ? requestedModel : 'gemini-2.0-flash-lite';
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(actualModel)}:generateContent?key=${encodeURIComponent(geminiKey)}`;
+    const actualModel = requestedModel.startsWith('gemini') ? requestedModel : 'gemini-2.5-flash-lite';
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(actualModel)}:generateContent`;
     const resp = await fetchFn(endpoint, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': geminiKey },
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }],
         generationConfig: { temperature: 0 },
@@ -313,15 +327,31 @@ async function generateAiNarrative(listing, options = {}) {
     const body = await resp.json();
     const text = (body?.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('').trim();
     if (!text) return null;
+    const inTok = body?.usageMetadata?.promptTokenCount || Math.ceil(prompt.length / 4);
+    const outTok = body?.usageMetadata?.candidatesTokenCount || Math.ceil(text.length / 4);
     return {
       narrative: text,
       provider: 'gemini',
       model: actualModel,
-      inputTokens: Math.ceil(prompt.length / 4),
-      outputTokens: Math.ceil(text.length / 4),
-      costUsd: 0,
+      inputTokens: inTok,
+      outputTokens: outTok,
+      costUsd: CostTracker.calculateCost(actualModel, inTok, outTok),
     };
   };
+
+  if (freeOnly) {
+    return {
+      narrative: null,
+      provider: null,
+      model: null,
+      costUsd: 0,
+      inputTokens: 0,
+      outputTokens: 0,
+      cached: false,
+      fallback: true,
+      reason: failureReason,
+    };
+  }
 
   const attempts = preferredProvider === 'gemini' ? [callGemini, callOpenAi] : [callOpenAi, callGemini];
   for (const attempt of attempts) {

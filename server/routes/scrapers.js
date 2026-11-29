@@ -972,9 +972,10 @@ function createScrapersHandler(dependencies = {}) {
             budgetLimitUsd: Number(effectiveEnv?.AI_BUDGET_LIMIT_USD) || 5.00,
           });
 
+          const candidateLimit = Math.min(200, Math.max(limit * 20, 60));
           const rawList = typeof database.listListings === 'function'
-            ? await database.listListings({ limit: limit * 2, sort: 'triage' })
-            : await database.getListings({ limit: limit * 2, sort: 'triage' });
+            ? await database.listListings({ limit: candidateLimit, sort: 'triage' })
+            : await database.getListings({ limit: candidateLimit, sort: 'triage' });
           const rows = Array.isArray(rawList?.listings)
             ? rawList.listings
             : (Array.isArray(rawList) ? rawList : []);

@@ -57,6 +57,12 @@ function detectAvailableMemoryMb() {
   return Math.max(256, Math.min(4096, targetMb));
 }
 
+function resolveChildHeapLimitMb(totalTargetMb = detectAvailableMemoryMb()) {
+  const numeric = Number(totalTargetMb);
+  const safeTotal = Number.isFinite(numeric) && numeric > 0 ? numeric : 2048;
+  return Math.max(256, Math.floor(safeTotal / 2));
+}
+
 function resolveNodeOptions(existingOptions, defaultLimit = '4096') {
   if (existingOptions && existingOptions.includes('--max-old-space-size')) return existingOptions;
   return existingOptions ? `${existingOptions} --max-old-space-size=${defaultLimit}` : `--max-old-space-size=${defaultLimit}`;
@@ -115,7 +121,7 @@ function shutdown(exitCode = 0) {
   for (const child of children) {
     if (!child.killed) child.kill('SIGTERM');
   }
-  setTimeout(() => process.exit(exitCode), 500).unref();
+  setTimeout(() => process.exit(exitCode), 5000).unref();
 }
 
 process.on('SIGINT', () => shutdown(0));
@@ -216,7 +222,7 @@ async function boot() {
     ...defaultDbEnv,
     PORT: String(internalApiPort),
     NODE_ENV: 'production',
-    NODE_OPTIONS: resolveNodeOptions(bootEnv.NODE_OPTIONS, String(detectAvailableMemoryMb())),
+    NODE_OPTIONS: resolveNodeOptions(bootEnv.NODE_OPTIONS, String(resolveChildHeapLimitMb())),
     // Let both services become healthy before the first CPU/IO-heavy crawl.
     SCRAPER_BOOT_DELAY_MS: bootEnv.SCRAPER_BOOT_DELAY_MS || '90000',
   };
@@ -244,7 +250,7 @@ async function boot() {
     PORT: String(publicPort),
     PROPERTY_API_URL: `http://127.0.0.1:${internalApiPort}`,
     NODE_ENV: 'production',
-    NODE_OPTIONS: resolveNodeOptions(bootEnv.NODE_OPTIONS, String(detectAvailableMemoryMb())),
+    NODE_OPTIONS: resolveNodeOptions(bootEnv.NODE_OPTIONS, String(resolveChildHeapLimitMb())),
   };
 
   // next start serves .next — refuse to boot a stale/missing production build.
@@ -307,6 +313,7 @@ if (require.main === module) boot().catch((err) => {
 
 module.exports = {
   resolveNodeOptions,
+  resolveChildHeapLimitMb,
   detectAvailableMemoryMb,
   resolveDefaultDbEnv,
   resolveBackendBootMode,

@@ -63,13 +63,15 @@ function classifyPartyText(text, options = {}) {
   }
 
   // 5. Junior Mortgage / HELOC / Second Trust Deed
-  const foreclosingContext = combined.replace(/(?:omitted|unjoined)\s+(?:junior|subordinate)\s+(?:mortgagee?|deed|lien(?:holder)?|defendant|party)/gi, '');
+  const foreclosingContext = combined
+    .replace(/(?:omitted|unjoined)\s+(?:junior|subordinate)\s+(?:mortgagee?|deed|lien(?:holder)?|defendant|party)/gi, '')
+    .replace(/(?:extinguish(?:ing|es|ed)?|wip(?:ing|es|ed)\s+out|cut(?:ting|s)?\s+off|foreclos(?:ing|es|ed)\s+out|subject\s+to\s+(?:any\s+)?(?:non-extinguished\s+)?)\s*(?:all\s+)?(?:junior|subordinate)\s+(?:liens?|mortgages?)(?:\s+and\s+(?:junior|subordinate)\s+(?:liens?|mortgages?))?/gi, '');
   if (/(?:second\s*(?:mortgage|(?:trust\s*)?deed)|2nd\s*(?:mortgage|(?:trust\s*)?deed)|junior\s*(?:mortgage|deed|lien)|\bheloc\b|(?:home\s+)?equity\s*line|subordinate\s*(?:deed|mortgage|lien))/i.test(foreclosingContext)) {
     return 'SECOND_MORTGAGE_HELOC';
   }
 
   // 6. Conventional First Mortgage / Institutional Lender
-  if (/(?:mortgage|bank|fannie|freddie|wells\s*fargo|jpmorgan|chase|citibank|truist|pnc|us\s*bank|loan\s*service|trustee|nationstar|mr\s*cooper|freedom\s*mortgage|rocket|caliber|quicken)/i.test(combined)) {
+  if (/(?:mortgage|bank|fannie|freddie|wells\s*fargo|jpmorgan|chase|citibank|truist|pnc|u\.?\s*s\.?\s*bank|wilmington\s+savings|wsfs|newrez|shellpoint|select\s+portfolio|\bsps\b|\bphh\b|carrington|pennymac|lakeview\s+loan|midfirst|loancare|cenlar|loan\s*service|trustee|nationstar|mr\.?\s*cooper|freedom\s+mortgage|rocket|caliber|quicken|m\s*&\s*t\s*bank|citizens\s+bank|fifth\s+third|keybank|huntington)/i.test(combined)) {
     return 'FIRST_MORTGAGE';
   }
 
@@ -402,6 +404,8 @@ function arbitrateTitleRisk(listing = {}, rawNoticeText = '') {
       titleActionAdvice = 'DO NOT BID. Sale stayed by federal bankruptcy court (11 U.S.C. § 362). Foreclosure sale would be void ab initio.';
     } else if (irsNoticeEval.lienSurvivesForeclosure) {
       titleActionAdvice = 'DO NOT BID. Federal tax lien survives sale due to 26 U.S.C. § 7425 25-day notice failure.';
+    } else if (municipalLiens.isCondemnedOrDemolitionRisk && !firstMortgageSurvives) {
+      titleActionAdvice = 'DO NOT BID without municipal clearance. Active condemnation or demolition order detected; buyer takes property subject to municipal abatement and demolition liability.';
     } else {
       titleActionAdvice = 'DO NOT BID. Senior mortgage survives sale; winning bidder takes property encumbered by underlying debt.';
     }

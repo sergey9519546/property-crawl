@@ -330,6 +330,7 @@ function interpretAssessorParcel({ countyKey, parcel, openingBid } = {}) {
 
 module.exports = {
   MARKET_CONVERSION,
+  STATEWIDE_PREFIX_RULES,
   interpretAssessorParcel,
   dealScoreFromRatio,
 };

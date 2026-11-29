@@ -151,7 +151,7 @@ function normalizeDocketOutcome(event) {
  * @returns {object} Docket clearing analytics report
  */
 function calculateDocketClearingAnalytics(historicalEvents, options = {}) {
-  const minSample = Number.isFinite(options.minSample) && options.minSample > 0 ? options.minSample : 1;
+  const minSample = Number.isFinite(options.minSample) && options.minSample > 0 ? options.minSample : 5;
 
   const counts = {
     scheduled: 0,
@@ -398,22 +398,31 @@ function evaluateAuctionProceedProbability(listing = {}, countyStats = null, con
     }
   }
 
-  // Active bankruptcy check
+  // Active bankruptcy check: 11 U.S.C. § 362 automatic stay renders any sale void ab initio
   const hasBankruptcy = Boolean(
+    listing.activeBankruptcyStay ||
     listing.bankruptcyStayActive ||
     listing.hasBankruptcySignal ||
     /bankruptcy/i.test(String(listing.titleRiskRating || listing.status || ''))
   );
 
   if (hasBankruptcy) {
-    const penalty = -0.45;
-    currentProb += penalty;
+    currentProb = 0;
     factors.push({
       factor: 'ACTIVE_BANKRUPTCY_STAY',
       impact: 'negative',
-      weight: penalty,
-      description: 'Active bankruptcy proceeding triggers automatic stay under 11 U.S.C. § 362, halting sale until relief is granted.',
+      weight: -1,
+      description: 'Active federal bankruptcy automatic stay (11 U.S.C. § 362) halts foreclosure; sale cannot legally proceed.',
     });
+    return {
+      applicable: true,
+      dispositionType: 'auction',
+      probability: 0,
+      confidence: countyStats.totalDockets >= 20 ? 'HIGH' : 'MODERATE',
+      factors,
+      statutoryContext,
+      notes: 'Active federal bankruptcy automatic stay halts foreclosure (proceedProbability = 0).',
+    };
   }
 
   // High venue stay rate check
@@ -520,7 +529,7 @@ function resolveTerminalStatusText(latest) {
 function aggregateCountyObservationStats(observations = [], options = {}) {
   const targetState = options.state ? String(options.state).trim().toUpperCase() : null;
   const targetCounty = options.county ? String(options.county).trim().toLowerCase() : null;
-  const minSample = Number.isFinite(options.minSample) && options.minSample > 0 ? options.minSample : 1;
+  const minSample = Number.isFinite(options.minSample) && options.minSample > 0 ? options.minSample : 5;
 
   const matchingRows = (Array.isArray(observations) ? observations : []).filter((row) => {
     if (!row || typeof row !== 'object') return false;

@@ -135,11 +135,12 @@ function rpcError(id, code, message, status = 200) {
   );
 }
 
-async function fetchJsonUpstream(url, init, env) {
+async function fetchJsonUpstream(url, init, env, clientIp = null) {
   const edgeSecret = String(env?.EDGE_SHARED_SECRET || '').trim();
   const headers = new Headers(init?.headers || {});
   headers.set('Accept', 'application/json');
   if (edgeSecret) headers.set('x-edge-secret', edgeSecret);
+  if (clientIp && clientIp !== 'anonymous') headers.set('x-pp-client-ip', clientIp);
 
   const res = await fetch(url, {
     ...init,
@@ -162,7 +163,7 @@ function validateListingId(raw) {
   return value;
 }
 
-async function executeMcpTool(name, args, env) {
+async function executeMcpTool(name, args, env, clientIp = null) {
   const apiOrigin = String(env?.API_ORIGIN || env?.ORIGIN_URL || DEFAULT_API_ORIGIN).replace(/\/+$/, '');
   const input = args && typeof args === 'object' ? args : {};
 
@@ -180,6 +181,7 @@ async function executeMcpTool(name, args, env) {
         body: JSON.stringify(input),
       },
       env,
+      clientIp,
     );
   }
 
@@ -192,6 +194,7 @@ async function executeMcpTool(name, args, env) {
       `${apiOrigin}/api/listings/${encodeURIComponent(listingId)}/assessor`,
       { method: 'GET' },
       env,
+      clientIp,
     );
   }
 
@@ -204,6 +207,7 @@ async function executeMcpTool(name, args, env) {
       `${apiOrigin}/api/listings/${encodeURIComponent(listingId)}`,
       { method: 'GET' },
       env,
+      clientIp,
     );
   }
 
@@ -217,7 +221,7 @@ async function executeMcpTool(name, args, env) {
     const limitNum = Number(input.limit);
     const boundedLimit = Number.isFinite(limitNum) ? Math.max(1, Math.min(25, Math.round(limitNum))) : 10;
     params.set('limit', String(boundedLimit));
-    return fetchJsonUpstream(`${apiOrigin}/api/listings?${params.toString()}`, { method: 'GET' }, env);
+    return fetchJsonUpstream(`${apiOrigin}/api/listings?${params.toString()}`, { method: 'GET' }, env, clientIp);
   }
 
   if (name === 'compute_check_ladder') {
@@ -232,6 +236,7 @@ async function executeMcpTool(name, args, env) {
         body: JSON.stringify(input),
       },
       env,
+      clientIp,
     );
   }
 
@@ -359,7 +364,8 @@ export async function handleMcpRequest(request, env) {
     }
 
     try {
-      const outcome = await executeMcpTool(toolName, args, env);
+      const clientIp = resolveMcpClientIp(request);
+      const outcome = await executeMcpTool(toolName, args, env, clientIp === 'anonymous' ? null : clientIp);
       if (outcome.unknownTool) {
         return rpcError(id, -32601, `Unknown tool: ${toolName}`, 200);
       }

@@ -26,7 +26,7 @@ type Dossier = DiscoveryEvidenceData & {
   opportunityWeights?: Record<string, number>; componentScores?: Record<string, ComponentScore>;
   opportunitySummary?: { supported: number; unknown: number; contradicted: number };
   opportunityDisclaimer?: string;
-  hudSafmr?: { zip: string; bedrooms: number; fairMarketRent: number; paymentStandard90: Record<string, number>; paymentStandard110: Record<string, number>; rents: Record<string, number> } | null;
+  hudSafmr?: { zip: string; bedrooms: number; fairMarketRent: number; paymentStandard90?: Record<string, number>; paymentStandard110?: Record<string, number>; rents?: Record<string, number>; bedroomRents?: number[] } | null;
   possessionTimeline?: {
     state: string | null;
     saleType: string | null;
@@ -52,6 +52,7 @@ type Dossier = DiscoveryEvidenceData & {
       refundTurnaroundDays: number;
       settlementWindowDays: number;
       statutoryCitation?: string;
+      citation?: string;
       forfeitureRiskTerms?: string;
     };
     requiredDeposit?: {
@@ -74,11 +75,12 @@ type Dossier = DiscoveryEvidenceData & {
     confidence: string;
     factors: { factor: string; impact: string; weight: number; description: string }[];
     statutoryContext?: {
-      state: string;
+      state?: string;
+      jurisdiction?: string;
       statute: string;
       maxDebtorAdjournments: number;
       adjournmentDurationDays: number;
-      rule: string;
+      rule?: string;
     } | null;
     notes?: string;
   };
@@ -562,13 +564,13 @@ export function PropertyIntelligence({ listingId, documentsShown = false, lat, l
               {t.hudRentDesc}
             </p>
             <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-5">
-              {(['0br', '1br', '2br', '3br', '4br'] as const).map((br) => {
-                const rawRent = dossier.hudSafmr?.rents?.[br] ?? dossier.hudSafmr?.rents?.[br.toUpperCase()];
+              {(['0br', '1br', '2br', '3br', '4br'] as const).map((br, idx) => {
+                const rawRent = dossier.hudSafmr?.rents?.[br] ?? dossier.hudSafmr?.rents?.[br.toUpperCase()] ?? dossier.hudSafmr?.bedroomRents?.[idx];
                 const rent = typeof rawRent === 'number' && Number.isFinite(rawRent) && rawRent > 0 ? rawRent : null;
                 const rawP90 = dossier.hudSafmr?.paymentStandard90?.[br] ?? dossier.hudSafmr?.paymentStandard90?.[br.toUpperCase()];
                 const rawP110 = dossier.hudSafmr?.paymentStandard110?.[br] ?? dossier.hudSafmr?.paymentStandard110?.[br.toUpperCase()];
-                const p90 = typeof rawP90 === 'number' && Number.isFinite(rawP90) && rawP90 > 0 ? rawP90 : null;
-                const p110 = typeof rawP110 === 'number' && Number.isFinite(rawP110) && rawP110 > 0 ? rawP110 : null;
+                const p90 = typeof rawP90 === 'number' && Number.isFinite(rawP90) && rawP90 > 0 ? rawP90 : (rent !== null ? Math.round(rent * 0.9) : null);
+                const p110 = typeof rawP110 === 'number' && Number.isFinite(rawP110) && rawP110 > 0 ? rawP110 : (rent !== null ? Math.round(rent * 1.1) : null);
                 return (
                   <div key={br} className="rounded-control border border-line bg-card p-2 text-center">
                     <span className="text-xs font-bold uppercase text-ink-3">{br.toUpperCase()}</span>
@@ -682,9 +684,9 @@ export function PropertyIntelligence({ listingId, documentsShown = false, lat, l
                 <strong>{t.forfeiturePrefix}</strong> {dossier.auctionDepositTerms.rules.forfeitureRiskTerms}
               </p>
             )}
-            {dossier.auctionDepositTerms.rules.statutoryCitation && (
+            {(dossier.auctionDepositTerms.rules.statutoryCitation ?? dossier.auctionDepositTerms.rules.citation) && (
               <p className="mt-2 text-label text-ink-3">
-                {interpolate(t.citationLine, { citation: dossier.auctionDepositTerms.rules.statutoryCitation })}
+                {interpolate(t.citationLine, { citation: (dossier.auctionDepositTerms.rules.statutoryCitation ?? dossier.auctionDepositTerms.rules.citation) as string })}
               </p>
             )}
           </div>
@@ -766,7 +768,10 @@ export function PropertyIntelligence({ listingId, documentsShown = false, lat, l
             </p>
             {!isNonAuctionDisposition && dossier.auctionMicrostructure.statutoryContext && (
               <p className="mt-2 text-xs font-medium text-ink-2">
-                {interpolate(t.statutoryCtxLine, { state: dossier.auctionMicrostructure.statutoryContext.state, rule: dossier.auctionMicrostructure.statutoryContext.rule })}
+                {interpolate(t.statutoryCtxLine, {
+                  state: (dossier.auctionMicrostructure.statutoryContext.jurisdiction ?? dossier.auctionMicrostructure.statutoryContext.state) || '',
+                  rule: (dossier.auctionMicrostructure.statutoryContext.statute ?? dossier.auctionMicrostructure.statutoryContext.rule) || '',
+                })}
               </p>
             )}
             {!isNonAuctionDisposition && dossier.auctionMicrostructure.factors && dossier.auctionMicrostructure.factors.length > 3 && (

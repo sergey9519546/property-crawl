@@ -2,8 +2,8 @@ const http = require('http');
 const zlib = require('zlib');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const db = require('./db/client');
-const { createApiRatePolicy } = require('./security/api-rate-policy');
 const { createTieredRateLimiter } = require('./middleware/rate-limiter');
 const handleListings = require('./routes/listings');
 const handleParse = require('./routes/parse');
@@ -68,6 +68,7 @@ process.on('uncaughtExceptionMonitor', (error, origin) => {
 
 const PORT = process.env.PORT || 3000;
 const configuredApiLimit = Number(process.env.PROPERTY_API_RATE_LIMIT);
+const useSharedPgRateLimitStore = process.env.RATE_LIMIT_SHARED_STORE === 'postgres';
 const sharedApiLimiter = createTieredRateLimiter({
   windowMs: 60000,
   publicReadLimit: Number.isInteger(configuredApiLimit) && configuredApiLimit >= 1 && configuredApiLimit <= 10000 ? configuredApiLimit : 120,
@@ -75,13 +76,68 @@ const sharedApiLimiter = createTieredRateLimiter({
   readinessLimit: Number.isInteger(configuredApiLimit) && configuredApiLimit >= 1 && configuredApiLimit <= 10000 ? configuredApiLimit : 120,
   generalLimit: Number.isInteger(configuredApiLimit) && configuredApiLimit >= 1 && configuredApiLimit <= 10000 ? configuredApiLimit : 120,
   sensitiveLimit: Number.isInteger(configuredApiLimit) && configuredApiLimit >= 500 ? configuredApiLimit : 20,
-  database: db,
+  ...(useSharedPgRateLimitStore ? { database: db } : {}),
 });
-const apiLimiter = createApiRatePolicy({
-  windowMs: 60000,
-  maxRequests: Number.isInteger(configuredApiLimit) && configuredApiLimit >= 1 && configuredApiLimit <= 10000 ? configuredApiLimit : 120,
-  sensitiveMaxRequests: Number.isInteger(configuredApiLimit) && configuredApiLimit >= 500 ? configuredApiLimit : 20,
-});
+
+function edgeSecretsMatch(presented, expected) {
+  if (!presented || !expected) return false;
+  const left = crypto.createHash('sha256').update(String(presented)).digest();
+  const right = crypto.createHash('sha256').update(String(expected)).digest();
+  return crypto.timingSafeEqual(left, right);
+}
+
+function applyForwardedClientIp(req, env = process.env) {
+  if (!req || !req.headers) return false;
+  const trustedProxyCount = Number(env?.TRUSTED_PROXY_COUNT || '0');
+  if (!Number.isFinite(trustedProxyCount) || trustedProxyCount <= 0) return false;
+  const rawClientIp = req.headers['x-pp-client-ip'];
+  const clientIp = (Array.isArray(rawClientIp) ? rawClientIp[0] : String(rawClientIp || '')).trim();
+  if (!clientIp || !/^[0-9a-fA-F:.]{3,64}$/.test(clientIp)) return false;
+  const expectedSecret = String(env?.EDGE_SHARED_SECRET || '').trim();
+  if (expectedSecret) {
+    const rawEdgeSecret = req.headers['x-edge-secret'];
+    const presentedSecret = (Array.isArray(rawEdgeSecret) ? rawEdgeSecret[0] : String(rawEdgeSecret || '')).trim();
+    if (!edgeSecretsMatch(presentedSecret, expectedSecret)) return false;
+  }
+  req.headers['x-forwarded-for'] = clientIp;
+  return true;
+}
+
+function schedulePeriodicPgReconnect({
+  database = db,
+  env = process.env,
+  intervalMs = 60_000,
+  setIntervalFn = setInterval,
+  clearIntervalFn = clearInterval,
+  initRuntime = () => initializePostgresRuntime(),
+} = {}) {
+  if (!database || database.isPg) return null;
+  const hasDbUrl = Boolean((database.env && database.env.DATABASE_URL) || (env && env.DATABASE_URL));
+  if (!hasDbUrl) return null;
+  let inFlight = false;
+  let timer = null;
+  timer = setIntervalFn(async () => {
+    if (database.isPg) {
+      if (timer) clearIntervalFn(timer);
+      return;
+    }
+    if (inFlight) return;
+    inFlight = true;
+    try {
+      if (typeof database.init === 'function') database.init();
+      const connected = await initRuntime();
+      if (connected || database.isPg) {
+        if (timer) clearIntervalFn(timer);
+      }
+    } catch {
+      // Non-fatal; retry on next tick
+    } finally {
+      inFlight = false;
+    }
+  }, intervalMs);
+  if (timer && typeof timer.unref === 'function') timer.unref();
+  return timer;
+}
 
 let lastHealthCache = { timestamp: 0, freshness: null, observationStore: null };
 const HEALTH_CACHE_TTL_MS = 120000;
@@ -283,6 +339,7 @@ async function handleRequest(req, res) {
   // Rate limiter check for API routes
   if (url.pathname.startsWith('/api/')) {
     if (!corsAllowed) return res.status(403).json({ error: 'Cross-origin request denied' });
+    applyForwardedClientIp(req, process.env);
     // Rejected requests end synchronously without calling next(). Do not leave
     // an unresolved Promise/handler behind on every throttled request.
     let allowed = false;
@@ -292,7 +349,7 @@ async function handleRequest(req, res) {
           .then(resolve, resolve);
       });
     } else {
-      apiLimiter(req, res, () => { allowed = true; });
+      sharedApiLimiter.middleware()(req, res, () => { allowed = true; });
     }
     if (!allowed) return;
 
@@ -729,6 +786,9 @@ async function startServer() {
                   break;
                 }
               }
+              if (!db.isPg) {
+                schedulePeriodicPgReconnect({ database: db, env: process.env, intervalMs: 60_000 });
+              }
             }
             if (db.isPg && migrationDeferred && db.pool && (process.env.AUTO_MIGRATE === '1' || process.env.DISCOVERY_MIGRATE === '1')) {
               try {
@@ -877,7 +937,7 @@ if (require.main === module) {
  * This is the central "connect the database" point for operator surfaces.
  */
 function wireStoresAfterVerify(database) {
-  if (typeof sharedApiLimiter.setDatabase === 'function') {
+  if (process.env.RATE_LIMIT_SHARED_STORE === 'postgres' && typeof sharedApiLimiter.setDatabase === 'function') {
     sharedApiLimiter.setDatabase(database);
   }
   try {
@@ -898,5 +958,7 @@ function wireStoresAfterVerify(database) {
 module.exports = server;
 module.exports.configuredCorsOrigins = configuredCorsOrigins;
 module.exports.isCorsOriginAllowed = isCorsOriginAllowed;
+module.exports.applyForwardedClientIp = applyForwardedClientIp;
+module.exports.schedulePeriodicPgReconnect = schedulePeriodicPgReconnect;
 module.exports.sourceCadences = sourceCadences;
 module.exports._wireStoresAfterVerify = wireStoresAfterVerify;

@@ -221,6 +221,7 @@ async function repairLiveEnrichment(options = {}) {
      WHERE state = 'NJ'
        AND provenance->'derivedFields'->'assessorRoll'->'parcel' IS NOT NULL
      ORDER BY id ASC
+     LIMIT 500
   `);
   const njRows = Array.isArray(njQuery?.rows) ? njQuery.rows : [];
   report.njScanned = njRows.length;
@@ -299,7 +300,9 @@ async function repairLiveEnrichment(options = {}) {
            judgment_amount::float8 AS "judgment", provenance
       FROM listings
      WHERE source_key = 'civilview'
+       AND (judgment_amount IS NULL OR NOT (provenance ? 'approximateUpsetPrice'))
      ORDER BY id ASC
+     LIMIT 500
   `);
   const civRows = Array.isArray(civQuery?.rows) ? civQuery.rows : [];
   report.civilviewScanned = civRows.length;
@@ -708,8 +711,10 @@ async function repairLiveEnrichment(options = {}) {
               triage_priority IS NULL
               OR triage_priority = 0
               OR triage_priority_refreshed_at IS NULL
-              OR triage_priority_refreshed_at < NOW() - INTERVAL '12 hours'
-              OR source_key IN ('hud', 'gsa', 'usda', 'fannie', 'freddie', 'fdic')
+              OR (
+                triage_priority_refreshed_at < NOW() - INTERVAL '12 hours'
+                AND (source_key IN ('hud', 'gsa', 'usda', 'fannie', 'freddie', 'fdic') OR triage_priority > 0)
+              )
             )
           ORDER BY (triage_priority IS NULL OR triage_priority = 0) DESC,
                    (CASE WHEN source_key = 'servicelink' THEN 1 ELSE 0 END) ASC,

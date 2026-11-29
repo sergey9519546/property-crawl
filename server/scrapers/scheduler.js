@@ -2,6 +2,7 @@ const { recordSnapshot } = require('./discovery-snapshots');
 const crypto = require('node:crypto');
 const path = require('node:path');
 const fs = require('node:fs');
+const os = require('node:os');
 const sheriff = require('./sheriff');
 const hud = require('./hud');
 const fannie = require('./fannie');
@@ -594,8 +595,13 @@ class IngestionScheduler {
             if (this.discoveryStore) {
               scraper.checkpointPath = null;
             } else if (typeof scraper.setCheckpoint === 'function') {
-              const defaultCheckpointPath = path.resolve(process.cwd(), '.cache', 'servicelink-checkpoint.json');
-              const checkpointPath = servicelink.explicitCheckpointPath(process.env.SERVICELINK_CHECKPOINT_PATH || defaultCheckpointPath);
+              const isReadOnlyRuntime = Boolean(process.env.VERCEL || this.database?.isPg);
+              const defaultCheckpointPath = isReadOnlyRuntime
+                ? path.join(os.tmpdir(), 'property-crawl-cache', 'servicelink-checkpoint.json')
+                : path.resolve(process.cwd(), '.cache', 'servicelink-checkpoint.json');
+              const checkpointPath = servicelink.explicitCheckpointPath(
+                process.env.SERVICELINK_CHECKPOINT_PATH || (isReadOnlyRuntime ? (scraper.checkpointPath || defaultCheckpointPath) : defaultCheckpointPath)
+              );
               scraper.checkpointPath = checkpointPath;
               if (checkpointPath) {
                 const saved = this.sourceCheckpoints.get(scraper.sourceKey) || (checkpointPath && servicelink.readCheckpointFile(checkpointPath));
@@ -938,6 +944,7 @@ const scheduler = new IngestionScheduler({ cadenceAware: true,
   async onSourceRun(sourceId, run) {
     const path = require('node:path');
 const fs = require('node:fs');
+const os = require('node:os');
     const { mergeLiveRecords } = require('../db/live-record-store');
     const { recordSourceRun } = require('../db/observations-persistence');
     // Harvest enrolled-county assessor rolls before the record is cached or

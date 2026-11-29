@@ -305,7 +305,8 @@ async function callHybridLlmEndpoint(parcelText, options = {}) {
   }
 
   const prompt = buildHybridExtractionPrompt(parcelText);
-  const freeOnly = String(env?.AI_GATEWAY_FREE_ONLY || '').trim() === '1';
+  const freeOnly = Boolean(options.freeOnly || String(env?.AI_GATEWAY_FREE_ONLY || '').trim() === '1');
+  if (freeOnly && !gatewayToken) return null;
   const attempts = [];
 
   if (gatewayToken) {
@@ -341,7 +342,7 @@ async function callHybridLlmEndpoint(parcelText, options = {}) {
     }
   }
 
-  if (openaiKey) {
+  if (!freeOnly && openaiKey) {
     attempts.push(async (signal) => {
       const model = options.model && String(options.model).startsWith('gpt-') ? options.model : 'gpt-4o-mini';
       const resp = await fetchFn('https://api.openai.com/v1/chat/completions', {
@@ -370,9 +371,9 @@ async function callHybridLlmEndpoint(parcelText, options = {}) {
     });
   }
 
-  if (geminiKey) {
+  if (!freeOnly && geminiKey) {
     attempts.push(async (signal) => {
-      const model = options.model && String(options.model).startsWith('gemini') ? options.model : 'gemini-2.0-flash-lite';
+      const model = options.model && String(options.model).startsWith('gemini') ? options.model : 'gemini-2.5-flash-lite';
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
       const resp = await fetchFn(endpoint, {
         method: 'POST',

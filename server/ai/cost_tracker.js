@@ -22,6 +22,7 @@ const MODEL_RATES = {
   'openai/gpt-4o-mini':                 { input: 0.15,  output: 0.60 },
   'openai/gpt-4o':                      { input: 2.50,  output: 10.00 },
   'gemini-2.0-flash-lite':              { input: 0.075, output: 0.30 },
+  'gemini-2.5-flash-lite':              { input: 0.10,  output: 0.40 },
   'gemini-2.0-flash':                   { input: 0.10,  output: 0.40 },
   'gemini-2.5-flash':                   { input: 0.15,  output: 0.60 },
   'gpt-4o-mini':                        { input: 0.15,  output: 0.60 },

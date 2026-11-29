@@ -376,7 +376,7 @@ function standardizeListingRecord(raw = {}, options = {}) {
   const mid = validEstimateRange ? (estLow + estHigh) / 2 : null;
   const ratio = openingBid !== null && mid !== null && mid > 0 ? openingBid / mid : null;
   const bidSpread = openingBid !== null && mid !== null ? Math.max(0, mid - openingBid) : null;
-  const dealScore = ratio !== null
+  const dealScore = ratio !== null && openingBid > 1000
     ? Math.max(1, Math.min(99, Math.round((1 - ratio) * 130)))
     : null;
 

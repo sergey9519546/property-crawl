@@ -58,15 +58,21 @@ async function persistAssessorAttemptMiss(db, listingId, nowMs) {
   }
 }
 const { extractRawApn, normalizeApn, buildParcelKey } = require('../scrapers/normalization');
-const { MARKET_CONVERSION } = require('./assessor-reading');
+const { MARKET_CONVERSION, STATEWIDE_PREFIX_RULES } = require('./assessor-reading');
 const { resolveCountyKey, resolveCountyEndpoint, COUNTY_ARCGIS_REGISTRY } = require('./arcgis-parcels');
 const { enrichNjListing, extractNjGeocodeQuery, applyNjCadastralData } = require('./nj-cadastral');
 
-// States whose counties carry verified market conversions in this registry.
-// FL is included: its conversions resolve through the statewide fallback.
+// States whose counties carry verified market conversions or statewide GIS rules.
+// NJ is excluded here because it runs through the dedicated MOD-IV batch path.
 const CONVERTED_STATES = Object.freeze(
-  [...new Set(Object.keys(MARKET_CONVERSION).map((key) => String(key).split('-')[0]))]
-    .filter((state) => /^[A-Z]{2}$/.test(state))
+  [
+    ...new Set([
+      ...Object.keys(MARKET_CONVERSION).map((key) => String(key).split('-')[0]),
+      ...Object.keys(STATEWIDE_PREFIX_RULES || {}).map((prefix) => String(prefix).replace(/-$/, '')),
+      'MN',
+      'UT',
+    ]),
+  ].filter((state) => /^[A-Z]{2}$/.test(state) && state !== 'NJ')
 );
 
 function countyEnrolled(state, county) {

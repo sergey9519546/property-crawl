@@ -8,8 +8,18 @@ function resolveCredential(env = process.env) {
   return resolveOperatorToken(env);
 }
 
+const ALLOWED_OPERATOR_ROLES = new Set(['operator', 'analyst']);
+function hasDeniedOperatorRole(req) {
+  const rawRole = req?.headers?.['x-pp-role'];
+  if (rawRole === undefined || rawRole === null) return false;
+  const role = (Array.isArray(rawRole) ? rawRole[0] : String(rawRole)).trim().toLowerCase();
+  if (!role) return false;
+  return !ALLOWED_OPERATOR_ROLES.has(role);
+}
+
 /** True when the request presents the configured operator credential. */
 function isWorkspaceAuthorized(req, env = process.env) {
+  if (hasDeniedOperatorRole(req)) return false;
   const credential = resolveCredential(env);
   return Boolean(credential) && tokensMatch(presentedRunToken(req), credential);
 }
@@ -27,6 +37,10 @@ function memberAccountId(req) {
 // x-user-id, query parameters, or an untrusted request body. A member-scoped
 // request is refused so the shared operator token cannot widen a member's reach.
 function requireWorkspaceIdentity(req, res, env = process.env) {
+  if (hasDeniedOperatorRole(req)) {
+    res.status(403).json({ error: 'Operator or analyst role required' });
+    return null;
+  }
   if (req.headers && req.headers['x-pp-account']) {
     res.status(403).json({ error: 'This workspace tool is for the operator account only' });
     return null;

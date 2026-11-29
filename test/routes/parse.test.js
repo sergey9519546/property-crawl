@@ -428,7 +428,7 @@ test('callLlmWithRouting: falls through to alternate provider on primary HTTP er
   );
   assert.equal(calls2.length, 2);
   assert.equal(res2?.provider, 'gemini');
-  assert.equal(res2?.model, 'gemini-2.0-flash-lite');
+  assert.equal(res2?.model, 'gemini-2.5-flash-lite');
 });
 
 test('handleParse: forwards env/fetchFn into fallback routing and keeps AiCache key on requestedModel', async () => {
