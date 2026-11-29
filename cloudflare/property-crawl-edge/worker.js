@@ -409,13 +409,13 @@ export default {
     }
     const apiOrigin = String(env?.API_ORIGIN || 'https://property-crawl-api.vercel.app').replace(/\/+$/, '');
     const cron = controller?.cron;
-    const actions = cron === '17 */6 * * *'
+    const actions = (cron === '45 3 * * *' || cron === '17 */6 * * *')
       ? ['prune']
-      : (cron === '29 * * * *'
+      : ((cron === '15 */6 * * *' || cron === '29 * * * *')
           ? ['repair-enrichment']
-          : (cron === '11 */2 * * *'
+          : ((cron === '30 */12 * * *' || cron === '11 */2 * * *')
               ? ['ai-prewarm']
-              : (cron === '41 */6 * * *' ? ['second-look', 'dispatch-digests'] : ['next-slice'])));
+              : ((cron === '41 */12 * * *' || cron === '41 */6 * * *') ? ['second-look', 'dispatch-digests'] : ['next-slice'])));
     const edgeSecret = String(env?.EDGE_SHARED_SECRET || '').trim();
     const task = (async () => {
       const opsStub = env?.OPS_AGENT && typeof env.OPS_AGENT.get === 'function'

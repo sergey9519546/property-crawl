@@ -831,7 +831,7 @@ test('OperationsAgent trips a 402 billing circuit-breaker without retrying and C
     // wrangler.toml no longer hammers upstream every 5 minutes
     const wranglerToml = fs.readFileSync(path.resolve('cloudflare/property-crawl-edge/wrangler.toml'), 'utf8');
     assert.doesNotMatch(wranglerToml, /"\*\/5 \* \* \* \*"/);
-    assert.match(wranglerToml, /"\*\/30 \* \* \* \*"/);
+    assert.match(wranglerToml, /"0 \*\/4 \* \* \*"/);
   } finally {
     globalThis.fetch = prevFetch;
   }

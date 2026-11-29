@@ -29,6 +29,53 @@ function addObserved(lines, label, value) {
   if (hasValue(value)) lines.push(`- ${label}: **${safeText(value)}**`);
 }
 
+const FINE_PRINT_PATTERNS = [
+  { key: 'senior_lien', label: 'Subject to senior/prior mortgage or lien', pattern: /\b(?:subject\s+to\s+(?:a\s+)?(?:prior|first|senior|existing)\s+(?:mortgage|deed\s+of\s+trust|lien)|prior\s+(?:mortgage|lien)\s+survives)\b/i },
+  { key: 'bankruptcy', label: 'Bankruptcy stay / 11 U.S.C. § 362 reference', pattern: /\b(?:bankruptcy|chapter\s*(?:7|11|13)|automatic\s+stay|11\s*U\.S\.C\.?\s*§?\s*362)\b/i },
+  { key: 'condemnation', label: 'Condemnation, demolition, or code violation notice', pattern: /\b(?:demolition|demolish|condemn(?:ed|ation)|code\s+violation|unfit\s+for\s+habitation|boarded)\b/i },
+  { key: 'buyer_premium', label: "Buyer's premium or auction fee clause", pattern: /\b(?:buyer'?s?\s+premium|auction\s+fee|administrative\s+fee)\b/i },
+  { key: 'certified_funds', label: 'Certified funds / cashier check / wire deadline', pattern: /\b(?:cashier'?s?\s+check|certified\s+funds|wire\s+transfer|good\s+funds|bank\s+check)\b/i },
+  { key: 'occupancy', label: 'Occupancy / tenant possession disclosure', pattern: /\b(?:occupied|tenant|holdover|vacant|owner[\s-]+occupied|squatter)\b/i },
+  { key: 'redemption', label: 'Statutory or IRS redemption period reference', pattern: /\b(?:redemption\s+period|right\s+of\s+redemption|120[\s-]+day\s+(?:irs|federal)|26\s*U\.S\.C\.?\s*§?\s*7425)\b/i },
+  { key: 'tax_deed', label: 'Tax certificate / municipal tax lien disclosure', pattern: /\b(?:tax\s+(?:sale|deed|certificate|lien)|delinquent\s+taxes)\b/i },
+  { key: 'as_is', label: 'AS-IS / no interior inspection clause', pattern: /\b(?:as[\s-]+is|where[\s-]+is|no\s+(?:interior\s+)?inspection|sight\s+unseen)\b/i },
+];
+
+function extractFinePrintObservations(listing) {
+  const raw = listing?.raw && typeof listing.raw === 'object' ? listing.raw : {};
+  const candidates = [
+    listing?.noticeText,
+    raw.noticeText,
+    raw.remarks,
+    raw.description,
+    raw.legalDescription,
+    raw.terms,
+    raw.attorneyNotes,
+  ];
+  const segments = [];
+  const seen = new Set();
+  for (const val of candidates) {
+    if (!hasValue(val)) continue;
+    const normalized = String(val).replace(/\s+/g, ' ').trim();
+    if (!normalized || seen.has(normalized)) continue;
+    seen.add(normalized);
+    segments.push(normalized);
+  }
+  if (segments.length === 0) {
+    return { hasText: false, clauses: [], excerpt: null };
+  }
+  const combined = segments.join(' | ');
+  const clauses = FINE_PRINT_PATTERNS
+    .filter((entry) => entry.pattern.test(combined))
+    .map((entry) => ({ key: entry.key, label: entry.label }));
+  const truncated = combined.length > 400 ? `${combined.slice(0, 397)}...` : combined;
+  return {
+    hasText: true,
+    clauses,
+    excerpt: safeText(truncated),
+  };
+}
+
 function buildEvidenceSummary(listing) {
   const observed = [];
   const gaps = [];
@@ -86,10 +133,15 @@ function buildEvidenceSummary(listing) {
   gaps.push('Tax and municipal evidence: no current official balances are attached; verify taxes, assessments, utilities, and code obligations.');
   gaps.push('Condition evidence: interior condition and material property defects are not verified by this summary.');
 
+  const finePrint = extractFinePrintObservations(listing);
+  const finePrintSection = finePrint.hasText
+    ? `\n\n**Fine-print notice & remarks**\n${finePrint.clauses.length > 0 ? `${finePrint.clauses.map((c) => `- Detected clause: **${c.label}**`).join('\n')}\n` : ''}- Excerpt: ${finePrint.excerpt}`
+    : '';
+
   return `**Evidence summary — unverified**
 
 **Observed listing fields**
-${observed.join('\n')}
+${observed.join('\n')}${finePrintSection}
 
 **Unknown or verification required**
 ${gaps.map((gap) => `- ${gap}`).join('\n')}
@@ -548,6 +600,7 @@ async function handleEnrich(req, res, deps = {}) {
 
 module.exports = handleEnrich;
 module.exports.buildEvidenceSummary = buildEvidenceSummary;
+module.exports.extractFinePrintObservations = extractFinePrintObservations;
 module.exports.SUMMARY_MODEL = SUMMARY_MODEL;
 module.exports.generateAiNarrative = generateAiNarrative;
 module.exports.validateGroundedNarrative = validateGroundedNarrative;

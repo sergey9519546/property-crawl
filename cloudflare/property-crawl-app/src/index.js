@@ -3,6 +3,8 @@ import {
   CONTAINER_DEFAULTS,
   buildContainerEnvVars,
   buildForwardedRequest,
+  getEdgeCacheTtlSeconds,
+  shouldBlockScannerPath,
 } from './container-config.js';
 
 export class PropertyCrawlContainer extends Container {
@@ -29,8 +31,15 @@ export class PropertyCrawlContainer extends Container {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    if (shouldBlockScannerPath(url.pathname)) {
+      return Response.json(
+        { error: 'Not found' },
+        { status: 404, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } },
+      );
+    }
+
     if (url.pathname === '/_cf-container/health') {
       return Response.json(
         {
@@ -59,7 +68,46 @@ export default {
       );
     }
 
+    const cacheTtl = getEdgeCacheTtlSeconds(url.pathname, request.method, request.headers);
+    const cache = cacheTtl > 0 && typeof caches !== 'undefined' && caches.default ? caches.default : null;
+    const cacheKey = cache ? new Request(url.toString(), { method: 'GET' }) : null;
+    if (cache && cacheKey) {
+      const hit = await cache.match(cacheKey);
+      if (hit) {
+        const hitHeaders = new Headers(hit.headers);
+        hitHeaders.delete('set-cookie');
+        hitHeaders.set('X-App-Edge-Cache', 'HIT');
+        return new Response(request.method === 'HEAD' ? null : hit.body, {
+          status: hit.status,
+          statusText: hit.statusText,
+          headers: hitHeaders,
+        });
+      }
+    }
+
     const container = getContainer(env.PROPERTY_CRAWL_CONTAINER, CONTAINER_DEFAULTS.instanceName);
-    return container.fetch(buildForwardedRequest(request));
+    const response = await container.fetch(buildForwardedRequest(request));
+    if (cache && cacheKey && response.status === 200) {
+      const outHeaders = new Headers(response.headers);
+      outHeaders.delete('set-cookie');
+      outHeaders.set('Cache-Control', `public, s-maxage=${cacheTtl}`);
+      outHeaders.set('X-App-Edge-Cache', 'MISS');
+      const toCache = new Response(response.clone().body, {
+        status: response.status,
+        statusText: response.statusText,
+        headers: outHeaders,
+      });
+      if (ctx && typeof ctx.waitUntil === 'function') {
+        ctx.waitUntil(cache.put(cacheKey, toCache));
+      } else {
+        await cache.put(cacheKey, toCache);
+      }
+      return new Response(request.method === 'HEAD' ? null : response.body, {
+        status: response.status,
+        statusText: response.statusText,
+        headers: outHeaders,
+      });
+    }
+    return response;
   },
 };

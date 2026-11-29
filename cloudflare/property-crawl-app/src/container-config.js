@@ -4,7 +4,7 @@
 
 export const CONTAINER_DEFAULTS = Object.freeze({
   defaultPort: 3000,
-  sleepAfter: '10m',
+  sleepAfter: '2m',
   enableInternet: true,
   instanceName: 'primary',
 });
@@ -72,6 +72,54 @@ export function buildContainerEnvVars(env = {}) {
   }
 
   return out;
+}
+
+const SCANNER_PREFIXES = [
+  '/.env',
+  '/.git',
+  '/wp-login.php',
+  '/wp-admin',
+  '/xmlrpc.php',
+  '/phpmyadmin',
+  '/cgi-bin',
+];
+
+const SCANNER_EXT_RE = /\.(?:php|asp|aspx|jsp|sql|bak)$/i;
+
+const EDGE_CACHE_60S_PATHS = new Set([
+  '/api/coverage',
+  '/api/sources',
+  '/api/auction-calendar',
+  '/api/neighborhoods',
+]);
+
+export function shouldBlockScannerPath(pathname) {
+  const normalized = String(pathname || '').trim().toLowerCase();
+  if (!normalized) return false;
+  if (SCANNER_PREFIXES.some((prefix) => normalized === prefix || normalized.startsWith(`${prefix}/`))) {
+    return true;
+  }
+  return SCANNER_EXT_RE.test(normalized);
+}
+
+export function getEdgeCacheTtlSeconds(pathname, method = 'GET', headers = null) {
+  const upperMethod = String(method || 'GET').toUpperCase();
+  if (upperMethod !== 'GET' && upperMethod !== 'HEAD') return 0;
+
+  const hasAuth = headers && typeof headers.get === 'function'
+    ? Boolean(headers.get('authorization'))
+    : Boolean(headers?.authorization || headers?.Authorization);
+  if (hasAuth) return 0;
+
+  const cacheControl = headers && typeof headers.get === 'function'
+    ? String(headers.get('cache-control') || '').toLowerCase()
+    : String(headers?.['cache-control'] || headers?.['Cache-Control'] || '').toLowerCase();
+  if (/\bno-(?:cache|store)\b/.test(cacheControl)) return 0;
+
+  const path = String(pathname || '');
+  if (path.startsWith('/_next/static/')) return 31536000;
+  if (EDGE_CACHE_60S_PATHS.has(path)) return 60;
+  return 0;
 }
 
 export function buildForwardedRequest(request) {

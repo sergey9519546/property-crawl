@@ -125,7 +125,8 @@ test('cloudflare/property-crawl-app defines a hardened Workers Paid Container co
   assert.match(wranglerToml, /\[\[containers\]\]/);
   assert.match(wranglerToml, /class_name\s*=\s*"PropertyCrawlContainer"/);
   assert.match(wranglerToml, /image\s*=\s*"\.\.\/\.\.\/Dockerfile\.production"/);
-  assert.match(wranglerToml, /instance_type\s*=\s*"standard-1"/);
+  assert.match(wranglerToml, /instance_type\s*=\s*"basic"/);
+  assert.match(wranglerToml, /max_instances\s*=\s*1/);
   assert.match(wranglerToml, /new_sqlite_classes\s*=\s*\["PropertyCrawlContainer"\]/);
   assert.doesNotMatch(wranglerToml, /postgres(?:ql)?:\/\/[^:\s]+:[^@\s]+@/);
   assert.doesNotMatch(wranglerToml, /\bsk_live_[A-Za-z0-9]+/);
@@ -143,7 +144,7 @@ test('cloudflare/property-crawl-app defines a hardened Workers Paid Container co
   } = await import('../cloudflare/property-crawl-app/src/container-config.js');
 
   assert.equal(CONTAINER_DEFAULTS.defaultPort, 3000);
-  assert.equal(CONTAINER_DEFAULTS.sleepAfter, '10m');
+  assert.equal(CONTAINER_DEFAULTS.sleepAfter, '2m');
   assert.equal(FORWARDED_ENV_KEYS.includes('PROPERTY_API_URL'), false, 'PROPERTY_API_URL must stay unset so start-production.js binds 127.0.0.1:3002');
 
   const envVars = buildContainerEnvVars({
