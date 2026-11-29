@@ -6,6 +6,12 @@ import { DAILY_FREE_BROWSER_BUDGET_MS, MAX_SINGLE_RENDER_MS } from './browser-re
 const DEFAULT_API_ORIGIN = 'https://property-crawl-api.vercel.app';
 const MAX_RUN_HISTORY = 200;
 
+export const DEFAULT_VERCEL_DAILY_CPU_MS = 240_000;
+export const DEFAULT_VERCEL_MONTHLY_CPU_MS = 5_400_000;
+export const DEFAULT_VERCEL_DAILY_INVOCATIONS = 3_000;
+export const DEFAULT_VERCEL_MONTHLY_INVOCATIONS = 90_000;
+export const DEFAULT_VERCEL_DAILY_CRON_RUNS = 6;
+
 export function retryDelayMs(attemptNumber) {
   const step = Math.max(1, Number(attemptNumber) || 1);
   return Math.min(30_000 * Math.pow(4, step - 1), 15 * 60_000);
@@ -108,10 +114,12 @@ function agentJson(payload, status = 200) {
 async function callUpstreamScraperRun(env, payload, tokenHeader = 'Authorization') {
   const token = String(env?.SCRAPER_ADMIN_TOKEN || env?.PROPERTY_OPERATOR_SECRET || '').trim();
   if (!token) {
-    return { ok: false, status: 503, retryable: false, error: 'missing_scraper_admin_token', body: '' };
+    return { ok: false, status: 503, retryable: false, error: 'missing_scraper_admin_token', body: '', cpuMs: 0, wallMs: 0 };
   }
   const apiOrigin = String(env?.API_ORIGIN || env?.ORIGIN_URL || DEFAULT_API_ORIGIN).replace(/\/+$/, '');
   const edgeSecret = String(env?.EDGE_SHARED_SECRET || '').trim();
+  const rawTimeout = Number(env?.VERCEL_CRON_TIMEOUT_MS);
+  const timeoutMs = Math.min(25_000, Math.max(1_000, Number.isFinite(rawTimeout) && rawTimeout > 0 ? Math.trunc(rawTimeout) : 25_000));
   const headers = {
     'Content-Type': 'application/json',
     Accept: 'application/json',
@@ -123,13 +131,17 @@ async function callUpstreamScraperRun(env, payload, tokenHeader = 'Authorization
     headers.Authorization = `Bearer ${token}`;
   }
 
+  const startedAt = Date.now();
   try {
     const res = await fetch(`${apiOrigin}/api/scrapers/run`, {
       method: 'POST',
       headers,
       body: JSON.stringify(payload),
-      signal: typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(55_000) : undefined,
+      signal: typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(timeoutMs) : undefined,
     });
+    const wallMs = Math.max(0, Date.now() - startedAt);
+    const rawCpu = Number(res.headers?.get?.('x-vercel-cpu-ms'));
+    const cpuMs = Number.isFinite(rawCpu) && rawCpu >= 0 ? Math.round(rawCpu) : 0;
     const text = await res.text().catch(() => '');
     if (res.ok) {
       let parsed = null;
@@ -149,6 +161,8 @@ async function callUpstreamScraperRun(env, payload, tokenHeader = 'Authorization
           failedSourceId: firstFail?.sourceId || null,
           error: errMsg.slice(0, 300),
           body: text.slice(0, 500),
+          cpuMs,
+          wallMs,
         };
       }
     }
@@ -158,6 +172,8 @@ async function callUpstreamScraperRun(env, payload, tokenHeader = 'Authorization
       retryable: !res.ok && isRetryableFailure(res.status, false),
       error: res.ok ? null : `HTTP ${res.status}`,
       body: text.slice(0, 500),
+      cpuMs,
+      wallMs,
     };
   } catch (err) {
     return {
@@ -166,6 +182,8 @@ async function callUpstreamScraperRun(env, payload, tokenHeader = 'Authorization
       retryable: true,
       error: err instanceof Error ? err.message : String(err),
       body: '',
+      cpuMs: 0,
+      wallMs: Math.max(0, Date.now() - startedAt),
     };
   }
 }
@@ -215,6 +233,25 @@ export class OperationsAgent {
         day_utc TEXT PRIMARY KEY,
         used_ms INTEGER NOT NULL DEFAULT 0,
         requests INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS vercel_budget_usage (
+        period_key TEXT PRIMARY KEY,
+        cpu_ms INTEGER NOT NULL DEFAULT 0,
+        wall_ms INTEGER NOT NULL DEFAULT 0,
+        invocations INTEGER NOT NULL DEFAULT 0,
+        cron_runs INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS vercel_budget_limits (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        daily_cpu_ms INTEGER,
+        monthly_cpu_ms INTEGER,
+        daily_invocations INTEGER,
+        monthly_invocations INTEGER,
+        daily_cron_runs INTEGER,
+        locked INTEGER NOT NULL DEFAULT 0,
+        alerted_day_utc TEXT,
         updated_at TEXT NOT NULL
       );
     `);
@@ -268,6 +305,235 @@ export class OperationsAgent {
     };
   }
 
+  getVercelBudgetLimits() {
+    this.ensureSchema();
+    const parsePosInt = (val, fallback) => {
+      const n = Number(val);
+      return Number.isFinite(n) && n > 0 ? Math.trunc(n) : fallback;
+    };
+    const envDefaults = {
+      dailyCpuBudgetMs: parsePosInt(this.env?.VERCEL_DAILY_BUDGET_MS, DEFAULT_VERCEL_DAILY_CPU_MS),
+      monthlyCpuBudgetMs: parsePosInt(this.env?.VERCEL_MONTHLY_BUDGET_MS, DEFAULT_VERCEL_MONTHLY_CPU_MS),
+      dailyInvocationLimit: parsePosInt(this.env?.VERCEL_DAILY_MAX_INVOCATIONS, DEFAULT_VERCEL_DAILY_INVOCATIONS),
+      monthlyInvocationLimit: parsePosInt(this.env?.VERCEL_MONTHLY_MAX_INVOCATIONS, DEFAULT_VERCEL_MONTHLY_INVOCATIONS),
+      dailyCronLimit: parsePosInt(this.env?.VERCEL_DAILY_MAX_CRONS, DEFAULT_VERCEL_DAILY_CRON_RUNS),
+      locked: String(this.env?.VERCEL_BUDGET_LOCKED || '').trim() === '1',
+    };
+    const row = this.sql.exec(
+      `SELECT daily_cpu_ms, monthly_cpu_ms, daily_invocations, monthly_invocations, daily_cron_runs, locked, alerted_day_utc
+       FROM vercel_budget_limits WHERE id = 1`,
+    ).toArray()?.[0];
+    if (!row) {
+      return { ...envDefaults, source: 'defaults', alertedDayUtc: null };
+    }
+    return {
+      dailyCpuBudgetMs: Number(row.daily_cpu_ms) > 0 ? Number(row.daily_cpu_ms) : envDefaults.dailyCpuBudgetMs,
+      monthlyCpuBudgetMs: Number(row.monthly_cpu_ms) > 0 ? Number(row.monthly_cpu_ms) : envDefaults.monthlyCpuBudgetMs,
+      dailyInvocationLimit: Number(row.daily_invocations) > 0 ? Number(row.daily_invocations) : envDefaults.dailyInvocationLimit,
+      monthlyInvocationLimit: Number(row.monthly_invocations) > 0 ? Number(row.monthly_invocations) : envDefaults.monthlyInvocationLimit,
+      dailyCronLimit: Number(row.daily_cron_runs) > 0 ? Number(row.daily_cron_runs) : envDefaults.dailyCronLimit,
+      locked: Boolean(row.locked) || envDefaults.locked,
+      source: 'sqlite',
+      alertedDayUtc: row.alerted_day_utc || null,
+    };
+  }
+
+  getVercelBudgetStatus(now = Date.now()) {
+    this.ensureSchema();
+    const iso = new Date(now).toISOString();
+    const dayUtc = iso.slice(0, 10);
+    const monthUtc = iso.slice(0, 7);
+    const limits = this.getVercelBudgetLimits();
+
+    const dayRow = this.sql.exec(
+      `SELECT cpu_ms, wall_ms, invocations, cron_runs FROM vercel_budget_usage WHERE period_key = ?`,
+      `day:${dayUtc}`,
+    ).toArray()?.[0];
+    const monthRow = this.sql.exec(
+      `SELECT cpu_ms, wall_ms, invocations, cron_runs FROM vercel_budget_usage WHERE period_key = ?`,
+      `month:${monthUtc}`,
+    ).toArray()?.[0];
+
+    const daily = {
+      periodKey: dayUtc,
+      cpuMs: Number(dayRow?.cpu_ms || 0),
+      wallMs: Number(dayRow?.wall_ms || 0),
+      invocations: Number(dayRow?.invocations || 0),
+      cronRuns: Number(dayRow?.cron_runs || 0),
+    };
+    const monthly = {
+      periodKey: monthUtc,
+      cpuMs: Number(monthRow?.cpu_ms || 0),
+      wallMs: Number(monthRow?.wall_ms || 0),
+      invocations: Number(monthRow?.invocations || 0),
+      cronRuns: Number(monthRow?.cron_runs || 0),
+    };
+
+    let blockedReason = null;
+    if (limits.locked) blockedReason = 'locked';
+    else if (daily.cpuMs >= limits.dailyCpuBudgetMs) blockedReason = 'daily_cpu_cap';
+    else if (monthly.cpuMs >= limits.monthlyCpuBudgetMs) blockedReason = 'monthly_cpu_cap';
+    else if (daily.invocations >= limits.dailyInvocationLimit) blockedReason = 'daily_invocations_cap';
+    else if (monthly.invocations >= limits.monthlyInvocationLimit) blockedReason = 'monthly_invocations_cap';
+
+    return {
+      schema: 'property-crawl.vercel-budget/v1',
+      dayUtc,
+      monthUtc,
+      blocked: Boolean(blockedReason),
+      blockedReason,
+      limits: {
+        dailyCpuBudgetMs: limits.dailyCpuBudgetMs,
+        monthlyCpuBudgetMs: limits.monthlyCpuBudgetMs,
+        dailyInvocationLimit: limits.dailyInvocationLimit,
+        monthlyInvocationLimit: limits.monthlyInvocationLimit,
+        dailyCronLimit: limits.dailyCronLimit,
+        locked: limits.locked,
+        source: limits.source,
+      },
+      usage: { daily, monthly },
+      remaining: {
+        dailyCpuMs: Math.max(0, limits.dailyCpuBudgetMs - daily.cpuMs),
+        monthlyCpuMs: Math.max(0, limits.monthlyCpuBudgetMs - monthly.cpuMs),
+        dailyInvocations: Math.max(0, limits.dailyInvocationLimit - daily.invocations),
+        monthlyInvocations: Math.max(0, limits.monthlyInvocationLimit - monthly.invocations),
+        dailyCronRuns: Math.max(0, limits.dailyCronLimit - daily.cronRuns),
+      },
+      pctUsed: {
+        dailyCpu: Math.min(100, Math.round((daily.cpuMs / limits.dailyCpuBudgetMs) * 1000) / 10),
+        monthlyCpu: Math.min(100, Math.round((monthly.cpuMs / limits.monthlyCpuBudgetMs) * 1000) / 10),
+        dailyInvocations: Math.min(100, Math.round((daily.invocations / limits.dailyInvocationLimit) * 1000) / 10),
+        monthlyInvocations: Math.min(100, Math.round((monthly.invocations / limits.monthlyInvocationLimit) * 1000) / 10),
+        dailyCrons: Math.min(100, Math.round((daily.cronRuns / limits.dailyCronLimit) * 1000) / 10),
+      },
+    };
+  }
+
+  async checkVercelBudgetGate({ isCron = false, estimatedMs = 0 } = {}) {
+    const status = this.getVercelBudgetStatus();
+    let blockedReason = status.blockedReason;
+    if (!blockedReason && estimatedMs > 0) {
+      if (status.usage.daily.cpuMs + estimatedMs > status.limits.dailyCpuBudgetMs) {
+        blockedReason = 'daily_cpu_cap';
+      } else if (status.usage.monthly.cpuMs + estimatedMs > status.limits.monthlyCpuBudgetMs) {
+        blockedReason = 'monthly_cpu_cap';
+      }
+    }
+    if (!blockedReason && isCron && status.usage.daily.cronRuns >= status.limits.dailyCronLimit) {
+      blockedReason = 'daily_cron_cap';
+    }
+
+    if (blockedReason) {
+      const limitsRow = this.sql.exec(`SELECT alerted_day_utc FROM vercel_budget_limits WHERE id = 1`).toArray()?.[0];
+      if (limitsRow?.alerted_day_utc !== status.dayUtc) {
+        const nowIso = new Date().toISOString();
+        this.sql.exec(
+          `INSERT INTO vercel_budget_limits (id, daily_cpu_ms, monthly_cpu_ms, daily_invocations, monthly_invocations, daily_cron_runs, locked, alerted_day_utc, updated_at)
+           VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET alerted_day_utc = excluded.alerted_day_utc, updated_at = excluded.updated_at`,
+          status.limits.dailyCpuBudgetMs,
+          status.limits.monthlyCpuBudgetMs,
+          status.limits.dailyInvocationLimit,
+          status.limits.monthlyInvocationLimit,
+          status.limits.dailyCronLimit,
+          status.limits.locked ? 1 : 0,
+          status.dayUtc,
+          nowIso,
+        );
+        await notifyOperatorFailure(this.env, 'vercel-budget-cap', {
+          blockedReason,
+          dayUtc: status.dayUtc,
+          usage: status.usage,
+          limits: status.limits,
+        });
+      }
+      return {
+        allowed: false,
+        blockedReason,
+        status: { ...status, blocked: true, blockedReason },
+      };
+    }
+
+    return { allowed: true, blockedReason: null, status };
+  }
+
+  recordVercelBudgetUsage({ cpuMs = 0, wallMs = 0, invocations = 1, isCron = false } = {}) {
+    this.ensureSchema();
+    const nowIso = new Date().toISOString();
+    const dayUtc = nowIso.slice(0, 10);
+    const monthUtc = nowIso.slice(0, 7);
+    const safeWall = Math.max(0, Math.trunc(Number(wallMs) || 0));
+    const parsedCpu = Math.max(0, Math.trunc(Number(cpuMs) || 0));
+    const effectiveCpu = parsedCpu > 0 ? parsedCpu : safeWall;
+    const safeInv = Math.max(0, Math.trunc(Number(invocations) || 0));
+    const cronInc = isCron ? 1 : 0;
+
+    for (const periodKey of [`day:${dayUtc}`, `month:${monthUtc}`]) {
+      this.sql.exec(
+        `INSERT INTO vercel_budget_usage (period_key, cpu_ms, wall_ms, invocations, cron_runs, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(period_key) DO UPDATE SET
+           cpu_ms = cpu_ms + excluded.cpu_ms,
+           wall_ms = wall_ms + excluded.wall_ms,
+           invocations = invocations + excluded.invocations,
+           cron_runs = cron_runs + excluded.cron_runs,
+           updated_at = excluded.updated_at`,
+        periodKey,
+        effectiveCpu,
+        safeWall,
+        safeInv,
+        cronInc,
+        nowIso,
+      );
+    }
+    return this.getVercelBudgetStatus();
+  }
+
+  updateVercelBudgetLimits(patch = {}) {
+    this.ensureSchema();
+    if (patch?.resetToDefaults === true) {
+      this.sql.exec(`DELETE FROM vercel_budget_limits WHERE id = 1`);
+      return this.getVercelBudgetStatus();
+    }
+    const current = this.getVercelBudgetLimits();
+    const pickPosInt = (val, fallback) => {
+      if (val === undefined || val === null) return fallback;
+      const n = Number(val);
+      if (!Number.isFinite(n) || n <= 0) throw new Error('Budget limits must be positive integers');
+      return Math.trunc(n);
+    };
+    const next = {
+      dailyCpuBudgetMs: pickPosInt(patch?.dailyCpuBudgetMs, current.dailyCpuBudgetMs),
+      monthlyCpuBudgetMs: pickPosInt(patch?.monthlyCpuBudgetMs, current.monthlyCpuBudgetMs),
+      dailyInvocationLimit: pickPosInt(patch?.dailyInvocationLimit, current.dailyInvocationLimit),
+      monthlyInvocationLimit: pickPosInt(patch?.monthlyInvocationLimit, current.monthlyInvocationLimit),
+      dailyCronLimit: pickPosInt(patch?.dailyCronLimit, current.dailyCronLimit),
+      locked: typeof patch?.locked === 'boolean' ? patch.locked : current.locked,
+    };
+    this.sql.exec(
+      `INSERT INTO vercel_budget_limits
+         (id, daily_cpu_ms, monthly_cpu_ms, daily_invocations, monthly_invocations, daily_cron_runs, locked, alerted_day_utc, updated_at)
+       VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET
+         daily_cpu_ms = excluded.daily_cpu_ms,
+         monthly_cpu_ms = excluded.monthly_cpu_ms,
+         daily_invocations = excluded.daily_invocations,
+         monthly_invocations = excluded.monthly_invocations,
+         daily_cron_runs = excluded.daily_cron_runs,
+         locked = excluded.locked,
+         updated_at = excluded.updated_at`,
+      next.dailyCpuBudgetMs,
+      next.monthlyCpuBudgetMs,
+      next.dailyInvocationLimit,
+      next.monthlyInvocationLimit,
+      next.dailyCronLimit,
+      next.locked ? 1 : 0,
+      current.alertedDayUtc || null,
+      new Date().toISOString(),
+    );
+    return this.getVercelBudgetStatus();
+  }
+
   async fetch(request) {
     this.ensureSchema();
     const url = new URL(request.url);
@@ -315,7 +581,25 @@ export class OperationsAgent {
         }, 503);
       }
 
+      const budgetGate = await this.checkVercelBudgetGate({ isCron: true, estimatedMs: 1_000 });
+      if (!budgetGate.allowed) {
+        return agentJson({
+          ok: false,
+          budgetBlocked: true,
+          error: 'vercel_budget_cap_reached',
+          blockedReason: budgetGate.blockedReason,
+          action,
+          budget: budgetGate.status,
+        }, 429);
+      }
+
       const result = await callUpstreamScraperRun(this.env, payload, 'Authorization');
+      this.recordVercelBudgetUsage({
+        cpuMs: result.cpuMs,
+        wallMs: result.wallMs,
+        invocations: 1,
+        isCron: true,
+      });
       this.recordRun({ action, status: result.status, ok: result.ok, attempt: 1, error: result.error, body: result.body });
 
       if (result.ok) {
@@ -474,6 +758,59 @@ export class OperationsAgent {
       }, 200);
     }
 
+    if (request.method === 'GET' && url.pathname === '/vercel-budget/status') {
+      return agentJson(this.getVercelBudgetStatus());
+    }
+
+    if (request.method === 'POST' && url.pathname === '/vercel-budget/limits') {
+      let body;
+      try {
+        body = await request.json();
+      } catch {
+        return agentJson({ ok: false, error: 'Invalid JSON payload' }, 400);
+      }
+      try {
+        const updated = this.updateVercelBudgetLimits(body || {});
+        return agentJson({ ok: true, ...updated }, 200);
+      } catch (err) {
+        return agentJson({ ok: false, error: err instanceof Error ? err.message : String(err) }, 400);
+      }
+    }
+
+    if (request.method === 'POST' && url.pathname === '/vercel-budget/gate') {
+      let body = {};
+      try {
+        body = await request.json();
+      } catch {}
+      const gate = await this.checkVercelBudgetGate({
+        isCron: Boolean(body?.isCron),
+        estimatedMs: Number(body?.estimatedMs) || 0,
+      });
+      if (!gate.allowed) {
+        return agentJson({
+          ok: false,
+          error: 'vercel_budget_cap_reached',
+          blockedReason: gate.blockedReason,
+          ...gate.status,
+        }, 503);
+      }
+      return agentJson({ ok: true, ...gate.status }, 200);
+    }
+
+    if (request.method === 'POST' && url.pathname === '/vercel-budget/record') {
+      let body = {};
+      try {
+        body = await request.json();
+      } catch {}
+      const status = this.recordVercelBudgetUsage({
+        cpuMs: Number(body?.cpuMs) || 0,
+        wallMs: Number(body?.wallMs) || 0,
+        invocations: Number.isFinite(Number(body?.invocations)) ? Number(body.invocations) : 1,
+        isCron: Boolean(body?.isCron),
+      });
+      return agentJson({ ok: true, ...status }, 200);
+    }
+
     return agentJson({ error: 'Not found' }, 404);
   }
 
@@ -490,6 +827,11 @@ export class OperationsAgent {
     ).toArray();
 
     for (const item of due) {
+      const budgetGate = await this.checkVercelBudgetGate({ isCron: true, estimatedMs: 1_000 });
+      if (!budgetGate.allowed) {
+        this.sql.exec(`DELETE FROM op_retry_queue WHERE id = ?`, item.id);
+        continue;
+      }
       let payload;
       try {
         payload = JSON.parse(item.payload_json);
@@ -498,6 +840,12 @@ export class OperationsAgent {
       }
       const nextAttempt = Number(item.attempts || 1) + 1;
       const result = await callUpstreamScraperRun(this.env, payload, 'Authorization');
+      this.recordVercelBudgetUsage({
+        cpuMs: result.cpuMs,
+        wallMs: result.wallMs,
+        invocations: 1,
+        isCron: true,
+      });
       this.recordRun({
         action: item.action,
         status: result.status,
@@ -645,11 +993,58 @@ export class EmailNoticeAgent {
       );
       await this.scheduleNextAlarm();
 
+      const opsStub = this.env?.OPS_AGENT && typeof this.env.OPS_AGENT.get === 'function'
+        ? this.env.OPS_AGENT.get(this.env.OPS_AGENT.idFromName('global'))
+        : null;
+      if (opsStub) {
+        try {
+          const gateRes = await opsStub.fetch('https://internal/vercel-budget/gate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ isCron: false }),
+          });
+          if (!gateRes.ok) {
+            const nextRunAt = Date.now() + 3_600_000;
+            this.sql.exec(
+              `UPDATE email_queue SET next_run_at = ?, last_error = ?, raw_mime = ? WHERE id = ?`,
+              nextRunAt,
+              'vercel_budget_cap_reached',
+              r2Key ? '' : raw,
+              id,
+            );
+            await this.scheduleNextAlarm();
+            return agentJson({
+              ok: false,
+              queuedForRetry: true,
+              deferredByBudget: true,
+              id,
+              r2Key,
+              status: 503,
+              nextRunAt,
+            }, 202);
+          }
+        } catch {}
+      }
+
       const result = await callUpstreamScraperRun(
         this.env,
         { action: 'email-ingest', raw, from, to, subject },
         'X-Scraper-Admin-Token',
       );
+      if (opsStub) {
+        try {
+          await opsStub.fetch('https://internal/vercel-budget/record', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              cpuMs: result.cpuMs,
+              wallMs: result.wallMs,
+              invocations: 1,
+              isCron: false,
+            }),
+          });
+        } catch {}
+      }
 
       if (result.ok) {
         this.sql.exec(`DELETE FROM email_queue WHERE id = ?`, id);
@@ -700,7 +1095,31 @@ export class EmailNoticeAgent {
       now,
     ).toArray();
 
+    const opsStub = this.env?.OPS_AGENT && typeof this.env.OPS_AGENT.get === 'function'
+      ? this.env.OPS_AGENT.get(this.env.OPS_AGENT.idFromName('global'))
+      : null;
+
     for (const item of due) {
+      if (opsStub) {
+        try {
+          const gateRes = await opsStub.fetch('https://internal/vercel-budget/gate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ isCron: false }),
+          });
+          if (!gateRes.ok) {
+            const nextRunAt = Date.now() + 3_600_000;
+            this.sql.exec(
+              `UPDATE email_queue SET next_run_at = ?, last_error = ? WHERE id = ?`,
+              nextRunAt,
+              'vercel_budget_cap_reached',
+              item.id,
+            );
+            continue;
+          }
+        } catch {}
+      }
+
       let raw = item.raw_mime || '';
       if (!raw && item.r2_key && this.env?.VAULT && typeof this.env.VAULT.get === 'function') {
         try {
@@ -717,6 +1136,20 @@ export class EmailNoticeAgent {
         { action: 'email-ingest', raw, from: item.from_addr || '', to: item.to_addr || '', subject: item.subject || '' },
         'X-Scraper-Admin-Token',
       );
+      if (opsStub) {
+        try {
+          await opsStub.fetch('https://internal/vercel-budget/record', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              cpuMs: result.cpuMs,
+              wallMs: result.wallMs,
+              invocations: 1,
+              isCron: false,
+            }),
+          });
+        } catch {}
+      }
 
       if (result.ok) {
         this.sql.exec(`DELETE FROM email_queue WHERE id = ?`, item.id);

@@ -4,6 +4,7 @@ import {
   buildContentSecurityPolicy,
   requestUsesHttps,
 } from './lib/security/content-security-policy';
+import { evaluateFrontendBudgetGuard } from './lib/security/frontend-budget-guard';
 import {
   LOCALE_COOKIE,
   LOCALE_HEADER,
@@ -20,6 +21,21 @@ import {
  * Local `next start` is HTTP and must keep working.
  */
 export function proxy(request: NextRequest) {
+  const budgetVerdict = evaluateFrontendBudgetGuard(request);
+  if (!budgetVerdict.allowed) {
+    return NextResponse.json(
+      { ok: false, error: budgetVerdict.reason },
+      {
+        status: budgetVerdict.status,
+        headers: {
+          'Cache-Control': 'no-store',
+          'X-Vercel-Budget-Blocked': '1',
+          ...(budgetVerdict.retryAfter ? { 'Retry-After': String(budgetVerdict.retryAfter) } : {}),
+        },
+      },
+    );
+  }
+
   const nonce = Buffer.from(crypto.randomUUID()).toString('base64');
   const isDev = process.env.NODE_ENV === 'development';
   const policy = buildContentSecurityPolicy({

@@ -33,7 +33,7 @@ const NO_STORE_PREFIXES = [
   '/api/health',
 ];
 const STANDARD_UPSTREAM_TIMEOUT_MS = 30_000;
-const HEAVY_UPSTREAM_TIMEOUT_MS = 180_000;
+const HEAVY_UPSTREAM_TIMEOUT_MS = 60_000;
 
 function jsonResponse(payload, status = 200, extraHeaders = {}) {
   const headers = new Headers({
@@ -167,6 +167,51 @@ async function fetchUpstream(upstreamUrl, init, pathname, method) {
   }
 }
 
+async function fetchUpstreamWithBudget(env, ctx, pathname, upstreamUrl, init, method) {
+  const opsStub = env?.OPS_AGENT && typeof env.OPS_AGENT.get === 'function' && pathname !== '/api/health'
+    ? env.OPS_AGENT.get(env.OPS_AGENT.idFromName('global'))
+    : null;
+  if (opsStub) {
+    try {
+      const gateRes = await opsStub.fetch('https://internal/vercel-budget/gate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isCron: false }),
+      });
+      if (!gateRes.ok) {
+        const gateBody = await gateRes.json().catch(() => ({ ok: false, error: 'vercel_budget_cap_reached' }));
+        return {
+          ok: false,
+          response: jsonResponse(
+            { ...gateBody, ok: false, error: 'vercel_budget_cap_reached' },
+            503,
+            { 'X-Vercel-Budget-Blocked': '1', 'Retry-After': '3600' },
+          ),
+        };
+      }
+    } catch {}
+  }
+
+  const startedAt = Date.now();
+  const upstreamResult = await fetchUpstream(upstreamUrl, init, pathname, method);
+  if (opsStub && upstreamResult.ok) {
+    const wallMs = Math.max(0, Date.now() - startedAt);
+    const rawCpu = Number(upstreamResult.response?.headers?.get?.('x-vercel-cpu-ms'));
+    const cpuMs = Number.isFinite(rawCpu) && rawCpu >= 0 ? Math.round(rawCpu) : 0;
+    safeWaitUntil(
+      ctx,
+      opsStub.fetch('https://internal/vercel-budget/record', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cpuMs, wallMs, invocations: 1, isCron: false }),
+      }),
+      'vercel_budget_record_failed',
+      pathname,
+    );
+  }
+  return upstreamResult;
+}
+
 export default {
   async fetch(request, env, ctx) {
     let url;
@@ -224,6 +269,41 @@ export default {
         }
         const stub = env.OPS_AGENT.get(env.OPS_AGENT.idFromName('global'));
         return stub.fetch('https://internal/browser-budget/status');
+      }
+
+      if (url.pathname === '/edge/vercel-budget') {
+        if (request.method !== 'GET') {
+          return jsonResponse({ error: 'Method not allowed' }, 405, { Allow: 'GET' });
+        }
+        const auth = await authorizeEdgeOperator(request, env);
+        if (!auth.authorized) {
+          return jsonResponse({ error: auth.error }, auth.status);
+        }
+        if (!env.OPS_AGENT) {
+          return jsonResponse({ error: 'OPS_AGENT Durable Object unavailable' }, 503);
+        }
+        const stub = env.OPS_AGENT.get(env.OPS_AGENT.idFromName('global'));
+        return stub.fetch('https://internal/vercel-budget/status');
+      }
+
+      if (url.pathname === '/edge/vercel-budget/limits') {
+        if (request.method !== 'POST') {
+          return jsonResponse({ error: 'Method not allowed' }, 405, { Allow: 'POST' });
+        }
+        const auth = await authorizeEdgeOperator(request, env);
+        if (!auth.authorized) {
+          return jsonResponse({ error: auth.error }, auth.status);
+        }
+        if (!env.OPS_AGENT) {
+          return jsonResponse({ error: 'OPS_AGENT Durable Object unavailable' }, 503);
+        }
+        const rawBody = await request.text();
+        const stub = env.OPS_AGENT.get(env.OPS_AGENT.idFromName('global'));
+        return stub.fetch('https://internal/vercel-budget/limits', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: rawBody || '{}',
+        });
       }
 
       if (url.pathname === '/edge/render') {
@@ -391,13 +471,15 @@ export default {
             return buildProxyResponse(cached, request.method, hitHeaders, ctx, url.pathname);
           }
 
-          const upstreamResult = await fetchUpstream(
+          const upstreamResult = await fetchUpstreamWithBudget(
+            env,
+            ctx,
+            url.pathname,
             upstreamUrl,
             {
               method: 'GET',
               headers: buildUpstreamHeaders(request, env),
             },
-            url.pathname,
             request.method
           );
           if (!upstreamResult.ok) {
@@ -431,14 +513,16 @@ export default {
           );
         }
 
-        const upstreamResult = await fetchUpstream(
+        const upstreamResult = await fetchUpstreamWithBudget(
+          env,
+          ctx,
+          url.pathname,
           upstreamUrl,
           {
             method: request.method,
             headers: buildUpstreamHeaders(request, env),
             body: isRead ? undefined : request.body,
           },
-          url.pathname,
           request.method
         );
         if (!upstreamResult.ok) {

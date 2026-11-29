@@ -54,7 +54,7 @@ test('configureServerlessEnv applies /tmp cache defaults and disables background
   assert.equal(env.PROPERTY_SOURCE_INTAKE_PATH, path.join(os.tmpdir(), 'property-crawl-cache', 'source-intake.json'));
   assert.equal(env.SCRAPER_TELEMETRY_PATH, path.join(os.tmpdir(), 'property-crawl-cache', 'scraper-telemetry.json'));
   assert.equal(env.SERVICELINK_CHECKPOINT_PATH, path.join(os.tmpdir(), 'property-crawl-cache', 'servicelink-checkpoint.json'));
-  assert.equal(env.SCRAPER_TIMEOUT_MS, '45000');
+  assert.equal(env.SCRAPER_TIMEOUT_MS, '20000');
 });
 
 test('configureServerlessEnv preserves explicit operator overrides on Vercel and ignores non-serverless environments', () => {

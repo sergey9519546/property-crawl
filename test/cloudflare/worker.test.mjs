@@ -225,7 +225,8 @@ test('Cloudflare edge worker scheduled() maps cron expressions to actions, abort
     assert.ok(cronsLine, 'wrangler.toml must declare crons');
     const parsedCrons = JSON.parse(cronsLine.replace(/^crons\s*=\s*/, ''));
     assert.ok(parsedCrons.length <= 5, `Expected <= 5 Workers Free crons, found ${parsedCrons.length}`);
-    assert.equal(parsedCrons.length, 5);
+    assert.equal(parsedCrons.length, 0);
+    assert.match(wranglerToml, /CRONS_PAUSED = "1"/);
   } finally {
     globalThis.fetch = prevFetch;
   }

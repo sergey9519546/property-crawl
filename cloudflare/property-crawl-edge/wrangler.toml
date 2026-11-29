@@ -6,6 +6,7 @@ compatibility_flags = ["nodejs_compat"]
 [vars]
 ORIGIN_URL = "https://property-crawl-api.vercel.app"
 API_ORIGIN = "https://property-crawl-api.vercel.app"
+CRONS_PAUSED = "1"
 
 [[r2_buckets]]
 binding = "VAULT"
@@ -24,4 +25,8 @@ tag = "v1"
 new_sqlite_classes = ["OperationsAgent", "EmailNoticeAgent"]
 
 [triggers]
-crons = ["0 */4 * * *", "15 */6 * * *", "30 */12 * * *", "45 3 * * *", "41 */12 * * *"]
+# Crons are intentionally disabled by default (CRONS_PAUSED = "1", crons = []) so
+# automated background jobs cannot consume Vercel Hobby CPU unless explicitly
+# re-enabled. Safe budget-capped schedules:
+# crons = ["0 */4 * * *", "15 */6 * * *", "30 */12 * * *", "45 3 * * *", "41 */12 * * *"]
+crons = []

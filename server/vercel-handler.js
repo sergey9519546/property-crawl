@@ -2,6 +2,7 @@
 
 const os = require('node:os');
 const path = require('node:path');
+const { createVercelBudgetGuard } = require('./security/vercel-budget-guard');
 
 const CLIENT_IP_HEADER_RE = /^[0-9a-fA-F:.,\s]+$/;
 const CLIENT_IP_TOKEN_RE = /^[0-9a-fA-F:.]+$/;
@@ -45,7 +46,7 @@ function configureServerlessEnv(env = process.env) {
     PROPERTY_GEOCODER_CACHE_PATH: path.join(cacheRoot, 'geocoding-cache.json'),
     PROPERTY_COLLECTOR_SNAPSHOT_DIR: path.join(cacheRoot, 'collector-snapshots'),
     PROPERTY_TRIGGER_WEIGHTS_PATH: path.join(cacheRoot, 'trigger-weights.json'),
-    SCRAPER_TIMEOUT_MS: '45000',
+    SCRAPER_TIMEOUT_MS: '20000',
     DISCOVERY_STORAGE_PATH: os.tmpdir(),
     DISCOVERY_MIN_FREE_BYTES: String(64 * 1024 * 1024),
     PROPERTY_IMAGE_CENSUS_GEOCODER_FALLBACK: '1',
@@ -110,9 +111,10 @@ function applyForwardedClientIp(req, env = process.env) {
   return true;
 }
 
-function createServerlessDispatcher({ server, db, env } = {}) {
+function createServerlessDispatcher({ server, db, env, budgetGuard } = {}) {
   let verifyPromise = null;
   const requestListener = server.listeners('request')[0];
+  const guard = budgetGuard || createVercelBudgetGuard({ db, env: env || process.env });
 
   async function ensureDbReady() {
     if (!db || typeof db.verifyConnection !== 'function') return false;
@@ -138,6 +140,54 @@ function createServerlessDispatcher({ server, db, env } = {}) {
 
   return async function handleServerlessRequest(req, res) {
     applyForwardedClientIp(req, env || process.env);
+    let pathname = '/';
+    try {
+      pathname = new URL(req.url || '/', 'http://localhost').pathname;
+    } catch {}
+
+    if (pathname === '/api/ops/vercel-budget') {
+      try {
+        await ensureDbReady();
+      } catch {}
+      return guard.handleOpsRoute(req, res);
+    }
+
+    if (guard.isEnabled()) {
+      const gate = await guard.checkAllowed(pathname);
+      if (!gate.allowed) {
+        if (typeof res?.setHeader === 'function') {
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.setHeader('Cache-Control', 'no-store');
+          res.setHeader('X-Vercel-Budget-Blocked', '1');
+          res.setHeader('Retry-After', '3600');
+        }
+        res.statusCode = 503;
+        return res.end(JSON.stringify({
+          ok: false,
+          error: 'vercel_budget_cap_reached',
+          blockedReason: gate.blockedReason,
+          budget: gate.status,
+        }));
+      }
+    }
+
+    const timingStart = guard.isEnabled() ? guard.measureStart() : null;
+    if (timingStart && res && typeof res.end === 'function') {
+      const origEnd = res.end.bind(res);
+      let recorded = false;
+      res.end = function wrappedEnd(...args) {
+        if (!recorded) {
+          recorded = true;
+          const { cpuMs, wallMs } = guard.measureEnd(timingStart);
+          if (!res.headersSent && typeof res.setHeader === 'function') {
+            res.setHeader('X-Vercel-Cpu-Ms', String(cpuMs));
+          }
+          void guard.recordRequest({ cpuMs, wallMs, pathname });
+        }
+        return origEnd(...args);
+      };
+    }
+
     try {
       await ensureDbReady();
     } catch (err) {

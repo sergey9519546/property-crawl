@@ -90,7 +90,7 @@
     "test:agents": "node --test test/agents.test.js",
     "test:ai": "node test/ai.test.js && node --test test/ai/notice-parser.test.js test/ai/bidding-simulator.test.js test/ai/address-normalizer-helpers.test.js test/ai/cost-tracker-helpers.test.js test/ai/cache-helpers.test.js test/ai/address-normalizer.test.js test/bidding.test.js test/fetch-strategy-ssrf.test.js",
     "test:canary": "node --test test/canary-live.test.js",
-    "test:canonical": "node --test test/canonical-runtime.test.js test/production-boot.test.js test/discovery/query-helpers.test.js test/discovery/discovery-contracts-helpers.test.js test/i18n-completeness.test.js test/ensure-edge-middleware-manifest.test.js test/vercel-handler.test.js test/deploy-vercel-api.test.js test/repair-live-enrichment.test.js test/cloudflare/worker.test.mjs",
+    "test:canonical": "node --test test/canonical-runtime.test.js test/production-boot.test.js test/discovery/query-helpers.test.js test/discovery/discovery-contracts-helpers.test.js test/i18n-completeness.test.js test/ensure-edge-middleware-manifest.test.js test/vercel-handler.test.js test/deploy-vercel-api.test.js test/repair-live-enrichment.test.js test/cloudflare/worker.test.mjs test/vercel-budget-guard.test.mjs",
     "test:ci-coverage": "node scripts/verify-test-coverage.js",
     "test:commands": "node --test test/commands.test.js",
     "test:crawler-doctor": "node --test test/crawler-toolchain-doctor.test.js",
@@ -145,6 +145,8 @@
     "test:walkthrough-providers": "node --test test/panoramax.test.js test/panoramax-client.test.mjs test/panoramax-viewer.test.mjs test/property-image-panoramax.test.js test/property-image.test.js",
     "test:workspace": "node --test test/workspace-flows.test.mjs test/workspace-mutation-gate.test.js test/workspace-readiness.test.js test/workspace-session.test.mjs test/terminal-bounded-grid.test.mjs test/security/rbac-roles.test.js",
     "typecheck": "tsc --noEmit -p tsconfig.json",
+    "vercel:budget": "node scripts/vercel-budget-watchdog.js status",
+    "vercel:limits": "node scripts/vercel-budget-watchdog.js set-limits",
     "verify:gate": "node scripts/verify-gate.js",
     "workspace:ready": "node scripts/workspace-readiness.js",
     "workspace:walkthrough": "python scripts/record-workspace-walkthrough.py"

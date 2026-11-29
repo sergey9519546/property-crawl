@@ -1,0 +1,411 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { createRequire } from 'node:module';
+
+import worker, { OperationsAgent, EmailNoticeAgent } from '../cloudflare/property-crawl-edge/worker.js';
+
+const require = createRequire(import.meta.url);
+const { createVercelBudgetGuard } = require('../server/security/vercel-budget-guard');
+const { createServerlessDispatcher } = require('../server/vercel-handler');
+const watchdog = require('../scripts/vercel-budget-watchdog');
+
+function createSqliteCtx() {
+  const db = new DatabaseSync(':memory:');
+  const alarms = [];
+  return {
+    db,
+    alarms,
+    storage: {
+      sql: {
+        exec(query, ...params) {
+          if (params.length === 0 && !/^\s*SELECT\b/i.test(query)) {
+            db.exec(query);
+            return { toArray: () => [] };
+          }
+          const stmt = db.prepare(query);
+          if (/^\s*SELECT\b/i.test(query) || /\bRETURNING\b/i.test(query)) {
+            return { toArray: () => stmt.all(...params) };
+          }
+          stmt.run(...params);
+          return { toArray: () => [] };
+        },
+      },
+      async setAlarm(ts) {
+        alarms.push(ts);
+      },
+    },
+  };
+}
+
+function createAgentBinding(agent) {
+  return {
+    idFromName: (name) => name,
+    get: () => ({
+      fetch: (url, init = {}) => agent.fetch(new Request(url, init)),
+    }),
+  };
+}
+
+function createMockCache() {
+  const store = new Map();
+  return {
+    store,
+    async match(req) {
+      const key = typeof req === 'string' ? req : req.url;
+      const hit = store.get(key);
+      return hit ? hit.clone() : undefined;
+    },
+    async put(req, res) {
+      const key = typeof req === 'string' ? req : req.url;
+      store.set(key, res.clone());
+    },
+  };
+}
+
+function createExecCtx() {
+  const pending = [];
+  return {
+    waitUntil(p) { pending.push(Promise.resolve(p)); },
+    async flush() { await Promise.allSettled(pending); },
+  };
+}
+
+test('Layer 1 (Cloudflare Edge): wrangler.toml pauses crons by default and hard budget gate blocks excess traffic until raised', async () => {
+  const wranglerToml = fs.readFileSync(path.resolve('cloudflare/property-crawl-edge/wrangler.toml'), 'utf8');
+  assert.match(wranglerToml, /CRONS_PAUSED = "1"/);
+  const cronsLine = wranglerToml.split(/\r?\n/).find((line) => line.startsWith('crons ='));
+  assert.ok(cronsLine);
+  assert.deepEqual(JSON.parse(cronsLine.replace(/^crons\s*=\s*/, '')), []);
+
+  const prevFetch = globalThis.fetch;
+  const prevCaches = globalThis.caches;
+  const mockCache = createMockCache();
+  globalThis.caches = { default: mockCache };
+
+  let upstreamCalls = 0;
+  globalThis.fetch = async (url) => {
+    upstreamCalls += 1;
+    if (String(url).includes('/api/scrapers/run')) {
+      return new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json', 'x-vercel-cpu-ms': '1050' },
+      });
+    }
+    return new Response(JSON.stringify({ items: [] }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json', 'x-vercel-cpu-ms': '80' },
+    });
+  };
+
+  try {
+    const opsCtx = createSqliteCtx();
+    const emailCtx = createSqliteCtx();
+    const env = {
+      ORIGIN_URL: 'https://property-crawl-api.vercel.app',
+      API_ORIGIN: 'https://property-crawl-api.vercel.app',
+      SCRAPER_ADMIN_TOKEN: 'edge-secret-token',
+      VERCEL_DAILY_BUDGET_MS: '1100',
+      VERCEL_MONTHLY_BUDGET_MS: '5000',
+      VERCEL_DAILY_MAX_INVOCATIONS: '10',
+      VERCEL_MONTHLY_MAX_INVOCATIONS: '100',
+      VERCEL_DAILY_MAX_CRONS: '1',
+    };
+    const opsAgent = new OperationsAgent(opsCtx, env);
+    const emailAgent = new EmailNoticeAgent(emailCtx, env);
+    env.OPS_AGENT = createAgentBinding(opsAgent);
+    env.EMAIL_AGENT = createAgentBinding(emailAgent);
+
+    // Unauthenticated budget endpoints fail closed
+    const unauthStatus = await worker.fetch(new Request('https://edge.perfectproperty.bid/edge/vercel-budget'), env, createExecCtx());
+    assert.equal(unauthStatus.status, 401);
+    const unauthLimits = await worker.fetch(
+      new Request('https://edge.perfectproperty.bid/edge/vercel-budget/limits', { method: 'POST', body: '{}' }),
+      env,
+      createExecCtx(),
+    );
+    assert.equal(unauthLimits.status, 401);
+
+    // 1. Cacheable /api/coverage miss succeeds once, populates cache, and records 80ms CPU
+    const ctx1 = createExecCtx();
+    const list1 = await worker.fetch(new Request('https://edge.perfectproperty.bid/api/coverage'), env, ctx1);
+    assert.equal(list1.status, 200);
+    assert.equal(list1.headers.get('X-Edge-Cache'), 'MISS');
+    await ctx1.flush();
+    assert.equal(upstreamCalls, 1);
+
+    // 2. Dispatch cron succeeds once, records 150ms -> daily CPU now 230ms >= 100ms cap
+    const dispatchOk = await opsAgent.fetch(new Request('https://internal/dispatch', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'next-slice', payload: { action: 'next-slice' } }),
+    }));
+    assert.equal(dispatchOk.status, 200);
+    assert.equal(upstreamCalls, 2);
+
+    // 3. Subsequent /dispatch, uncached /api/enrich, and EmailNoticeAgent are blocked with 0 upstream calls
+    const dispatchBlocked = await opsAgent.fetch(new Request('https://internal/dispatch', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'prune', payload: { action: 'prune' } }),
+    }));
+    assert.equal(dispatchBlocked.status, 429);
+
+    const apiBlocked = await worker.fetch(new Request('https://edge.perfectproperty.bid/api/enrich?listingId=1'), env, createExecCtx());
+    assert.equal(apiBlocked.status, 503);
+    assert.equal(apiBlocked.headers.get('X-Vercel-Budget-Blocked'), '1');
+
+    const emailDeferred = await emailAgent.fetch(new Request('https://internal/enqueue', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: 'eml_1', from: 'a@b.com', to: 'c@d.com', subject: 'Notice', raw: 'hello' }),
+    }));
+    assert.equal(emailDeferred.status, 202);
+    const emailDeferredJson = await emailDeferred.json();
+    assert.equal(emailDeferredJson.deferredByBudget, true);
+    const queuedRows = emailCtx.db.prepare('SELECT id FROM email_queue').all();
+    assert.equal(queuedRows.length, 1);
+    assert.equal(upstreamCalls, 2);
+
+    // 4. Cached /api/coverage STILL serves 200 HIT even while budget is blocked!
+    const listHit = await worker.fetch(new Request('https://edge.perfectproperty.bid/api/coverage'), env, createExecCtx());
+    assert.equal(listHit.status, 200);
+    assert.equal(listHit.headers.get('X-Edge-Cache'), 'HIT');
+    assert.equal(upstreamCalls, 2);
+
+    // 5. Operator explicitly raises limits -> immediately unblocks
+    const raiseRes = await worker.fetch(new Request('https://edge.perfectproperty.bid/edge/vercel-budget/limits', {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer edge-secret-token',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ dailyCpuBudgetMs: 2500, dailyCronLimit: 5 }),
+    }), env, createExecCtx());
+    assert.equal(raiseRes.status, 200);
+    const raisedJson = await raiseRes.json();
+    assert.equal(raisedJson.blocked, false);
+    assert.equal(raisedJson.limits.dailyCpuBudgetMs, 2500);
+
+    const apiAllowed = await worker.fetch(new Request('https://edge.perfectproperty.bid/api/enrich?listingId=2'), env, createExecCtx());
+    assert.equal(apiAllowed.status, 200);
+    assert.equal(upstreamCalls, 3);
+  } finally {
+    globalThis.fetch = prevFetch;
+    globalThis.caches = prevCaches;
+  }
+});
+
+test('Layer 2 (Origin Self-Defense): measures CPU, persists to Postgres ledger, blocks on cap, and raises limits via authenticated ops route', async () => {
+  const ledger = new Map();
+  const fakeDb = {
+    postgresReachable: true,
+    isPg: true,
+    async verifyConnection() { return true; },
+    pool: {
+      async query(sql, params = []) {
+        if (/INSERT INTO durable_kv_cache/i.test(sql) && /COALESCE/i.test(sql)) {
+          const key = params[1];
+          const cur = ledger.get(key) || { cpuMs: 0, wallMs: 0, invocations: 0 };
+          const next = {
+            cpuMs: cur.cpuMs + Number(params[2] || 0),
+            wallMs: cur.wallMs + Number(params[3] || 0),
+            invocations: cur.invocations + Number(params[4] || 0),
+          };
+          ledger.set(key, next);
+          return { rows: [{ payload: next }] };
+        }
+        if (/INSERT INTO durable_kv_cache/i.test(sql)) {
+          ledger.set('limits', JSON.parse(params[1]));
+          return { rows: [] };
+        }
+        if (/SELECT cache_key, payload/i.test(sql)) {
+          const rows = [];
+          for (const k of [params[1], params[2], 'limits']) {
+            if (ledger.has(k)) rows.push({ cache_key: k, payload: ledger.get(k) });
+          }
+          return { rows };
+        }
+        return { rows: [] };
+      },
+    },
+  };
+
+  let cpuTick = 0;
+  const guard = createVercelBudgetGuard({
+    db: fakeDb,
+    env: {
+      VERCEL: '1',
+      VERCEL_BUDGET_GUARD_ENABLED: '1',
+      SCRAPER_ADMIN_TOKEN: 'origin-secret',
+      VERCEL_DAILY_BUDGET_MS: '100',
+      VERCEL_MONTHLY_BUDGET_MS: '1000',
+      VERCEL_DAILY_MAX_INVOCATIONS: '10',
+      VERCEL_MONTHLY_MAX_INVOCATIONS: '100',
+    },
+    cpuUsageFn: (prev) => {
+      if (!prev) return { user: 0, system: 0 };
+      cpuTick += 1;
+      return { user: 120_000, system: 0 }; // 120ms CPU per request
+    },
+  });
+
+  let downstreamCalls = 0;
+  const fakeServer = {
+    listeners: () => [
+      (req, res) => {
+        downstreamCalls += 1;
+        res.statusCode = 200;
+        res.end(JSON.stringify({ ok: true, url: req.url }));
+      },
+    ],
+  };
+
+  const handler = createServerlessDispatcher({
+    server: fakeServer,
+    db: fakeDb,
+    env: { VERCEL: '1', VERCEL_BUDGET_GUARD_ENABLED: '1', SCRAPER_ADMIN_TOKEN: 'origin-secret' },
+    budgetGuard: guard,
+  });
+
+  const makeMockRes = () => {
+    const headers = {};
+    return {
+      statusCode: 200,
+      headersSent: false,
+      headers,
+      body: '',
+      setHeader(k, v) { headers[k.toLowerCase()] = v; },
+      end(chunk = '') {
+        this.headersSent = true;
+        this.body = String(chunk || '');
+      },
+    };
+  };
+
+  // First request passes and sets X-Vercel-Cpu-Ms = 120, tripping the 100ms daily cap
+  const res1 = makeMockRes();
+  await handler({ url: '/api/listings', method: 'GET', headers: {} }, res1);
+  assert.equal(res1.statusCode, 200);
+  assert.equal(res1.headers['x-vercel-cpu-ms'], '120');
+  assert.equal(downstreamCalls, 1);
+
+  // Second request is blocked in <1ms without hitting downstream
+  const res2 = makeMockRes();
+  await handler({ url: '/api/listings', method: 'GET', headers: {} }, res2);
+  assert.equal(res2.statusCode, 503);
+  assert.equal(res2.headers['x-vercel-budget-blocked'], '1');
+  assert.equal(downstreamCalls, 1);
+
+  // /api/health remains exempt
+  const resHealth = makeMockRes();
+  await handler({ url: '/api/health', method: 'GET', headers: {} }, resHealth);
+  assert.equal(resHealth.statusCode, 200);
+  assert.equal(downstreamCalls, 2);
+
+  // Unauthenticated /api/ops/vercel-budget fails closed
+  const resUnauth = makeMockRes();
+  await handler({ url: '/api/ops/vercel-budget', method: 'GET', headers: {} }, resUnauth);
+  assert.equal(resUnauth.statusCode, 401);
+
+  // Authenticated POST raises limit to 500ms -> third request succeeds
+  const resRaise = makeMockRes();
+  await handler({
+    url: '/api/ops/vercel-budget',
+    method: 'POST',
+    headers: { authorization: 'Bearer origin-secret' },
+    body: { dailyCpuBudgetMs: 500 },
+  }, resRaise);
+  assert.equal(resRaise.statusCode, 200);
+
+  const res3 = makeMockRes();
+  await handler({ url: '/api/listings', method: 'GET', headers: {} }, res3);
+  assert.equal(res3.statusCode, 200);
+  assert.equal(downstreamCalls, 3);
+});
+
+test('Layer 3 (Next.js Frontend Guard): blocks aggressive bots, lock flag, and per-IP bursts while allowing normal browsers', async () => {
+  const mod = await import('../src/lib/security/frontend-budget-guard.ts');
+  mod.resetFrontendBudgetGuardForTests();
+
+  const locked = mod.evaluateFrontendBudgetGuard(
+    new Request('https://perfectproperty.bid/listings', { headers: { 'user-agent': 'Mozilla/5.0' } }),
+    { VERCEL_FRONTEND_BUDGET_LOCKED: '1' },
+  );
+  assert.equal(locked.allowed, false);
+  assert.equal(locked.status, 503);
+
+  const botBlocked = mod.evaluateFrontendBudgetGuard(
+    new Request('https://perfectproperty.bid/listings', { headers: { 'user-agent': 'Bytespider/1.0' } }),
+    {},
+  );
+  assert.equal(botBlocked.allowed, false);
+  assert.equal(botBlocked.status, 403);
+
+  const googleAllowed = mod.evaluateFrontendBudgetGuard(
+    new Request('https://perfectproperty.bid/listings', {
+      headers: { 'user-agent': 'Mozilla/5.0 (compatible; Googlebot/2.1)', 'x-forwarded-for': '66.249.66.1' },
+    }),
+    { VERCEL_FRONTEND_BURST_PER_MIN: '2' },
+    1_000,
+  );
+  assert.equal(googleAllowed.allowed, true);
+
+  const secondOk = mod.evaluateFrontendBudgetGuard(
+    new Request('https://perfectproperty.bid/listings', {
+      headers: { 'user-agent': 'Mozilla/5.0', 'x-forwarded-for': '66.249.66.1' },
+    }),
+    { VERCEL_FRONTEND_BURST_PER_MIN: '2' },
+    2_000,
+  );
+  assert.equal(secondOk.allowed, true);
+
+  const thirdBurst = mod.evaluateFrontendBudgetGuard(
+    new Request('https://perfectproperty.bid/listings', {
+      headers: { 'user-agent': 'Mozilla/5.0', 'x-forwarded-for': '66.249.66.1' },
+    }),
+    { VERCEL_FRONTEND_BURST_PER_MIN: '2' },
+    3_000,
+  );
+  assert.equal(thirdBurst.allowed, false);
+  assert.equal(thirdBurst.status, 429);
+});
+
+test('Layer 4 (Vercel Watchdog CLI): summarizes 30d team usage, flags threshold breaches, and builds limit patches', () => {
+  const summary = watchdog.summarizeTeamUsage({
+    data: [
+      {
+        function_execution_successful_gb_hours: 180,
+        function_invocation_successful_count: 500_000,
+        breakdown: {
+          function_execution: [{ name: 'property-crawl-api', percent: 60 }, { name: 'property-crawl', percent: 40 }],
+          function_invocations: [{ name: 'property-crawl-api', percent: 60 }, { name: 'property-crawl', percent: 40 }],
+        },
+      },
+      {
+        function_execution_successful_gb_hours: 90,
+        function_invocation_successful_count: 250_000,
+        breakdown: {
+          function_execution: [{ name: 'property-crawl-api', percent: 50 }, { name: 'property-crawl', percent: 50 }],
+          function_invocations: [{ name: 'property-crawl-api', percent: 50 }, { name: 'property-crawl', percent: 50 }],
+        },
+      },
+    ],
+  });
+  assert.equal(summary.gbHours, 270);
+  assert.equal(summary.invocations, 750_000);
+  assert.equal(summary.topProjects[0].name, 'property-crawl-api');
+
+  const breach = watchdog.evaluateTeamThresholds(summary, { gbCap: 250, invCap: 700_000 });
+  assert.equal(breach.exceeded, true);
+  assert.equal(breach.reasons.length, 2);
+
+  const patch = watchdog.buildLimitsPatch(['--daily-cpu-min', '6', '--daily-inv', '5000', '--unlock']);
+  assert.deepEqual(patch, {
+    dailyCpuBudgetMs: 360_000,
+    dailyInvocationLimit: 5000,
+    locked: false,
+  });
+});

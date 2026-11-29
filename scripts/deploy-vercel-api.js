@@ -157,7 +157,7 @@ function stageVercelApiBundle({ rootDir = DEFAULT_ROOT, stageDir, includeSeedDat
         $schema: 'https://openapi.vercel.sh/vercel.json',
         framework: null,
         rewrites: [{ source: '/(.*)', destination: '/api' }],
-        functions: { 'api/index.js': { maxDuration: 60 } },
+        functions: { 'api/index.js': { maxDuration: Math.min(60, Math.max(5, Number(process.env.VERCEL_API_MAX_DURATION) || 25)) } },
       },
       null,
       2,
