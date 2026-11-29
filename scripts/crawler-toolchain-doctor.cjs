@@ -107,9 +107,22 @@ function checkCamoufoxReadiness({ python = defaultPython(), requirementsFile = R
     '    import camoufox',
     '    from camoufox import pkgman',
     '    report["version"] = importlib.metadata.version("camoufox")',
-    '    l_path = pkgman.launch_path()',
-    '    b_installed = os.path.exists(l_path) if l_path else False',
-    '    b_ver = pkgman.installed_verstr()',
+    '    l_path = None',
+    '    b_installed = False',
+    '    b_ver = None',
+    '    try:',
+    '        if hasattr(pkgman, "camoufox_path"):',
+    '            c_dir = pkgman.camoufox_path(download_if_missing=False)',
+    '            l_path = pkgman.launch_path() if c_dir else None',
+    '        else:',
+    '            l_path = pkgman.launch_path()',
+    '        b_installed = os.path.exists(l_path) if l_path else False',
+    '        if b_installed:',
+    '            b_ver = pkgman.installed_verstr()',
+    '    except Exception:',
+    '        b_installed = False',
+    '        l_path = None',
+    '        b_ver = None',
     '    report["launch_path"] = str(l_path) if l_path else None',
     '    report["browser_installed"] = b_installed',
     '    report["browser_version"] = b_ver',
@@ -130,7 +143,7 @@ function checkCamoufoxReadiness({ python = defaultPython(), requirementsFile = R
   ].join('\n');
 
   try {
-    const raw = runner(python, ['-c', script], { encoding: 'utf8', timeout: testBrowserLaunch ? 25000 : 10000 }).trim();
+    const raw = runner(python, ['-c', script], { encoding: 'utf8', timeout: testBrowserLaunch ? 25000 : 15000 }).trim();
     const data = JSON.parse(raw);
     checks.push({ name: 'camoufox-import', ok: Boolean(data.version), detail: data.version || 'import failed' });
     checks.push({ name: 'camoufox-browser-binary', ok: Boolean(data.browser_installed), detail: data.launch_path || 'camoufox binary missing (run camoufox fetch)' });
@@ -163,9 +176,11 @@ function auditCrawlerToolchain({ python = defaultPython(), testBrowserLaunch = f
 
   const tools = { unbrowse, scrapling, camoufox };
   const ready = unbrowse.ok && scrapling.ok && camoufox.ok;
+  const coreReady = Boolean(unbrowse.ok && scrapling.ok);
 
   return {
     ready,
+    coreReady,
     timestamp: new Date().toISOString(),
     python: python ? path.resolve(python) : null,
     tools,

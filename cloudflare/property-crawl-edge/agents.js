@@ -1,6 +1,8 @@
 // Stateful SQLite-backed Durable Object agents for Cloudflare Workers Free tier ($0/mo).
 // Zero runtime npm dependencies so worker.js remains directly testable in Node.js (`node --test`).
 
+import { DAILY_FREE_BROWSER_BUDGET_MS, MAX_SINGLE_RENDER_MS } from './browser-render.js';
+
 const DEFAULT_API_ORIGIN = 'https://property-crawl-api.vercel.app';
 const MAX_RUN_HISTORY = 200;
 
@@ -209,6 +211,12 @@ export class OperationsAgent {
         paused_until INTEGER NOT NULL,
         alerted_at TEXT
       );
+      CREATE TABLE IF NOT EXISTS browser_render_usage (
+        day_utc TEXT PRIMARY KEY,
+        used_ms INTEGER NOT NULL DEFAULT 0,
+        requests INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL
+      );
     `);
     this._schemaReady = true;
   }
@@ -394,6 +402,76 @@ export class OperationsAgent {
 
       await notifyOperatorFailure(this.env, action, { status: result.status, error: result.error, body: result.body });
       return agentJson({ ok: false, queuedForRetry: false, action, status: result.status, error: result.error }, 502);
+    }
+
+    if (request.method === 'GET' && url.pathname === '/browser-budget/status') {
+      const dayUtc = new Date().toISOString().slice(0, 10);
+      const row = this.sql.exec(
+        `SELECT used_ms, requests FROM browser_render_usage WHERE day_utc = ?`,
+        dayUtc,
+      ).toArray()?.[0];
+      const usedMs = Number(row?.used_ms || 0);
+      const requests = Number(row?.requests || 0);
+      const remainingMs = Math.max(0, DAILY_FREE_BROWSER_BUDGET_MS - usedMs);
+      return agentJson({
+        dayUtc,
+        budgetMs: DAILY_FREE_BROWSER_BUDGET_MS,
+        usedMs,
+        remainingMs,
+        requests,
+      });
+    }
+
+    if (request.method === 'POST' && url.pathname === '/browser-budget/reserve') {
+      let body;
+      try {
+        body = await request.json();
+      } catch {
+        return agentJson({ ok: false, error: 'Invalid JSON payload' }, 400);
+      }
+      const rawReserve = Number(body?.reserveMs);
+      const reserveMs = Math.min(
+        MAX_SINGLE_RENDER_MS,
+        Math.max(1, Number.isFinite(rawReserve) ? Math.trunc(rawReserve) : 1),
+      );
+      const dayUtc = new Date().toISOString().slice(0, 10);
+      const row = this.sql.exec(
+        `SELECT used_ms, requests FROM browser_render_usage WHERE day_utc = ?`,
+        dayUtc,
+      ).toArray()?.[0];
+      const currentUsedMs = Number(row?.used_ms || 0);
+      if (currentUsedMs + reserveMs > DAILY_FREE_BROWSER_BUDGET_MS) {
+        const remainingMs = Math.max(0, DAILY_FREE_BROWSER_BUDGET_MS - currentUsedMs);
+        return agentJson({
+          ok: false,
+          error: 'daily_browser_budget_exceeded',
+          dayUtc,
+          usedMs: currentUsedMs,
+          budgetMs: DAILY_FREE_BROWSER_BUDGET_MS,
+          remainingMs,
+        }, 429);
+      }
+      const nowIso = new Date().toISOString();
+      this.sql.exec(
+        `INSERT INTO browser_render_usage (day_utc, used_ms, requests, updated_at)
+         VALUES (?, ?, 1, ?)
+         ON CONFLICT(day_utc) DO UPDATE SET
+           used_ms = used_ms + excluded.used_ms,
+           requests = requests + 1,
+           updated_at = excluded.updated_at`,
+        dayUtc,
+        reserveMs,
+        nowIso,
+      );
+      const nextUsedMs = currentUsedMs + reserveMs;
+      const remainingMs = Math.max(0, DAILY_FREE_BROWSER_BUDGET_MS - nextUsedMs);
+      return agentJson({
+        ok: true,
+        dayUtc,
+        usedMs: nextUsedMs,
+        remainingMs,
+        budgetMs: DAILY_FREE_BROWSER_BUDGET_MS,
+      }, 200);
     }
 
     return agentJson({ error: 'Not found' }, 404);

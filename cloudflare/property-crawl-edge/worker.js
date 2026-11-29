@@ -5,6 +5,11 @@ import {
   timingSafeTokenMatch,
 } from './agents.js';
 import { handleMcpRequest } from './mcp.js';
+import {
+  validateBrowserRenderUrl,
+  renderPublicPage,
+  MAX_SINGLE_RENDER_MS,
+} from './browser-render.js';
 
 export { OperationsAgent, EmailNoticeAgent };
 
@@ -180,6 +185,7 @@ export default {
           originConfigured: Boolean(env.ORIGIN_URL),
           opsAgentBound: Boolean(env.OPS_AGENT),
           emailAgentBound: Boolean(env.EMAIL_AGENT),
+          browserRenderBound: Boolean(env.BROWSER),
           mcpEnabled: true,
         });
       }
@@ -203,6 +209,67 @@ export default {
         }
         const stub = binding.get(binding.idFromName(isOps ? 'global' : 'inbox'));
         return stub.fetch('https://internal/status');
+      }
+
+      if (url.pathname === '/edge/render/budget') {
+        if (request.method !== 'GET') {
+          return jsonResponse({ error: 'Method not allowed' }, 405, { Allow: 'GET' });
+        }
+        const auth = await authorizeEdgeOperator(request, env);
+        if (!auth.authorized) {
+          return jsonResponse({ error: auth.error }, auth.status);
+        }
+        if (!env.OPS_AGENT) {
+          return jsonResponse({ error: 'OPS_AGENT Durable Object unavailable' }, 503);
+        }
+        const stub = env.OPS_AGENT.get(env.OPS_AGENT.idFromName('global'));
+        return stub.fetch('https://internal/browser-budget/status');
+      }
+
+      if (url.pathname === '/edge/render') {
+        if (request.method !== 'POST') {
+          return jsonResponse({ error: 'Method not allowed' }, 405, { Allow: 'POST' });
+        }
+        const auth = await authorizeEdgeOperator(request, env);
+        if (!auth.authorized) {
+          return jsonResponse({ error: auth.error }, auth.status);
+        }
+        let body;
+        try {
+          body = await request.json();
+        } catch {
+          return jsonResponse({ ok: false, error: 'Invalid JSON payload' }, 400);
+        }
+        const validated = validateBrowserRenderUrl(body?.url);
+        if (!validated.ok) {
+          return jsonResponse({ ok: false, error: validated.error }, 400);
+        }
+        if (!env.BROWSER) {
+          return jsonResponse({ ok: false, error: 'browser_binding_unavailable' }, 503);
+        }
+        if (!env.OPS_AGENT) {
+          return jsonResponse({ error: 'OPS_AGENT Durable Object unavailable' }, 503);
+        }
+        const parsedTimeout = Number(body?.timeoutMs);
+        const clampedTimeout = Math.min(
+          MAX_SINGLE_RENDER_MS,
+          Math.max(1, Number.isFinite(parsedTimeout) ? Math.trunc(parsedTimeout) : 15_000),
+        );
+        const stub = env.OPS_AGENT.get(env.OPS_AGENT.idFromName('global'));
+        const reserveRes = await stub.fetch('https://internal/browser-budget/reserve', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ reserveMs: clampedTimeout }),
+        });
+        if (!reserveRes.ok) {
+          return reserveRes;
+        }
+        const result = await renderPublicPage(env, {
+          url: validated.url,
+          timeoutMs: clampedTimeout,
+          maxChars: body?.maxChars,
+        });
+        return jsonResponse(result, result.ok ? 200 : (result.status || 502));
       }
 
       if (url.pathname.startsWith('/vault/public/')) {
