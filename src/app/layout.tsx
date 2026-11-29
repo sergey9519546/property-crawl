@@ -154,7 +154,7 @@ export default async function RootLayout({
           {locale === "en" ? "Skip to main content" : m.common.skipToContent}
         </a>
         <NonceProvider nonce={nonce}>
-          <LocaleProvider initialLocale={locale}>
+          <LocaleProvider initialLocale={locale} initialMessages={m}>
             {children}
             <Toaster />
           </LocaleProvider>

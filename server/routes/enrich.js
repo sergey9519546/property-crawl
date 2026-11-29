@@ -447,19 +447,43 @@ async function generateAiNarrative(listing, options = {}) {
 async function readCachedNarrative(analysis, options = {}) {
   const targetDb = options.db || db;
   const env = options.env || process.env;
-  if (!targetDb || typeof targetDb.getAiCache !== 'function') return { narrative: null, model: null };
+  const hasBatch = typeof targetDb?.getAiCacheBatch === 'function';
+  const hasSingle = typeof targetDb?.getAiCache === 'function';
+  if (!targetDb || (!hasBatch && !hasSingle)) return { narrative: null, model: null };
   const prompt = buildBriefingPrompt(analysis);
   const modelsToCheck = Array.from(new Set([
     ...ModelRouter.gatewayModelChain(env),
     ...ModelRouter.FREE_GATEWAY_MODELS,
     ...ModelRouter.PAID_GATEWAY_FALLBACK_MODELS,
+    'gemini-2.5-flash-lite',
     'gemini-2.0-flash-lite',
     'gpt-4o-mini',
     SUMMARY_MODEL,
   ]));
-  for (const model of modelsToCheck) {
+  const trimmedPrompt = prompt.trim();
+  const pairs = modelsToCheck.map((model) => ({
+    model,
+    hash: crypto.createHash('sha256').update(`${model}:${trimmedPrompt}`).digest('hex'),
+  }));
+
+  if (hasBatch) {
     try {
-      const hash = crypto.createHash('sha256').update(`${model}:${prompt.trim()}`).digest('hex');
+      const rowsByHash = await targetDb.getAiCacheBatch(pairs.map((p) => p.hash));
+      if (rowsByHash) {
+        for (const { model, hash } of pairs) {
+          const row = typeof rowsByHash.get === 'function' ? rowsByHash.get(hash) : rowsByHash[hash];
+          const narrative = row?.response_text || row?.responseText || null;
+          if (narrative) return { narrative, model: row?.model_used || row?.model || model };
+        }
+      }
+    } catch (_) {
+      // Cache lookup errors are non-fatal; return deterministic summary only.
+    }
+    return { narrative: null, model: null };
+  }
+
+  for (const { model, hash } of pairs) {
+    try {
       const row = await targetDb.getAiCache(hash);
       const narrative = row?.response_text || row?.responseText || null;
       if (narrative) return { narrative, model: row?.model_used || row?.model || model };

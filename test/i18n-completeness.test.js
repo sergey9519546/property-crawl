@@ -102,7 +102,7 @@ test('proxy.ts negotiates en/hy/ru and forwards x-pp-locale; layout configures A
   assert.match(layout, /Noto_Sans_Armenian/);
   assert.match(layout, /subsets:\s*\["latin",\s*"cyrillic"\]/);
   assert.match(layout, /<html\s+lang=\{locale\}/s);
-  assert.match(layout, /<LocaleProvider\s+initialLocale=\{locale\}>/);
+  assert.match(layout, /<LocaleProvider\s+initialLocale=\{locale\}\s+initialMessages=\{m\}\s*>/);
 });
 
 test('LanguageSwitcher is wired into SiteHeader, SiteFooter, and WorkspaceShell', () => {

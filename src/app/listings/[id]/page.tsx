@@ -42,6 +42,7 @@ import { EnrichmentView } from "@/components/listings/enrichment-view";
 import { NearbyComps } from "@/components/listings/nearby-comps";
 import { DueDiligenceChecklist } from "@/components/terminal/due-diligence-checklist";
 import { AiBriefingCard } from "@/components/listings/ai-briefing-card";
+import { DetailSectionNav } from "@/components/listings/detail-section-nav";
 
 type Props = {
   params: Promise<{ id: string }>;
@@ -722,14 +723,24 @@ export default async function ListingPage({ params, searchParams }: Props) {
           <div className="mt-6">
             <AiBriefingCard listingId={listing.id} />
           </div>
-          <nav aria-label={dUi.sectionNavAria} className="sticky top-0 z-10 -mx-1 mt-6 flex max-w-full gap-6 overflow-x-auto border-b border-line bg-paper/95 px-1 pt-2 text-sm font-semibold text-ink-3 backdrop-blur-sm">
-            <a href="#property-facts" className="whitespace-nowrap border-b-2 border-ink px-1 pb-3 text-ink">{dUi.tabOverview}</a>
-            <a href="#auction-details" className="whitespace-nowrap px-1 pb-3 hover:text-ink">{dUi.tabSaleTerms}</a>
-            <a href="#property-documents" className="whitespace-nowrap px-1 pb-3 hover:text-ink">{dUi.tabDocuments}</a>
-            <a href="#market-evidence" className="whitespace-nowrap px-1 pb-3 hover:text-ink">{dUi.tabMarket}</a>
-            <a href="#evidence-dossier" className="whitespace-nowrap px-1 pb-3 hover:text-ink">{dUi.tabResearch}</a>
-            <a href="#due-diligence-binder" className="whitespace-nowrap px-1 pb-3 hover:text-ink">{dUi.tabDueDiligence}</a>
-          </nav>
+          <DetailSectionNav
+            ariaLabel={dUi.sectionNavAria}
+            items={[
+              { id: "property-facts", label: dUi.tabOverview },
+              { id: "auction-details", label: dUi.tabSaleTerms },
+              { id: "property-documents", label: dUi.tabDocuments },
+              { id: "market-evidence", label: dUi.tabMarket },
+              { id: "evidence-dossier", label: dUi.tabResearch },
+              { id: "due-diligence-binder", label: dUi.tabDueDiligence },
+            ]}
+          />
+
+
+
+
+
+
+
 
           <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-start">
           <div id="property-facts" className="scroll-mt-6 py-5">

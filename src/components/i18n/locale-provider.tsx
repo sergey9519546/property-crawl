@@ -9,7 +9,7 @@ import {
   isLocale,
   type Locale,
 } from "@/lib/i18n/config";
-import { getMessages, type Messages } from "@/lib/i18n/messages";
+import { enMessages, type Messages } from "@/lib/i18n/messages/en";
 import { interpolate, selectPlural, type PluralForms } from "@/lib/i18n/translator";
 
 type LocaleContextValue = {
@@ -21,10 +21,22 @@ type LocaleContextValue = {
   plural: (count: number, forms: PluralForms, params?: Record<string, string | number | null | undefined>) => string;
 };
 
+async function loadLocaleMessages(next: Locale): Promise<Messages> {
+  if (next === "hy") {
+    const { hyMessages } = await import("@/lib/i18n/messages/hy");
+    return hyMessages;
+  }
+  if (next === "ru") {
+    const { ruMessages } = await import("@/lib/i18n/messages/ru");
+    return ruMessages;
+  }
+  return enMessages;
+}
+
 const defaultContext: LocaleContextValue = {
   locale: DEFAULT_LOCALE,
   intlLocale: LOCALE_META[DEFAULT_LOCALE].intlLocale,
-  messages: getMessages(DEFAULT_LOCALE),
+  messages: enMessages,
   setLocale: () => {},
   format: interpolate,
   plural: (count, forms, params) => selectPlural(DEFAULT_LOCALE, count, forms, params),
@@ -34,22 +46,48 @@ const LocaleContext = React.createContext<LocaleContextValue>(defaultContext);
 
 export function LocaleProvider({
   initialLocale = DEFAULT_LOCALE,
+  initialMessages,
   children,
 }: {
   initialLocale?: Locale;
+  initialMessages?: Messages;
   children: React.ReactNode;
 }) {
   const router = useRouter();
   const pathname = usePathname();
-  const [locale, setLocaleState] = React.useState<Locale>(
-    isLocale(initialLocale) ? initialLocale : DEFAULT_LOCALE,
+  const resolvedInitialLocale = isLocale(initialLocale) ? initialLocale : DEFAULT_LOCALE;
+  const [locale, setLocaleState] = React.useState<Locale>(resolvedInitialLocale);
+  const [messagesState, setMessagesState] = React.useState<Messages>(
+    initialMessages ?? enMessages,
   );
+  const latestLocaleRef = React.useRef<Locale>(resolvedInitialLocale);
 
   React.useEffect(() => {
     if (isLocale(initialLocale) && initialLocale !== locale) {
+      latestLocaleRef.current = initialLocale;
       setLocaleState(initialLocale);
     }
   }, [initialLocale, locale]);
+
+  React.useEffect(() => {
+    if (initialMessages) {
+      setMessagesState(initialMessages);
+    }
+  }, [initialMessages]);
+
+  React.useEffect(() => {
+    if (resolvedInitialLocale !== "en" && !initialMessages) {
+      let cancelled = false;
+      void loadLocaleMessages(resolvedInitialLocale).then((loaded) => {
+        if (!cancelled && latestLocaleRef.current === resolvedInitialLocale) {
+          setMessagesState(loaded);
+        }
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
+  }, [resolvedInitialLocale, initialMessages]);
 
   React.useEffect(() => {
     document.documentElement.lang = locale;
@@ -65,7 +103,18 @@ export function LocaleProvider({
         // Storage unavailable
       }
       document.documentElement.lang = next;
+      latestLocaleRef.current = next;
       setLocaleState(next);
+
+      if (next === "en") {
+        setMessagesState(enMessages);
+      } else {
+        void loadLocaleMessages(next).then((loaded) => {
+          if (latestLocaleRef.current === next) {
+            setMessagesState(loaded);
+          }
+        });
+      }
 
       if (typeof window !== "undefined") {
         const params = new URLSearchParams(window.location.search);
@@ -84,12 +133,12 @@ export function LocaleProvider({
     () => ({
       locale,
       intlLocale: LOCALE_META[locale].intlLocale,
-      messages: getMessages(locale),
+      messages: messagesState,
       setLocale,
       format: interpolate,
       plural: (count, forms, params) => selectPlural(locale, count, forms, params),
     }),
-    [locale, setLocale],
+    [locale, messagesState, setLocale],
   );
 
   return <LocaleContext.Provider value={value}>{children}</LocaleContext.Provider>;

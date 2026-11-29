@@ -51,6 +51,47 @@ function normalizeCountyKey(raw) {
   return cleaned || null;
 }
 
+function normalizeAddressKey(raw) {
+  const cleaned = String(raw || '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, ' ')
+    .trim();
+  return cleaned || null;
+}
+
+function normalizeApnKey(raw) {
+  const cleaned = String(raw || '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '');
+  return cleaned || null;
+}
+
+function extractPeerIdentity(obj) {
+  if (!obj || typeof obj !== 'object') return { id: null, apn: null, address: null };
+  const parcel = obj.assessorParcel && typeof obj.assessorParcel === 'object' ? obj.assessorParcel : null;
+  const props = parcel?.properties && typeof parcel.properties === 'object' ? parcel.properties : null;
+  const id = obj.id !== undefined && obj.id !== null && String(obj.id).trim() !== '' ? String(obj.id) : null;
+  const apn = normalizeApnKey(
+    obj.apn ??
+      obj.parcelId ??
+      obj.rawParcelId ??
+      obj.provenance?.parcelNumber ??
+      parcel?.apn ??
+      parcel?.parcelId ??
+      parcel?.rawParcelId ??
+      props?.apn ??
+      props?.parcelId
+  );
+  const address = normalizeAddressKey(
+    obj.address ??
+      obj.situsAddress ??
+      parcel?.address ??
+      parcel?.situsAddress ??
+      props?.address
+  );
+  return { id, apn, address };
+}
+
 function parseFinitePositive(raw) {
   if (raw === null || raw === undefined || typeof raw === 'boolean') return null;
   if (typeof raw === 'string' && raw.trim() === '') return null;
@@ -844,8 +885,8 @@ function computeQualifiedDeedComps(recordsOrListing = [], options = {}) {
 }
 
 /**
- * Loads peer listings with persisted assessor rolls from PostgreSQL for L2 deed-comp benchmarking.
- * Fails soft to an empty array if the pool is unavailable or the query errors.
+ * Loads peer listings with persisted assessor rolls from PostgreSQL (`listings` and `durable_kv_cache`)
+ * for L2 deed-comp benchmarking. Each query fails soft independently if unavailable or missing.
  */
 async function loadPeerListingsForDeedComps(pool, listing, options = {}) {
   if (!pool || typeof pool.query !== 'function' || !listing?.state) return [];
@@ -857,6 +898,33 @@ async function loadPeerListingsForDeedComps(pool, listing, options = {}) {
   if (!state || (!zip && !countyNorm)) return [];
   const limit = Math.max(1, Math.min(250, Number(options.limit) || 150));
   const excludeId = listing.id ? String(listing.id) : '';
+
+  const seenIds = new Set();
+  const seenApns = new Set();
+  const seenAddresses = new Set();
+
+  const subjectIdentity = extractPeerIdentity(listing);
+  if (subjectIdentity.id) seenIds.add(subjectIdentity.id);
+  if (subjectIdentity.apn) seenApns.add(subjectIdentity.apn);
+  if (subjectIdentity.address) seenAddresses.add(subjectIdentity.address);
+
+  const peers = [];
+  const registerPeer = (peer) => {
+    if (!peer || typeof peer !== 'object') return;
+    const ident = extractPeerIdentity(peer);
+    if (
+      (ident.id && seenIds.has(ident.id)) ||
+      (ident.apn && seenApns.has(ident.apn)) ||
+      (ident.address && seenAddresses.has(ident.address))
+    ) {
+      return;
+    }
+    if (ident.id) seenIds.add(ident.id);
+    if (ident.apn) seenApns.add(ident.apn);
+    if (ident.address) seenAddresses.add(ident.address);
+    peers.push(peer);
+  };
+
   try {
     const res = await pool.query(
       `SELECT id, state, county, city, zip, address, sqft,
@@ -875,19 +943,67 @@ async function loadPeerListingsForDeedComps(pool, listing, options = {}) {
         LIMIT $5`,
       [state, excludeId, zip, countyNorm, limit],
     );
-    return (Array.isArray(res?.rows) ? res.rows : []).map((row) => ({
-      id: row.id,
-      state: row.state,
-      county: row.county,
-      city: row.city,
-      zip: row.zip,
-      address: row.address,
-      sqft: row.sqft,
-      assessorParcel: row.assessor_parcel,
-    }));
+    for (const row of Array.isArray(res?.rows) ? res.rows : []) {
+      registerPeer({
+        id: row.id,
+        state: row.state,
+        county: row.county,
+        city: row.city,
+        zip: row.zip,
+        address: row.address,
+        sqft: row.sqft,
+        assessorParcel: row.assessor_parcel,
+      });
+    }
   } catch {
-    return [];
+    // Fail soft when listings table/query is unavailable
   }
+
+  try {
+    const kvRes = await pool.query(
+      `SELECT cache_key, payload
+         FROM durable_kv_cache
+        WHERE namespace IN ('arcgis_parcel', 'florida_parcel')
+          AND (expires_at IS NULL OR expires_at > NOW())
+          AND UPPER(COALESCE(payload->>'state', payload->'properties'->>'state', '')) = $1
+          AND (
+            ($2::text IS NOT NULL AND LEFT(REGEXP_REPLACE(COALESCE(payload->>'zip', payload->'properties'->>'zip', ''), '[^0-9]', '', 'g'), 5) = $2)
+            OR ($3::text IS NOT NULL AND LOWER(REGEXP_REPLACE(REGEXP_REPLACE(COALESCE(payload->>'county', payload->>'countyName', payload->'properties'->>'county', payload->'properties'->>'countyName', ''), '\\s+county$', '', 'i'), '[^a-zA-Z0-9]+', ' ', 'g')) = $3)
+          )
+        ORDER BY updated_at DESC NULLS LAST
+        LIMIT $4`,
+      [state, zip, countyNorm, limit],
+    );
+    for (const row of Array.isArray(kvRes?.rows) ? kvRes.rows : []) {
+      let val = row?.payload ?? row?.value;
+      if (typeof val === 'string') {
+        try {
+          val = JSON.parse(val);
+        } catch {
+          val = null;
+        }
+      }
+      if (!val || typeof val !== 'object') continue;
+      const props = val.properties && typeof val.properties === 'object' ? val.properties : null;
+      const key = row.cache_key ?? row.key ?? val.id ?? null;
+      registerPeer({
+        id: key !== null && key !== undefined ? String(key) : null,
+        state: val.state ?? props?.state ?? null,
+        county: val.county ?? val.countyName ?? props?.county ?? props?.countyName ?? null,
+        city: val.city ?? props?.city ?? null,
+        zip: val.zip ?? val.ZIP5 ?? val.postalCode ?? props?.zip ?? null,
+        address: val.address ?? val.situsAddress ?? props?.address ?? null,
+        sqft: val.sqft ?? val.buildingSqft ?? val.livingAreaSqft ?? val.TOT_LVG_AR ?? props?.livingAreaSqft ?? null,
+        apn: val.apn ?? val.parcelId ?? val.rawParcelId ?? props?.apn ?? props?.parcelId ?? null,
+        parcelId: val.parcelId ?? val.apn ?? val.rawParcelId ?? null,
+        assessorParcel: val,
+      });
+    }
+  } catch {
+    // Fail soft when durable_kv_cache table is missing or query errors
+  }
+
+  return peers.slice(0, limit);
 }
 
 module.exports = {

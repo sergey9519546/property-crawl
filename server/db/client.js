@@ -1613,6 +1613,10 @@ class DatabaseClient {
   _serializeSavedSearch(row) { return workspacePersistence.serializeSavedSearch(row); }
   _serializeAlertMatch(row) { return workspacePersistence.serializeAlertMatch(row); }
 
+  async getAiCacheBatch(contentHashes) {
+    return this.aiCacheStore.getBatch(contentHashes);
+  }
+
   async getAiCache(contentHash) {
     return this.aiCacheStore.get(contentHash);
   }

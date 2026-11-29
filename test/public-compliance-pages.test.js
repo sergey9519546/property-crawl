@@ -56,8 +56,18 @@ test('About page says who it is for and what it does not do, in buyer language',
   assert.ok(fs.existsSync(aboutPath), 'About page must exist');
   const content = fs.readFileSync(aboutPath, 'utf8');
 
-  assert.match(content, /Zero Cold Calls/i);
-  assert.match(content, /title search/i);
+  const enPath = path.join(ROOT, 'src/lib/i18n/messages/en.ts');
+  assert.ok(fs.existsSync(enPath), 'English messages file must exist');
+  const enContent = fs.readFileSync(enPath, 'utf8');
+
+  assert.match(content, /m\.about\.promises/);
+  assert.match(content, /m\.about\.limitsBody/);
+  const aboutSection = enContent.match(/about:\s*\{[\s\S]*?\r?\n\s{2}\},/)?.[0] ?? '';
+  assert.ok(aboutSection.length > 0, 'about section must exist in en.ts');
+  assert.match(aboutSection, /Zero Cold Calls/i);
+  assert.match(aboutSection, /title search/i);
+  assert.doesNotMatch(aboutSection, /Zillow for distressed|Email-as-API|Scrapling|Platform-Level County Parsers/i);
+
   assert.match(content, /href="\/listings"/);
   // Buyer copy, not a borrowed brand or engineering vocabulary.
   assert.doesNotMatch(content, /Zillow for distressed|Email-as-API|Scrapling|Platform-Level County Parsers/i);
@@ -68,7 +78,14 @@ test('Contact page provides interactive inquiry form', () => {
   assert.ok(fs.existsSync(contactPath), 'Contact page must exist');
   const content = fs.readFileSync(contactPath, 'utf8');
 
-  assert.match(content, /Contact PerfectProperty/i);
+  const enPath = path.join(ROOT, 'src/lib/i18n/messages/en.ts');
+  assert.ok(fs.existsSync(enPath), 'English messages file must exist');
+  const enContent = fs.readFileSync(enPath, 'utf8');
+
+  assert.match(content, /m\.contact\.title/);
+  const contactSection = enContent.match(/contact:\s*\{[\s\S]*?\r?\n\s{2}\},/)?.[0] ?? '';
+  assert.ok(contactSection.length > 0, 'contact section must exist in en.ts');
+  assert.match(contactSection, /Contact PerfectProperty/i);
   assert.match(content, /fetch\("\/api\/contact"/);
   assert.match(content, /handleSubmit/);
 });

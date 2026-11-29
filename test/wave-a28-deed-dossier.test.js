@@ -97,6 +97,7 @@ test('POST /api/underwrite passes database.pool to loadPeerListingsForDeedComps 
   const pool = {
     async query(sql, params) {
       queryCalls.push({ sql, params });
+      if (/durable_kv_cache/i.test(String(sql))) return { rows: [] };
       return { rows: peerRows };
     },
   };
@@ -120,7 +121,7 @@ test('POST /api/underwrite passes database.pool to loadPeerListingsForDeedComps 
   await handler(req, res);
 
   assert.equal(res.statusCode, 200);
-  assert.equal(queryCalls.length, 1, 'pool.query must be called once via database.pool');
+  assert.ok(queryCalls.length >= 1, 'pool.query must be called via database.pool');
   assert.equal(queryCalls[0].params[0], 'NJ');
   assert.equal(queryCalls[0].params[2], '07102');
 

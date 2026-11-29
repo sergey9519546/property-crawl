@@ -34,6 +34,18 @@
 // `model:trimmedPrompt`) lives in server/ai/cache.js, not here.
 
 const SELECT_SQL = 'SELECT * FROM ai_cache WHERE content_hash = $1';
+const SELECT_BATCH_SQL = 'SELECT content_hash, model_used, response_text, prompt_type, input_tokens, output_tokens, cost_usd, created_at FROM ai_cache WHERE content_hash = ANY($1::text[])';
+
+function normalizeBatchHashes(contentHashes) {
+  if (!Array.isArray(contentHashes) || contentHashes.length === 0) return [];
+  const seen = new Set();
+  for (const hash of contentHashes) {
+    if (typeof hash === 'string' && hash.trim().length > 0) {
+      seen.add(hash);
+    }
+  }
+  return Array.from(seen);
+}
 
 // Last-write-wins, matching the in-memory Map adapter. This table is a cache,
 // not a ledger: nothing aggregates it for cost accounting (that lives in
@@ -63,6 +75,19 @@ function createPostgresAiCacheStore(pool) {
       return res.rows[0] || null;
     },
 
+    async getBatch(contentHashes) {
+      const hashes = normalizeBatchHashes(contentHashes);
+      const out = new Map();
+      if (hashes.length === 0) return out;
+      const res = await pool.query(SELECT_BATCH_SQL, [hashes]);
+      for (const row of res?.rows || []) {
+        if (row && typeof row.content_hash === 'string') {
+          out.set(row.content_hash, row);
+        }
+      }
+      return out;
+    },
+
     async set(record) {
       await pool.query(INSERT_SQL, [
         record.contentHash,
@@ -86,6 +111,16 @@ function createInMemoryAiCacheStore(seed = new Map()) {
   return {
     async get(contentHash) {
       return seed.get(contentHash) || null;
+    },
+
+    async getBatch(contentHashes) {
+      const hashes = normalizeBatchHashes(contentHashes);
+      const out = new Map();
+      for (const hash of hashes) {
+        const hit = seed.get(hash);
+        if (hit) out.set(hash, hit);
+      }
+      return out;
     },
 
     async set(record) {
@@ -140,6 +175,9 @@ function createAiCacheStore(spec) {
   return {
     get(contentHash) {
       return current().get(contentHash);
+    },
+    getBatch(contentHashes) {
+      return current().getBatch(contentHashes);
     },
     set(record) {
       return current().set(record);
