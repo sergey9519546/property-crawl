@@ -111,10 +111,17 @@ function agentJson(payload, status = 200) {
   });
 }
 
+function parseVercelCpuHeader(headers) {
+  const raw = headers?.get?.('x-vercel-cpu-ms');
+  if (raw === null || raw === undefined || String(raw).trim() === '') return null;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 ? Math.round(n) : null;
+}
+
 async function callUpstreamScraperRun(env, payload, tokenHeader = 'Authorization') {
   const token = String(env?.SCRAPER_ADMIN_TOKEN || env?.PROPERTY_OPERATOR_SECRET || '').trim();
   if (!token) {
-    return { ok: false, status: 503, retryable: false, error: 'missing_scraper_admin_token', body: '', cpuMs: 0, wallMs: 0 };
+    return { ok: false, status: 503, retryable: false, error: 'missing_scraper_admin_token', body: '', cpuMs: null, wallMs: 0 };
   }
   const apiOrigin = String(env?.API_ORIGIN || env?.ORIGIN_URL || DEFAULT_API_ORIGIN).replace(/\/+$/, '');
   const edgeSecret = String(env?.EDGE_SHARED_SECRET || '').trim();
@@ -140,8 +147,7 @@ async function callUpstreamScraperRun(env, payload, tokenHeader = 'Authorization
       signal: typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(timeoutMs) : undefined,
     });
     const wallMs = Math.max(0, Date.now() - startedAt);
-    const rawCpu = Number(res.headers?.get?.('x-vercel-cpu-ms'));
-    const cpuMs = Number.isFinite(rawCpu) && rawCpu >= 0 ? Math.round(rawCpu) : 0;
+    const cpuMs = parseVercelCpuHeader(res.headers);
     const text = await res.text().catch(() => '');
     if (res.ok) {
       let parsed = null;
@@ -182,7 +188,7 @@ async function callUpstreamScraperRun(env, payload, tokenHeader = 'Authorization
       retryable: true,
       error: err instanceof Error ? err.message : String(err),
       body: '',
-      cpuMs: 0,
+      cpuMs: null,
       wallMs: Math.max(0, Date.now() - startedAt),
     };
   }
@@ -457,14 +463,14 @@ export class OperationsAgent {
     return { allowed: true, blockedReason: null, status };
   }
 
-  recordVercelBudgetUsage({ cpuMs = 0, wallMs = 0, invocations = 1, isCron = false } = {}) {
+  recordVercelBudgetUsage({ cpuMs = null, wallMs = 0, invocations = 1, isCron = false } = {}) {
     this.ensureSchema();
     const nowIso = new Date().toISOString();
     const dayUtc = nowIso.slice(0, 10);
     const monthUtc = nowIso.slice(0, 7);
     const safeWall = Math.max(0, Math.trunc(Number(wallMs) || 0));
-    const parsedCpu = Math.max(0, Math.trunc(Number(cpuMs) || 0));
-    const effectiveCpu = parsedCpu > 0 ? parsedCpu : safeWall;
+    const hasExplicitCpu = cpuMs !== null && cpuMs !== undefined && Number.isFinite(Number(cpuMs)) && Number(cpuMs) >= 0;
+    const effectiveCpu = hasExplicitCpu ? Math.max(0, Math.round(Number(cpuMs))) : safeWall;
     const safeInv = Math.max(0, Math.trunc(Number(invocations) || 0));
     const cronInc = isCron ? 1 : 0;
 
@@ -803,7 +809,7 @@ export class OperationsAgent {
         body = await request.json();
       } catch {}
       const status = this.recordVercelBudgetUsage({
-        cpuMs: Number(body?.cpuMs) || 0,
+        cpuMs: body?.cpuMs === null || body?.cpuMs === undefined ? null : Number(body.cpuMs),
         wallMs: Number(body?.wallMs) || 0,
         invocations: Number.isFinite(Number(body?.invocations)) ? Number(body.invocations) : 1,
         isCron: Boolean(body?.isCron),

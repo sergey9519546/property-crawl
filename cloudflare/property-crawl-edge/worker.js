@@ -196,8 +196,11 @@ async function fetchUpstreamWithBudget(env, ctx, pathname, upstreamUrl, init, me
   const upstreamResult = await fetchUpstream(upstreamUrl, init, pathname, method);
   if (opsStub && upstreamResult.ok) {
     const wallMs = Math.max(0, Date.now() - startedAt);
-    const rawCpu = Number(upstreamResult.response?.headers?.get?.('x-vercel-cpu-ms'));
-    const cpuMs = Number.isFinite(rawCpu) && rawCpu >= 0 ? Math.round(rawCpu) : 0;
+    const rawHeader = upstreamResult.response?.headers?.get?.('x-vercel-cpu-ms');
+    const parsedCpu = rawHeader !== null && rawHeader !== undefined && String(rawHeader).trim() !== ''
+      ? Number(rawHeader)
+      : NaN;
+    const cpuMs = Number.isFinite(parsedCpu) && parsedCpu >= 0 ? Math.round(parsedCpu) : null;
     safeWaitUntil(
       ctx,
       opsStub.fetch('https://internal/vercel-budget/record', {

@@ -409,3 +409,24 @@ test('Layer 4 (Vercel Watchdog CLI): summarizes 30d team usage, flags threshold 
     locked: false,
   });
 });
+
+test('OperationsAgent distinguishes explicit X-Vercel-Cpu-Ms: 0 from missing header wallMs fallback', () => {
+  const opsCtx = createSqliteCtx();
+  const agent = new OperationsAgent(opsCtx, {
+    VERCEL_DAILY_BUDGET_MS: '400',
+    VERCEL_MONTHLY_BUDGET_MS: '5000',
+  });
+
+  // Explicit 0ms Active CPU keeps cpuMs at 0 while tracking wallMs (does not trip 400ms cap)
+  const afterZero = agent.recordVercelBudgetUsage({ cpuMs: 0, wallMs: 500, invocations: 1 });
+  assert.equal(afterZero.usage.daily.cpuMs, 0);
+  assert.equal(afterZero.usage.daily.wallMs, 500);
+  assert.equal(afterZero.blocked, false);
+
+  // Missing header (cpuMs: null) fails safe by charging wallMs (trips 400ms cap)
+  const afterNull = agent.recordVercelBudgetUsage({ cpuMs: null, wallMs: 500, invocations: 1 });
+  assert.equal(afterNull.usage.daily.cpuMs, 500);
+  assert.equal(afterNull.usage.daily.wallMs, 1000);
+  assert.equal(afterNull.blocked, true);
+  assert.equal(afterNull.blockedReason, 'daily_cpu_cap');
+});
