@@ -43,6 +43,27 @@ function resolveSentryDsn(env = process.env) {
   return typeof raw === 'string' ? raw.trim() : '';
 }
 
+function resolveEdgeErrorSink(options = {}, env = process.env) {
+  const rawUrl = typeof options.edgeSinkUrl === 'string' && options.edgeSinkUrl.trim()
+    ? options.edgeSinkUrl.trim()
+    : typeof env?.EDGE_ERROR_SINK_URL === 'string' && env.EDGE_ERROR_SINK_URL.trim()
+      ? env.EDGE_ERROR_SINK_URL.trim()
+      : (typeof env?.PROPERTY_EDGE_URL === 'string' && env.PROPERTY_EDGE_URL.trim() && (env?.EDGE_SHARED_SECRET || env?.SCRAPER_ADMIN_TOKEN))
+        ? `${env.PROPERTY_EDGE_URL.trim().replace(/\/+$/, '')}/edge/telemetry/error`
+        : '';
+  if (!rawUrl) return null;
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+    const secret = String(options.edgeSecret || env?.EDGE_SHARED_SECRET || '').trim();
+    const token = String(options.operatorToken || env?.SCRAPER_ADMIN_TOKEN || env?.PROPERTY_OPERATOR_SECRET || '').trim();
+    if (!secret && !token) return null;
+    return { url: parsed.toString(), secret, token };
+  } catch {
+    return null;
+  }
+}
+
 function parseSentryDsn(rawDsn) {
   if (typeof rawDsn !== 'string') return null;
   const trimmed = rawDsn.trim();
@@ -355,11 +376,64 @@ async function captureException(error, options = {}) {
   try {
     const rawDsn = options.dsn !== undefined ? options.dsn : resolveSentryDsn();
     const parsed = parseSentryDsn(rawDsn);
+    const fetchImpl = options.fetch || globalThis.fetch;
     if (!parsed) {
-      return { sent: false, eventId: null, reason: 'invalid_or_missing_dsn' };
+      const sink = resolveEdgeErrorSink(options);
+      if (!sink) {
+        return { sent: false, eventId: null, reason: 'invalid_or_missing_dsn' };
+      }
+      if (typeof fetchImpl !== 'function') {
+        return { sent: false, eventId: null, reason: 'fetch_unavailable' };
+      }
+      const eventId = generateEventId();
+      const normalized = normalizeError(error);
+      const scrubbed = scrubSensitiveData(
+        {
+          eventId,
+          level: options.level || 'error',
+          source: options.source || 'property-crawl-api',
+          errorType: normalized.type,
+          message: normalized.value,
+          route: options.route || options.tags?.route || null,
+          release: resolveRelease(options) || null,
+          environment: resolveEnvironment(options),
+          tags: options.tags || null,
+        },
+        { sendDefaultPii: false },
+      );
+      const timeoutMs =
+        Number.isFinite(options.timeoutMs) && options.timeoutMs > 0 ? options.timeoutMs : DEFAULT_TIMEOUT_MS;
+      const signal =
+        typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+          ? AbortSignal.timeout(timeoutMs)
+          : undefined;
+      const response = await fetchImpl(sink.url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(sink.secret ? { 'x-edge-secret': sink.secret } : {}),
+          ...(sink.token ? { Authorization: `Bearer ${sink.token}` } : {}),
+        },
+        body: JSON.stringify(scrubbed),
+        ...(signal ? { signal } : {}),
+      });
+      if (!response || response.ok === false) {
+        return {
+          sent: false,
+          eventId,
+          status: response ? response.status : 0,
+          reason: 'http_error',
+          transport: 'cloudflare-edge-sink',
+        };
+      }
+      return {
+        sent: true,
+        eventId,
+        status: response.status,
+        transport: 'cloudflare-edge-sink',
+      };
     }
 
-    const fetchImpl = options.fetch || globalThis.fetch;
     if (typeof fetchImpl !== 'function') {
       return { sent: false, eventId: null, reason: 'fetch_unavailable' };
     }
@@ -420,6 +494,7 @@ module.exports = {
   SDK_NAME,
   SDK_VERSION,
   resolveSentryDsn,
+  resolveEdgeErrorSink,
   parseSentryDsn,
   scrubSensitiveData,
   buildSentryEnvelope,

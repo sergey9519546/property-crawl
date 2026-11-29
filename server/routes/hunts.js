@@ -6,6 +6,7 @@ const { presentedRunToken, tokensMatch } = require('./scrapers');
 const hunts = require('../intelligence/hunts');
 const discoveryQuery = require('../discovery/query');
 const { notifyHuntWebhook, notifyHuntEmail } = require('../delivery/webhook-notify');
+const { resolveFeedSigningSecret, signHuntFeedToken, verifyHuntFeedToken, renderHuntAtomXml } = require('../delivery/hunt-feed');
 const { memberAccountId } = require('../security/workspace-identity');
 
 const MEMBER_HUNT_LIMIT = 20;
@@ -125,6 +126,39 @@ function createHuntsHandler(dependencies = {}) {
     res.setHeader('Cache-Control', 'no-store');
     const { resolveOperatorToken } = require('../security/operator-token');
     const configuredToken = resolveOperatorToken(env);
+    const feedMatch = url.pathname.match(/^\/api\/hunts\/(hunt_[a-f0-9]{24})\/feed$/);
+    if (feedMatch && req.method === 'GET') {
+      const huntId = feedMatch[1];
+      const feedSecret = resolveFeedSigningSecret(env) || configuredToken;
+      const presentedFeedToken = url.searchParams.get('token') || '';
+      const hasValidOperator = Boolean(configuredToken && tokensMatch(presentedRunToken(req), configuredToken));
+      const hasValidFeedToken = Boolean(feedSecret && verifyHuntFeedToken(huntId, presentedFeedToken, feedSecret));
+      if (!hasValidOperator && !hasValidFeedToken) {
+        return res.status(401).json({ error: 'Valid feed token required' });
+      }
+      try {
+        const durable = getDurableStore();
+        const hunt = durable ? await durable.get(huntId) : hunts.getHunt(huntId, { filePath }).hunt;
+        if (!hunt) return res.status(404).json({ error: 'Hunt was not found' });
+        const recentEvents = durable
+          ? await durable.events(huntId, 50)
+          : hunts.listEvents(huntId, { limit: 50 }, { filePath });
+        const xml = renderHuntAtomXml({
+          hunt,
+          events: recentEvents,
+          origin: env.PUBLIC_APP_ORIGIN || undefined,
+        });
+        res.setHeader('Content-Type', 'application/atom+xml; charset=utf-8');
+        res.setHeader('Cache-Control', 'private, max-age=60');
+        return res.status(200).send(xml);
+      } catch (error) {
+        if (error instanceof hunts.HuntError && error.code === 'HUNT_NOT_FOUND') {
+          return res.status(404).json({ error: error.message, code: error.code });
+        }
+        console.error('[Saved Hunts Feed]', error.message);
+        return res.status(503).json({ error: 'Saved hunt feed is temporarily unavailable.' });
+      }
+    }
     if (!configuredToken) return res.status(503).json({
       error: 'Saved hunts need SCRAPER_ADMIN_TOKEN on the API server.',
       requiredConfiguration: 'SCRAPER_ADMIN_TOKEN',
@@ -164,7 +198,7 @@ function createHuntsHandler(dependencies = {}) {
         if (url.pathname === '/api/hunts' && req.method === 'GET') return res.json({items:(await durable.list()).filter(visible)});
         if (url.pathname === '/api/hunts' && req.method === 'POST') { const v=hunts.validateHuntInput(req.body||{});if(!v.isValid)throw new hunts.HuntError('HUNT_INVALID','Hunt needs corrections',v.errors);return res.status(201).json({hunt:await durable.create({...v.value,owner})}); }
         const durableMatch=url.pathname.match(/^\/api\/hunts\/(hunt_[a-f0-9]{24})(?:\/(events|evaluate))?$/);
-        if(durableMatch){const [,id,action]=durableMatch;if(action==='events'&&req.method==='GET')return res.json({items:await durable.events(id,url.searchParams.get('limit'))});if(action==='evaluate'&&req.method==='POST'){const hunt=await durable.get(id);if(!hunt)return res.status(404).json({error:'Hunt was not found'});const evaluation=await evaluateDurableInventory(durable,hunt);const webhook=await notifyHuntWebhook(hunt,evaluation,dependencies.webhookOptions||{});const email=await notifyHuntEmail(hunt,evaluation,dependencies.webhookOptions||{});return res.json({evaluation:{...evaluation,webhook,email}});}if(!action&&req.method==='GET'){const hunt=await durable.get(id);return hunt?res.json({hunt,baseline:hunts.summarizeBaseline(await durable.baseline(id)),recentEvents:await durable.events(id,20)}):res.status(404).json({error:'Hunt was not found'});}if(!action&&req.method==='PATCH'){const v=hunts.validateHuntInput(req.body||{},{partial:true});if(!v.isValid)throw new hunts.HuntError('HUNT_INVALID','Hunt needs corrections',v.errors);const hunt=await durable.update(id,v.value);return hunt?res.json({hunt}):res.status(404).json({error:'Hunt was not found'});}if(!action&&req.method==='DELETE'){const deleted=await durable.delete(id);return deleted?res.json({deleted:true,id}):res.status(404).json({error:'Hunt was not found'});}}
+        if(durableMatch){const [,id,action]=durableMatch;if(action==='events'&&req.method==='GET')return res.json({items:await durable.events(id,url.searchParams.get('limit'))});if(action==='evaluate'&&req.method==='POST'){const hunt=await durable.get(id);if(!hunt)return res.status(404).json({error:'Hunt was not found'});const evaluation=await evaluateDurableInventory(durable,hunt);const webhook=await notifyHuntWebhook(hunt,evaluation,dependencies.webhookOptions||{});const email=await notifyHuntEmail(hunt,evaluation,dependencies.webhookOptions||{});return res.json({evaluation:{...evaluation,webhook,email}});}if(!action&&req.method==='GET'){const hunt=await durable.get(id);const feedSecret=resolveFeedSigningSecret(env)||configuredToken;const feedToken=feedSecret?signHuntFeedToken(id,feedSecret):'';return hunt?res.json({hunt,baseline:hunts.summarizeBaseline(await durable.baseline(id)),recentEvents:await durable.events(id,20),...(feedToken?{feedPath:`/api/hunts/${id}/feed?token=${feedToken}`}:{}) }):res.status(404).json({error:'Hunt was not found'});}if(!action&&req.method==='PATCH'){const v=hunts.validateHuntInput(req.body||{},{partial:true});if(!v.isValid)throw new hunts.HuntError('HUNT_INVALID','Hunt needs corrections',v.errors);const hunt=await durable.update(id,v.value);return hunt?res.json({hunt}):res.status(404).json({error:'Hunt was not found'});}if(!action&&req.method==='DELETE'){const deleted=await durable.delete(id);return deleted?res.json({deleted:true,id}):res.status(404).json({error:'Hunt was not found'});}}
       }
       if (url.pathname === '/api/hunts') {
         if (req.method === 'GET') return res.json({ items: hunts.listHunts({ filePath }).filter(visible) });
@@ -212,7 +246,15 @@ function createHuntsHandler(dependencies = {}) {
         return res.json({ evaluation: { ...evaluation, webhook, email } });
       }
 
-      if (req.method === 'GET') return res.json(hunts.getHunt(id, { filePath }));
+      if (req.method === 'GET') {
+        const detail = hunts.getHunt(id, { filePath });
+        const feedSecret = resolveFeedSigningSecret(env) || configuredToken;
+        const feedToken = feedSecret ? signHuntFeedToken(id, feedSecret) : '';
+        return res.json({
+          ...detail,
+          ...(feedToken ? { feedPath: `/api/hunts/${id}/feed?token=${feedToken}` } : {}),
+        });
+      }
       if (req.method === 'PATCH') return res.json({ hunt: hunts.updateHunt(id, req.body || {}, { filePath, now: now() }) });
       if (req.method === 'DELETE') return res.json(hunts.deleteHunt(id, { filePath, now: now() }));
       return res.status(405).json({ error: 'Use GET, PATCH, or DELETE for this hunt' });

@@ -382,6 +382,47 @@ export default {
         });
       }
 
+      if (url.pathname === '/edge/telemetry/error') {
+        if (request.method !== 'POST') {
+          return jsonResponse({ error: 'Method not allowed' }, 405, { Allow: 'POST' });
+        }
+        const edgeSecret = String(env.EDGE_SHARED_SECRET || '').trim();
+        const presentedEdgeSecret = String(request.headers.get('x-edge-secret') || '').trim();
+        const hasEdgeSecret = Boolean(edgeSecret && presentedEdgeSecret && (await timingSafeTokenMatch(presentedEdgeSecret, edgeSecret)));
+        if (!hasEdgeSecret) {
+          const auth = await authorizeEdgeOperator(request, env);
+          if (!auth.authorized) {
+            return jsonResponse({ error: auth.error }, auth.status);
+          }
+        }
+        if (!env.OPS_AGENT) {
+          return jsonResponse({ error: 'OPS_AGENT Durable Object unavailable' }, 503);
+        }
+        const rawBody = await request.text();
+        const stub = env.OPS_AGENT.get(env.OPS_AGENT.idFromName('global'));
+        return stub.fetch('https://internal/telemetry/error', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: rawBody || '{}',
+        });
+      }
+
+      if (url.pathname === '/edge/telemetry/errors') {
+        if (request.method !== 'GET') {
+          return jsonResponse({ error: 'Method not allowed' }, 405, { Allow: 'GET' });
+        }
+        const auth = await authorizeEdgeOperator(request, env);
+        if (!auth.authorized) {
+          return jsonResponse({ error: auth.error }, auth.status);
+        }
+        if (!env.OPS_AGENT) {
+          return jsonResponse({ error: 'OPS_AGENT Durable Object unavailable' }, 503);
+        }
+        const limit = url.searchParams.get('limit') || '50';
+        const stub = env.OPS_AGENT.get(env.OPS_AGENT.idFromName('global'));
+        return stub.fetch(`https://internal/telemetry/errors?limit=${encodeURIComponent(limit)}`);
+      }
+
       if (url.pathname === '/edge/render') {
         if (request.method !== 'POST') {
           return jsonResponse({ error: 'Method not allowed' }, 405, { Allow: 'POST' });

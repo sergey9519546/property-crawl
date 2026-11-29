@@ -266,6 +266,19 @@ export class OperationsAgent {
         alerted_day_utc TEXT,
         updated_at TEXT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS edge_errors (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        event_id TEXT NOT NULL,
+        level TEXT NOT NULL,
+        source TEXT NOT NULL,
+        error_type TEXT,
+        message TEXT,
+        route TEXT,
+        release TEXT,
+        environment TEXT,
+        tags_json TEXT,
+        created_at TEXT NOT NULL
+      );
     `);
     this._schemaReady = true;
   }
@@ -288,6 +301,67 @@ export class OperationsAgent {
       `DELETE FROM op_runs WHERE id NOT IN (SELECT id FROM op_runs ORDER BY id DESC LIMIT ?)`,
       MAX_RUN_HISTORY,
     );
+  }
+
+  recordEdgeError(payload = {}) {
+    this.ensureSchema();
+    const eventId = String(payload?.eventId || globalThis.crypto?.randomUUID?.()?.replace(/-/g, '') || `${Date.now()}`).slice(0, 64);
+    const level = String(payload?.level || 'error').trim().slice(0, 24) || 'error';
+    const source = String(payload?.source || 'property-crawl-api').trim().slice(0, 64) || 'property-crawl-api';
+    const errorType = payload?.errorType ? String(payload.errorType).slice(0, 120) : null;
+    const message = payload?.message ? String(payload.message).slice(0, 500) : null;
+    const route = payload?.route ? String(payload.route).slice(0, 160) : null;
+    const release = payload?.release ? String(payload.release).slice(0, 64) : null;
+    const environment = payload?.environment ? String(payload.environment).slice(0, 32) : null;
+    const tagsJson = payload?.tags && typeof payload.tags === 'object' ? JSON.stringify(payload.tags).slice(0, 1000) : null;
+    const createdAt = new Date().toISOString();
+    this.sql.exec(
+      `INSERT INTO edge_errors (event_id, level, source, error_type, message, route, release, environment, tags_json, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      eventId,
+      level,
+      source,
+      errorType,
+      message,
+      route,
+      release,
+      environment,
+      tagsJson,
+      createdAt,
+    );
+    this.sql.exec(
+      `DELETE FROM edge_errors WHERE id NOT IN (SELECT id FROM edge_errors ORDER BY id DESC LIMIT 100)`,
+    );
+    return { ok: true, eventId, createdAt };
+  }
+
+  listEdgeErrors(limit = 50) {
+    this.ensureSchema();
+    const safeLimit = Math.min(100, Math.max(1, Math.trunc(Number(limit) || 50)));
+    const rows = this.sql.exec(
+      `SELECT event_id, level, source, error_type, message, route, release, environment, tags_json, created_at
+         FROM edge_errors
+        ORDER BY id DESC
+        LIMIT ?`,
+      safeLimit,
+    ).toArray();
+    const errors = rows.map((row) => ({
+      eventId: row.event_id,
+      level: row.level,
+      source: row.source,
+      errorType: row.error_type || null,
+      message: row.message || null,
+      route: row.route || null,
+      release: row.release || null,
+      environment: row.environment || null,
+      tags: row.tags_json ? (() => { try { return JSON.parse(row.tags_json); } catch { return null; } })() : null,
+      createdAt: row.created_at,
+    }));
+    return {
+      schema: 'property-crawl.edge-errors/v1',
+      count: errors.length,
+      errors,
+    };
   }
 
   async scheduleNextAlarm() {
@@ -798,6 +872,20 @@ export class OperationsAgent {
         remainingMs,
         budgetMs: DAILY_FREE_BROWSER_BUDGET_MS,
       }, 200);
+    }
+
+    if (request.method === 'POST' && url.pathname === '/telemetry/error') {
+      let body;
+      try {
+        body = await request.json();
+      } catch {
+        return agentJson({ ok: false, error: 'Invalid JSON payload' }, 400);
+      }
+      return agentJson(this.recordEdgeError(body), 201);
+    }
+
+    if (request.method === 'GET' && url.pathname === '/telemetry/errors') {
+      return agentJson(this.listEdgeErrors(url.searchParams.get('limit')));
     }
 
     if (request.method === 'GET' && url.pathname === '/vercel-budget/status') {

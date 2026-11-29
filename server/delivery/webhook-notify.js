@@ -191,13 +191,33 @@ function notifyEvents(evaluation) {
   return events.filter((event) => event && (event.type === 'new_match' || event.type === 'material_change'));
 }
 
+function formatAlertSummaryText(title, rows, totalCount) {
+  const safeRows = Array.isArray(rows) ? rows.slice(0, 8) : [];
+  const header = `PerfectProperty Alert — ${title} (${totalCount} ${totalCount === 1 ? 'update' : 'updates'})`;
+  const bullets = safeRows.map((row) => {
+    const label = row.address || row.listingId || row.id || 'Property';
+    const tag = row.type === 'material_change' ? 'Changed' : 'Match';
+    const url = row.sourceUrl ? ` — ${row.sourceUrl}` : '';
+    return `• ${tag}: ${label}${url}`;
+  });
+  if (totalCount > safeRows.length) {
+    bullets.push(`…and ${totalCount - safeRows.length} more.`);
+  }
+  return [header, ...bullets].join('\n').slice(0, 1800);
+}
+
 async function notifyHuntWebhook(hunt, evaluation, options = {}) {
   const url = typeof hunt?.webhookUrl === 'string' ? hunt.webhookUrl.trim() : '';
   if (!url) return { delivery: 'skipped', sent: false, reason: 'no_webhook' };
   if (evaluation?.baselineCreated) return { delivery: 'skipped', sent: false, reason: 'baseline' };
   const changes = notifyEvents(evaluation);
   if (!changes.length) return { delivery: 'skipped', sent: false, reason: 'no_changes' };
+  const huntName = hunt.name || hunt.label || 'Saved hunt';
+  const rows = changeRows(changes);
+  const summary = formatAlertSummaryText(huntName, rows, changes.length);
   return postWebhook(url, {
+    content: summary,
+    text: summary,
     event: 'hunt.changes',
     huntId: hunt.id,
     huntName: hunt.name || hunt.label || null,
@@ -206,7 +226,7 @@ async function notifyHuntWebhook(hunt, evaluation, options = {}) {
       newMatch: evaluation?.counts?.newMatch ?? changes.filter((event) => event.type === 'new_match').length,
       materialChange: evaluation?.counts?.materialChange ?? changes.filter((event) => event.type === 'material_change').length,
     },
-    changes: changeRows(changes),
+    changes: rows,
     truncated: changes.length > MAX_CHANGES,
   }, options);
 }
@@ -236,20 +256,24 @@ async function notifySavedSearchWebhook(search, listings, options = {}) {
   if (!url) return { delivery: 'skipped', sent: false, reason: 'no_webhook' };
   const matches = Array.isArray(listings) ? listings.filter((listing) => listing && listing.id) : [];
   if (!matches.length) return { delivery: 'skipped', sent: false, reason: 'no_matches' };
+  const mappedMatches = matches.slice(0, MAX_CHANGES).map((listing) => ({
+    id: listing.id,
+    address: listing.address || null,
+    city: listing.city || null,
+    state: listing.state || null,
+    source: listing.source || null,
+    sourceUrl: listing.sourceUrl || null,
+    openingBid: listing.openingBid ?? null,
+  }));
+  const summary = formatAlertSummaryText(search.label || 'Saved search', mappedMatches, matches.length);
   return postWebhook(url, {
+    content: summary,
+    text: summary,
     event: 'saved_search.matches',
     searchId: search.id,
     label: search.label || null,
     matchCount: matches.length,
-    matches: matches.slice(0, MAX_CHANGES).map((listing) => ({
-      id: listing.id,
-      address: listing.address || null,
-      city: listing.city || null,
-      state: listing.state || null,
-      source: listing.source || null,
-      sourceUrl: listing.sourceUrl || null,
-      openingBid: listing.openingBid ?? null,
-    })),
+    matches: mappedMatches,
     truncated: matches.length > MAX_CHANGES,
   }, options);
 }

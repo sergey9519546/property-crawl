@@ -29,6 +29,21 @@ function createAccountsHandler(dependencies = {}) {
       if (req.method === 'POST' && url.pathname === '/api/accounts/consume') {
         return res.json({ account: await accounts.consumeLoginToken(body.token) });
       }
+      if (req.method === 'POST' && url.pathname === '/api/accounts/password-register') {
+        return res.status(201).json({ account: await accounts.registerWithPassword(body.email, body.password) });
+      }
+      if (req.method === 'POST' && url.pathname === '/api/accounts/password-login') {
+        return res.json({ account: await accounts.authenticateWithPassword(body.email, body.password) });
+      }
+      if (req.method === 'POST' && url.pathname === '/api/accounts/access-codes/mint') {
+        return res.status(201).json(await accounts.mintAccessCode(body));
+      }
+      if (req.method === 'POST' && url.pathname === '/api/accounts/access-codes/redeem') {
+        return res.json(await accounts.redeemAccessCode(body.accountId, body.code));
+      }
+      if (req.method === 'POST' && url.pathname === '/api/accounts/grant') {
+        return res.json({ account: await accounts.grantEntitlementByEmail(body.email, body) });
+      }
       if (req.method === 'POST' && url.pathname === '/api/accounts/subscription') {
         const billingTier = body.billingTier !== undefined ? body.billingTier : body.tier;
         return res.json({
