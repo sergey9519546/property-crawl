@@ -6,7 +6,7 @@ compatibility_flags = ["nodejs_compat"]
 [vars]
 ORIGIN_URL = "https://property-crawl-api.vercel.app"
 API_ORIGIN = "https://property-crawl-api.vercel.app"
-CRONS_PAUSED = "1"
+CRONS_PAUSED = "0"
 
 [[r2_buckets]]
 binding = "VAULT"
@@ -25,8 +25,7 @@ tag = "v1"
 new_sqlite_classes = ["OperationsAgent", "EmailNoticeAgent"]
 
 [triggers]
-# Crons are intentionally disabled by default (CRONS_PAUSED = "1", crons = []) so
-# automated background jobs cannot consume Vercel Hobby CPU unless explicitly
-# re-enabled. Safe budget-capped schedules:
-# crons = ["0 */4 * * *", "15 */6 * * *", "30 */12 * * *", "45 3 * * *", "41 */12 * * *"]
-crons = []
+# Ultra-lean budget-capped schedule (6 wakeups/day total: 4x next-slice, 1x prune,
+# 1x repair-enrichment), enforced by OperationsAgent's hard daily/monthly CPU caps
+# (4 min/day, 90 min/mo, max 6 cron runs/day).
+crons = ["0 */6 * * *", "45 3 * * *", "15 4 * * *"]

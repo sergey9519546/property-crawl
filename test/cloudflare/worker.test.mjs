@@ -225,8 +225,13 @@ test('Cloudflare edge worker scheduled() maps cron expressions to actions, abort
     assert.ok(cronsLine, 'wrangler.toml must declare crons');
     const parsedCrons = JSON.parse(cronsLine.replace(/^crons\s*=\s*/, ''));
     assert.ok(parsedCrons.length <= 5, `Expected <= 5 Workers Free crons, found ${parsedCrons.length}`);
-    assert.equal(parsedCrons.length, 0);
-    assert.match(wranglerToml, /CRONS_PAUSED = "1"/);
+    assert.equal(parsedCrons.length, 3);
+    assert.match(wranglerToml, /CRONS_PAUSED = "0"/);
+
+    const ctxDailyEnrich = createCtx();
+    await worker.scheduled({ cron: '15 4 * * *' }, env, ctxDailyEnrich);
+    await ctxDailyEnrich.flush();
+    assert.deepEqual(calls[calls.length - 2].body, { action: 'repair-enrichment' });
   } finally {
     globalThis.fetch = prevFetch;
   }
@@ -832,7 +837,7 @@ test('OperationsAgent trips a 402 billing circuit-breaker without retrying and C
     // wrangler.toml no longer hammers upstream every 5 minutes
     const wranglerToml = fs.readFileSync(path.resolve('cloudflare/property-crawl-edge/wrangler.toml'), 'utf8');
     assert.doesNotMatch(wranglerToml, /"\*\/5 \* \* \* \*"/);
-    assert.match(wranglerToml, /"0 \*\/4 \* \* \*"/);
+    assert.match(wranglerToml, /"0 \*\/6 \* \* \*"/);
   } finally {
     globalThis.fetch = prevFetch;
   }

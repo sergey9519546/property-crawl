@@ -562,7 +562,7 @@ export default {
     const cron = controller?.cron;
     const actions = (cron === '45 3 * * *' || cron === '17 */6 * * *')
       ? ['prune']
-      : ((cron === '15 */6 * * *' || cron === '29 * * * *')
+      : ((cron === '15 4 * * *' || cron === '15 */6 * * *' || cron === '29 * * * *')
           ? ['repair-enrichment']
           : ((cron === '30 */12 * * *' || cron === '11 */2 * * *')
               ? ['ai-prewarm']

@@ -73,12 +73,12 @@ function createExecCtx() {
   };
 }
 
-test('Layer 1 (Cloudflare Edge): wrangler.toml pauses crons by default and hard budget gate blocks excess traffic until raised', async () => {
+test('Layer 1 (Cloudflare Edge): wrangler.toml sets safe 6-run/day budget-capped crons and hard budget gate blocks excess traffic until raised', async () => {
   const wranglerToml = fs.readFileSync(path.resolve('cloudflare/property-crawl-edge/wrangler.toml'), 'utf8');
-  assert.match(wranglerToml, /CRONS_PAUSED = "1"/);
+  assert.match(wranglerToml, /CRONS_PAUSED = "0"/);
   const cronsLine = wranglerToml.split(/\r?\n/).find((line) => line.startsWith('crons ='));
   assert.ok(cronsLine);
-  assert.deepEqual(JSON.parse(cronsLine.replace(/^crons\s*=\s*/, '')), []);
+  assert.deepEqual(JSON.parse(cronsLine.replace(/^crons\s*=\s*/, '')), ['0 */6 * * *', '45 3 * * *', '15 4 * * *']);
 
   const prevFetch = globalThis.fetch;
   const prevCaches = globalThis.caches;
