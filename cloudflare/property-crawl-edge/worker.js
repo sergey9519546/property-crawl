@@ -10,6 +10,7 @@ import {
   renderPublicPage,
   MAX_SINGLE_RENDER_MS,
 } from './browser-render.js';
+import { summarizeNoticeWithWorkersAi } from './workers-ai.js';
 
 export { OperationsAgent, EmailNoticeAgent };
 
@@ -253,6 +254,8 @@ export default {
           opsAgentBound: Boolean(env.OPS_AGENT),
           emailAgentBound: Boolean(env.EMAIL_AGENT),
           browserRenderBound: Boolean(env.BROWSER),
+          workersAiBound: Boolean(env.AI),
+          kvCacheBound: Boolean(env.EDGE_CACHE),
           mcpEnabled: true,
         });
       }
@@ -291,6 +294,57 @@ export default {
         }
         const stub = env.OPS_AGENT.get(env.OPS_AGENT.idFromName('global'));
         return stub.fetch('https://internal/browser-budget/status');
+      }
+
+      if (url.pathname === '/edge/ai/budget') {
+        if (request.method !== 'GET') {
+          return jsonResponse({ error: 'Method not allowed' }, 405, { Allow: 'GET' });
+        }
+        const auth = await authorizeEdgeOperator(request, env);
+        if (!auth.authorized) {
+          return jsonResponse({ error: auth.error }, auth.status);
+        }
+        if (!env.OPS_AGENT) {
+          return jsonResponse({ error: 'OPS_AGENT Durable Object unavailable' }, 503);
+        }
+        const stub = env.OPS_AGENT.get(env.OPS_AGENT.idFromName('global'));
+        return stub.fetch('https://internal/workers-ai/status');
+      }
+
+      if (url.pathname === '/edge/ai/summarize') {
+        if (request.method !== 'POST') {
+          return jsonResponse({ error: 'Method not allowed' }, 405, { Allow: 'POST' });
+        }
+        const auth = await authorizeEdgeOperator(request, env);
+        if (!auth.authorized) {
+          return jsonResponse({ error: auth.error }, auth.status);
+        }
+        let body;
+        try {
+          body = await request.json();
+        } catch {
+          return jsonResponse({ ok: false, error: 'Invalid JSON payload' }, 400);
+        }
+        const rawText = typeof body?.text === 'string' ? body.text.trim() : '';
+        if (!rawText) {
+          return jsonResponse({ ok: false, error: 'Notice text is required' }, 400);
+        }
+        if (!env.AI || typeof env.AI.run !== 'function') {
+          return jsonResponse({ ok: false, error: 'workers_ai_binding_unavailable' }, 503);
+        }
+        if (!env.OPS_AGENT) {
+          return jsonResponse({ error: 'OPS_AGENT Durable Object unavailable' }, 503);
+        }
+        const stub = env.OPS_AGENT.get(env.OPS_AGENT.idFromName('global'));
+        const reserveRes = await stub.fetch('https://internal/workers-ai/reserve', { method: 'POST' });
+        if (!reserveRes.ok) {
+          return reserveRes;
+        }
+        const result = await summarizeNoticeWithWorkersAi(env, {
+          text: rawText,
+          listingContext: body?.listingContext,
+        });
+        return jsonResponse(result, result.ok ? 200 : (result.status || 502));
       }
 
       if (url.pathname === '/edge/vercel-budget') {
@@ -501,6 +555,25 @@ export default {
             return buildProxyResponse(cached, request.method, hitHeaders, ctx, url.pathname);
           }
 
+          const kvKey = env.EDGE_CACHE && !isPublicAerialImage ? `edge_api:${url.pathname}${url.search}` : null;
+          if (kvKey && typeof env.EDGE_CACHE.get === 'function') {
+            try {
+              const kvHit = await env.EDGE_CACHE.get(kvKey, { type: 'json' });
+              if (kvHit && typeof kvHit.body === 'string') {
+                const kvHeaders = new Headers({
+                  'Content-Type': kvHit.contentType || 'application/json; charset=utf-8',
+                  'Cache-Control': getEdgeCacheControl(url.pathname, false),
+                  'X-Content-Type-Options': 'nosniff',
+                  'X-Edge-Cache': 'KV-HIT',
+                });
+                return new Response(request.method === 'HEAD' ? null : kvHit.body, {
+                  status: kvHit.status || 200,
+                  headers: kvHeaders,
+                });
+              }
+            } catch {}
+          }
+
           const upstreamResult = await fetchUpstreamWithBudget(
             env,
             ctx,
@@ -531,6 +604,24 @@ export default {
               return new Response(null, { status: cloned.status, statusText: cloned.statusText, headers: cloned.headers });
             }
             safeWaitUntil(ctx, cache.put(cacheKey, cloned.clone()), 'edge_cache_put_failed', url.pathname);
+            const contentType = cloned.headers.get('content-type') || '';
+            if (kvKey && typeof env.EDGE_CACHE?.put === 'function' && contentType.toLowerCase().includes('application/json')) {
+              const kvTtl = LONG_TTL_CACHE_PATHS.has(url.pathname) ? 3600 : 300;
+              safeWaitUntil(
+                ctx,
+                cloned.clone().text().then((bodyText) => {
+                  if (bodyText && bodyText.length <= 512_000) {
+                    return env.EDGE_CACHE.put(
+                      kvKey,
+                      JSON.stringify({ status: 200, contentType, body: bodyText }),
+                      { expirationTtl: kvTtl },
+                    );
+                  }
+                }),
+                'edge_kv_put_failed',
+                url.pathname,
+              );
+            }
             return cloned;
           }
 

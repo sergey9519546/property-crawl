@@ -2,6 +2,7 @@
 // Zero runtime npm dependencies so worker.js remains directly testable in Node.js (`node --test`).
 
 import { DAILY_FREE_BROWSER_BUDGET_MS, MAX_SINGLE_RENDER_MS } from './browser-render.js';
+import { DAILY_WORKERS_AI_CALL_LIMIT } from './workers-ai.js';
 
 const DEFAULT_API_ORIGIN = 'https://property-crawl-api.vercel.app';
 const MAX_RUN_HISTORY = 200;
@@ -238,6 +239,11 @@ export class OperationsAgent {
       CREATE TABLE IF NOT EXISTS browser_render_usage (
         day_utc TEXT PRIMARY KEY,
         used_ms INTEGER NOT NULL DEFAULT 0,
+        requests INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS workers_ai_usage (
+        day_utc TEXT PRIMARY KEY,
         requests INTEGER NOT NULL DEFAULT 0,
         updated_at TEXT NOT NULL
       );
@@ -845,6 +851,58 @@ export class OperationsAgent {
         isCron: Boolean(body?.isCron),
       });
       return agentJson({ ok: true, ...status }, 200);
+    }
+
+    if (request.method === 'GET' && url.pathname === '/workers-ai/status') {
+      const dayUtc = new Date().toISOString().slice(0, 10);
+      const row = this.sql.exec(
+        `SELECT requests FROM workers_ai_usage WHERE day_utc = ?`,
+        dayUtc,
+      ).toArray()?.[0];
+      const used = Number(row?.requests || 0);
+      return agentJson({
+        dayUtc,
+        dailyLimit: DAILY_WORKERS_AI_CALL_LIMIT,
+        used,
+        remaining: Math.max(0, DAILY_WORKERS_AI_CALL_LIMIT - used),
+      });
+    }
+
+    if (request.method === 'POST' && url.pathname === '/workers-ai/reserve') {
+      const dayUtc = new Date().toISOString().slice(0, 10);
+      const row = this.sql.exec(
+        `SELECT requests FROM workers_ai_usage WHERE day_utc = ?`,
+        dayUtc,
+      ).toArray()?.[0];
+      const current = Number(row?.requests || 0);
+      if (current >= DAILY_WORKERS_AI_CALL_LIMIT) {
+        return agentJson({
+          ok: false,
+          error: 'daily_workers_ai_budget_exceeded',
+          dayUtc,
+          used: current,
+          dailyLimit: DAILY_WORKERS_AI_CALL_LIMIT,
+          remaining: 0,
+        }, 429);
+      }
+      const nowIso = new Date().toISOString();
+      this.sql.exec(
+        `INSERT INTO workers_ai_usage (day_utc, requests, updated_at)
+         VALUES (?, 1, ?)
+         ON CONFLICT(day_utc) DO UPDATE SET
+           requests = requests + 1,
+           updated_at = excluded.updated_at`,
+        dayUtc,
+        nowIso,
+      );
+      const nextUsed = current + 1;
+      return agentJson({
+        ok: true,
+        dayUtc,
+        used: nextUsed,
+        dailyLimit: DAILY_WORKERS_AI_CALL_LIMIT,
+        remaining: Math.max(0, DAILY_WORKERS_AI_CALL_LIMIT - nextUsed),
+      }, 200);
     }
 
     return agentJson({ error: 'Not found' }, 404);

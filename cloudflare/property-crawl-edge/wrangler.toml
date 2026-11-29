@@ -15,6 +15,13 @@ bucket_name = "property-crawl-vault"
 [browser]
 binding = "BROWSER"
 
+[[kv_namespaces]]
+binding = "EDGE_CACHE"
+id = "eb3f7137af594ac8843abe7f7fa3bdf0"
+
+[ai]
+binding = "AI"
+
 [[durable_objects.bindings]]
 name = "OPS_AGENT"
 class_name = "OperationsAgent"

@@ -566,3 +566,95 @@ test('Cloudflare Edge Workers Paid offload: binds BROWSER, blocks bulk crawlers 
     globalThis.caches = prevCaches;
   }
 });
+
+test('Cloudflare Edge KV global read cache & Workers AI hard budget cap (50/day)', async () => {
+  const wranglerToml = fs.readFileSync(path.resolve('cloudflare/property-crawl-edge/wrangler.toml'), 'utf8');
+  assert.match(wranglerToml, /binding = "EDGE_CACHE"/);
+  assert.match(wranglerToml, /\[ai\]\s*\r?\nbinding = "AI"/);
+
+  const prevFetch = globalThis.fetch;
+  const prevCaches = globalThis.caches;
+  // Empty PoP cache so KV read-through is exercised
+  globalThis.caches = { default: { async match() { return undefined; }, async put() {} } };
+
+  const kvMap = new Map();
+  let upstreamCalls = 0;
+  globalThis.fetch = async () => {
+    upstreamCalls += 1;
+    return new Response(JSON.stringify({ ok: true, fromOrigin: true }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  };
+
+  try {
+    const opsCtx = createSqliteCtx();
+    const env = {
+      ORIGIN_URL: 'https://property-crawl-api.vercel.app',
+      SCRAPER_ADMIN_TOKEN: 'ai-kv-tok',
+      EDGE_CACHE: {
+        async get(k, opts) {
+          const val = kvMap.get(k);
+          if (!val) return null;
+          return opts?.type === 'json' ? JSON.parse(val) : val;
+        },
+        async put(k, v) { kvMap.set(k, v); },
+      },
+      AI: {
+        async run(model, input) {
+          assert.match(model, /llama-3\.1-8b-instruct-fast/);
+          assert.ok(Array.isArray(input.messages));
+          return { response: '{"auctionDate":"2026-12-15","keyCatch":"Senior tax lien"}' };
+        },
+      },
+    };
+    const opsAgent = new OperationsAgent(opsCtx, env);
+    env.OPS_AGENT = createAgentBinding(opsAgent);
+
+    // 1. KV cache miss -> writes KV; second request -> KV-HIT with 0 upstream calls
+    const ctx1 = createExecCtx();
+    const missRes = await worker.fetch(new Request('https://edge.perfectproperty.bid/api/coverage'), env, ctx1);
+    assert.equal(missRes.status, 200);
+    assert.equal(missRes.headers.get('X-Edge-Cache'), 'MISS');
+    await ctx1.flush();
+    assert.equal(upstreamCalls, 1);
+    assert.equal(kvMap.has('edge_api:/api/coverage'), true);
+
+    const hitRes = await worker.fetch(new Request('https://edge.perfectproperty.bid/api/coverage'), env, createExecCtx());
+    assert.equal(hitRes.status, 200);
+    assert.equal(hitRes.headers.get('X-Edge-Cache'), 'KV-HIT');
+    assert.equal(upstreamCalls, 1);
+
+    // 2. Workers AI summarize succeeds and increments budget
+    const aiRes = await worker.fetch(new Request('https://edge.perfectproperty.bid/edge/ai/summarize', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ai-kv-tok', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: 'Sheriff sale scheduled 2026-12-15. Subject to senior tax lien.' }),
+    }), env, createExecCtx());
+    assert.equal(aiRes.status, 200);
+    const aiJson = await aiRes.json();
+    assert.equal(aiJson.ok, true);
+    assert.equal(aiJson.summary?.keyCatch, 'Senior tax lien');
+
+    const aiBudgetRes = await worker.fetch(new Request('https://edge.perfectproperty.bid/edge/ai/budget', {
+      headers: { Authorization: 'Bearer ai-kv-tok' },
+    }), env, createExecCtx());
+    assert.equal(aiBudgetRes.status, 200);
+    const aiBudget = await aiBudgetRes.json();
+    assert.equal(aiBudget.used, 1);
+    assert.equal(aiBudget.dailyLimit, 50);
+
+    // 3. Exhausting daily limit (50) returns 429
+    const today = new Date().toISOString().slice(0, 10);
+    opsCtx.db.prepare('UPDATE workers_ai_usage SET requests = 50 WHERE day_utc = ?').run(today);
+    const cappedRes = await worker.fetch(new Request('https://edge.perfectproperty.bid/edge/ai/summarize', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ai-kv-tok', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: 'Another notice' }),
+    }), env, createExecCtx());
+    assert.equal(cappedRes.status, 429);
+  } finally {
+    globalThis.fetch = prevFetch;
+    globalThis.caches = prevCaches;
+  }
+});
