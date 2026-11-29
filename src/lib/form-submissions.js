@@ -37,6 +37,13 @@ function shouldUsePostgres(env = process.env, options = {}) {
   return Boolean(options.pgPool || String(env.DATABASE_URL || '').trim());
 }
 
+function resolvePropertyApiBridge(env = process.env) {
+  const baseUrl = String(env.PROPERTY_API_URL || '').trim().replace(/\/+$/, '');
+  const token = String(env.SCRAPER_ADMIN_TOKEN || env.PROPERTY_OPERATOR_SECRET || '').trim();
+  if (!baseUrl || !token) return null;
+  return { baseUrl, token };
+}
+
 function allowLocalFallback(env = process.env) {
   const isServerless = Boolean(env.VERCEL || env.AWS_LAMBDA_FUNCTION_NAME || env.SERVERLESS);
   return env.NODE_ENV === 'test'
@@ -167,7 +174,34 @@ async function persistFormSubmission(kind, fields, options = {}) {
       storeError = String(error?.message || error || 'store-failed');
     }
   } else {
-    storeError = 'DATABASE_URL_UNSET';
+    const bridge = resolvePropertyApiBridge(env);
+    if (!bridge) {
+      storeError = 'DATABASE_URL_UNSET';
+    } else {
+      try {
+        const fetchFn = options.fetchImpl || fetch;
+        const signal = typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+          ? AbortSignal.timeout(8_000)
+          : undefined;
+        const res = await fetchFn(`${bridge.baseUrl}/api/accounts/form-submission`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${bridge.token}`,
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+          },
+          body: JSON.stringify({ kind, fields, receivedAt }),
+          ...(signal ? { signal } : {}),
+        });
+        if (res && res.ok) {
+          storedPg = true;
+        } else {
+          storeError = `API_HTTP_${res ? res.status : 0}`;
+        }
+      } catch (error) {
+        storeError = String(error?.message || error || 'api-bridge-failed');
+      }
+    }
   }
   let forward = { forwarded: false, reason: 'no-endpoint' };
   let mail = null;
@@ -223,6 +257,27 @@ function removeNewsletterEmail(email, options = {}) {
     const pool = options.pgPool || getPgPool(String(env.DATABASE_URL || '').trim());
     return pool.query('DELETE FROM newsletter_subscribers WHERE email = $1', [normalized])
       .then((res) => ({ removed: res?.rowCount || 0 }));
+  }
+  const bridge = !allowLocalFallback(env) ? resolvePropertyApiBridge(env) : null;
+  if (bridge) {
+    const fetchFn = options.fetchImpl || fetch;
+    const signal = typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+      ? AbortSignal.timeout(8_000)
+      : undefined;
+    return fetchFn(`${bridge.baseUrl}/api/accounts/newsletter`, {
+      method: 'DELETE',
+      headers: {
+        Authorization: `Bearer ${bridge.token}`,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({ email: normalized }),
+      ...(signal ? { signal } : {}),
+    }).then(async (res) => {
+      if (!res || !res.ok) throw new Error(`API_HTTP_${res ? res.status : 0}`);
+      const data = await res.json().catch(() => ({}));
+      return { removed: Number(data?.removed || 0) };
+    });
   }
   const file = path.join(submissionDir(env), 'newsletter.jsonl');
   if (!fs.existsSync(file)) return { removed: 0 };

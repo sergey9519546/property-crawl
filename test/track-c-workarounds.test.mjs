@@ -371,3 +371,35 @@ test('Piece 6: OperationsAgent skips retry storm on next-slice HTTP 504 and Save
   assert.equal(savedHuntsSrc.includes('selectedFeedPath'), true);
   assert.equal(savedHuntsSrc.includes('Copy RSS / Atom Feed'), true);
 });
+
+test('Piece 7: Form submissions bridge over PROPERTY_API_URL in production and /register defaults to register mode', async () => {
+  const { persistFormSubmission, removeNewsletterEmail } = require('../src/lib/form-submissions');
+  let postUrl = '';
+  let postBody = null;
+  const bridged = await persistFormSubmission(
+    'contact',
+    { name: 'Investor', email: 'inv@example.com', message: 'Desk inquiry' },
+    {
+      env: { NODE_ENV: 'production', PROPERTY_API_URL: 'https://api.example.com', SCRAPER_ADMIN_TOKEN: 'tok-123' },
+      fetchImpl: async (url, init) => {
+        postUrl = url;
+        postBody = JSON.parse(init.body);
+        return { ok: true, status: 201, json: async () => ({ ok: true }) };
+      },
+    },
+  );
+  assert.equal(bridged.ok, true);
+  assert.equal(bridged.delivery, 'postgres');
+  assert.equal(postUrl, 'https://api.example.com/api/accounts/form-submission');
+  assert.equal(postBody.kind, 'contact');
+  assert.equal(postBody.fields.email, 'inv@example.com');
+
+  const unsub = await removeNewsletterEmail('inv@example.com', {
+    env: { NODE_ENV: 'production', PROPERTY_API_URL: 'https://api.example.com', SCRAPER_ADMIN_TOKEN: 'tok-123' },
+    fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ ok: true, removed: 1 }) }),
+  });
+  assert.equal(unsub.removed, 1);
+
+  const registerSrc = fs.readFileSync(path.join(ROOT, 'src/app/register/page.tsx'), 'utf8');
+  assert.equal(registerSrc.includes('defaultMode="register"'), true);
+});

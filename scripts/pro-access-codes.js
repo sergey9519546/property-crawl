@@ -22,11 +22,14 @@ function loadEnvLocalToken() {
 }
 
 function parseArgs(argv) {
-  const opts = { action: '', email: '', tier: 'pro', days: 365, expiresDays: 90, note: '', api: process.env.PROPERTY_API_URL || DEFAULT_API };
+  const opts = { action: '', email: '', kind: '', limit: 25, tier: 'pro', days: 365, expiresDays: 90, note: '', api: process.env.PROPERTY_API_URL || DEFAULT_API };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--mint') opts.action = 'mint';
     else if (arg === '--grant') { opts.action = 'grant'; opts.email = argv[++i] || ''; }
+    else if (arg === '--submissions') opts.action = 'submissions';
+    else if (arg === '--kind') opts.kind = argv[++i] || '';
+    else if (arg === '--limit') opts.limit = Number(argv[++i] || 25);
     else if (arg === '--tier') opts.tier = argv[++i] || 'pro';
     else if (arg === '--days') opts.days = Number(argv[++i] || 365);
     else if (arg === '--expires-days') opts.expiresDays = Number(argv[++i] || 90);
@@ -39,7 +42,7 @@ function parseArgs(argv) {
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   if (!opts.action) {
-    console.error('Usage: node scripts/pro-access-codes.js --mint [--tier pro|desk] [--days 365] [--note "..."] | --grant <email> [--tier pro|desk] [--days 365]');
+    console.error('Usage: node scripts/pro-access-codes.js --mint [--tier pro|desk] [--days 365] [--note "..."] | --grant <email> [--tier pro|desk] [--days 365] | --submissions [--kind contact|newsletter] [--limit 25]');
     process.exitCode = 1;
     return;
   }
@@ -52,19 +55,27 @@ async function main() {
   }
 
   const base = opts.api.replace(/\/+$/, '');
-  const endpoint = opts.action === 'mint' ? '/api/accounts/access-codes/mint' : '/api/accounts/grant';
+  const isSubmissions = opts.action === 'submissions';
+  const query = new URLSearchParams();
+  if (opts.kind) query.set('kind', opts.kind);
+  if (opts.limit) query.set('limit', String(opts.limit));
+  const endpoint = isSubmissions
+    ? `/api/accounts/form-submissions${query.toString() ? `?${query.toString()}` : ''}`
+    : opts.action === 'mint'
+      ? '/api/accounts/access-codes/mint'
+      : '/api/accounts/grant';
   const payload = opts.action === 'mint'
     ? { tier: opts.tier, durationDays: opts.days, expiresInDays: opts.expiresDays, note: opts.note }
     : { email: opts.email, tier: opts.tier, durationDays: opts.days };
 
   const res = await fetch(`${base}${endpoint}`, {
-    method: 'POST',
+    method: isSubmissions ? 'GET' : 'POST',
     headers: {
-      'Content-Type': 'application/json',
+      ...(isSubmissions ? {} : { 'Content-Type': 'application/json' }),
       Accept: 'application/json',
       Authorization: `Bearer ${token}`,
     },
-    body: JSON.stringify(payload),
+    ...(isSubmissions ? {} : { body: JSON.stringify(payload) }),
     signal: AbortSignal.timeout(15_000),
   });
 

@@ -47,7 +47,7 @@ function sanitizeReturnTo(raw: string | null | undefined): string | null {
   return trimmed;
 }
 
-export function MemberSignInForm({ onSignedIn }: { onSignedIn?: () => void } = {}) {
+export function MemberSignInForm({ onSignedIn, defaultMode = "login" }: { onSignedIn?: () => void; defaultMode?: AuthMode } = {}) {
   const { locale, messages: m } = useLocale();
   const params = useSearchParams();
   const router = useRouter();
@@ -55,7 +55,7 @@ export function MemberSignInForm({ onSignedIn }: { onSignedIn?: () => void } = {
   const returnTo = sanitizeReturnTo(params.get("returnTo"));
   const tierParam = params.get("tier");
   const tier = tierParam === "pro" || tierParam === "desk" ? tierParam : undefined;
-  const [authMode, setAuthMode] = React.useState<AuthMode>("login");
+  const [authMode, setAuthMode] = React.useState<AuthMode>(defaultMode);
   const [googleReady, setGoogleReady] = React.useState(false);
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
