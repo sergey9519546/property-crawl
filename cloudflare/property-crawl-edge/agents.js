@@ -497,6 +497,36 @@ export class OperationsAgent {
 
   updateVercelBudgetLimits(patch = {}) {
     this.ensureSchema();
+    if (patch?.resetTodayUsage === true) {
+      const nowIso = new Date().toISOString();
+      const dayUtc = nowIso.slice(0, 10);
+      const monthUtc = nowIso.slice(0, 7);
+      const dayRow = this.sql.exec(
+        `SELECT cpu_ms, wall_ms, invocations, cron_runs FROM vercel_budget_usage WHERE period_key = ?`,
+        `day:${dayUtc}`,
+      ).toArray()?.[0];
+      if (dayRow) {
+        this.sql.exec(`DELETE FROM vercel_budget_usage WHERE period_key = ?`, `day:${dayUtc}`);
+        this.sql.exec(
+          `UPDATE vercel_budget_usage
+              SET cpu_ms = MAX(0, cpu_ms - ?),
+                  wall_ms = MAX(0, wall_ms - ?),
+                  invocations = MAX(0, invocations - ?),
+                  cron_runs = MAX(0, cron_runs - ?),
+                  updated_at = ?
+            WHERE period_key = ?`,
+          Number(dayRow.cpu_ms || 0),
+          Number(dayRow.wall_ms || 0),
+          Number(dayRow.invocations || 0),
+          Number(dayRow.cron_runs || 0),
+          nowIso,
+          `month:${monthUtc}`,
+        );
+      }
+      if (Object.keys(patch).length === 1) {
+        return this.getVercelBudgetStatus();
+      }
+    }
     if (patch?.resetToDefaults === true) {
       this.sql.exec(`DELETE FROM vercel_budget_limits WHERE id = 1`);
       return this.getVercelBudgetStatus();

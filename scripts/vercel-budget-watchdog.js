@@ -137,6 +137,7 @@ function buildLimitsPatch(argv = []) {
   if (argv.includes('--lock')) patch.locked = true;
   if (argv.includes('--unlock')) patch.locked = false;
   if (argv.includes('--reset')) patch.resetToDefaults = true;
+  if (argv.includes('--reset-today')) patch.resetTodayUsage = true;
 
   return patch;
 }
@@ -197,14 +198,17 @@ async function runCli(argv = process.argv.slice(2)) {
     }
     const patch = buildLimitsPatch(argv);
     if (Object.keys(patch).length === 0) {
-      throw new Error('Provide at least one limit flag (--daily-cpu-min, --monthly-cpu-min, --daily-inv, --monthly-inv, --daily-crons, --lock, --unlock, --reset)');
+      throw new Error('Provide at least one limit flag (--daily-cpu-min, --monthly-cpu-min, --daily-inv, --monthly-inv, --daily-crons, --lock, --unlock, --reset, --reset-today)');
     }
     const results = [];
     results.push(await postLimitUpdate({ baseUrl: edgeBaseUrl, endpointPath: '/edge/vercel-budget/limits', token: adminToken, patch }));
     if (apiBaseUrl) {
       const originPatch = { ...patch };
       delete originPatch.dailyCronLimit;
-      results.push(await postLimitUpdate({ baseUrl: apiBaseUrl, endpointPath: '/api/ops/vercel-budget', token: adminToken, patch: originPatch }));
+      delete originPatch.resetTodayUsage;
+      if (Object.keys(originPatch).length > 0) {
+        results.push(await postLimitUpdate({ baseUrl: apiBaseUrl, endpointPath: '/api/ops/vercel-budget', token: adminToken, patch: originPatch }));
+      }
     }
     console.log(JSON.stringify({ ok: results.every((r) => r.ok), patch, results }, null, 2));
     if (!results.every((r) => r.ok)) process.exitCode = 1;

@@ -430,3 +430,25 @@ test('OperationsAgent distinguishes explicit X-Vercel-Cpu-Ms: 0 from missing hea
   assert.equal(afterNull.blocked, true);
   assert.equal(afterNull.blockedReason, 'daily_cpu_cap');
 });
+
+test('OperationsAgent resetTodayUsage clears daily counter and subtracts it from monthly without raising limits', () => {
+  const opsCtx = createSqliteCtx();
+  const agent = new OperationsAgent(opsCtx, {
+    VERCEL_DAILY_BUDGET_MS: '400',
+    VERCEL_MONTHLY_BUDGET_MS: '5000',
+  });
+
+  const tripped = agent.recordVercelBudgetUsage({ cpuMs: 450, wallMs: 450, invocations: 3, isCron: true });
+  assert.equal(tripped.blocked, true);
+  assert.equal(tripped.usage.daily.cpuMs, 450);
+  assert.equal(tripped.usage.monthly.cpuMs, 450);
+
+  const afterReset = agent.updateVercelBudgetLimits({ resetTodayUsage: true });
+  assert.equal(afterReset.blocked, false);
+  assert.equal(afterReset.usage.daily.cpuMs, 0);
+  assert.equal(afterReset.usage.daily.invocations, 0);
+  assert.equal(afterReset.usage.monthly.cpuMs, 0);
+  assert.equal(afterReset.limits.dailyCpuBudgetMs, 400);
+
+  assert.deepEqual(watchdog.buildLimitsPatch(['--reset-today']), { resetTodayUsage: true });
+});
