@@ -928,11 +928,11 @@ function createScrapersHandler(dependencies = {}) {
           }
           const isServerlessRuntime = Boolean(env?.VERCEL || env?.AWS_LAMBDA_FUNCTION_NAME || env?.SERVERLESS);
           const defaultSliceTimeoutMs = isServerlessRuntime
-            ? Math.min(Number(env?.SCRAPER_TIMEOUT_MS) || 14_000, 14_000)
+            ? Math.min(Number(env?.SCRAPER_TIMEOUT_MS) || 10_000, 10_000)
             : 25_000;
           const sliceTimeoutRaw = Number(body.timeoutMs ?? url.searchParams.get('timeoutMs'));
           const scraperTimeoutMs = Number.isFinite(sliceTimeoutRaw) && sliceTimeoutRaw > 0
-            ? Math.min(Math.floor(sliceTimeoutRaw), 120_000)
+            ? Math.min(Math.floor(sliceTimeoutRaw), isServerlessRuntime ? 12_000 : 120_000)
             : defaultSliceTimeoutMs;
           const result = await activeScheduler.runAll({
             sourceIds: [chosenSource],
@@ -1092,10 +1092,11 @@ function createScrapersHandler(dependencies = {}) {
         ? Boolean(body.allowNetwork)
         : (url.searchParams.get('allowNetwork') !== null ? url.searchParams.get('allowNetwork') === 'true' : undefined);
       const trigger = body.trigger || url.searchParams.get('trigger') || 'api_on_demand';
+      const isServerlessOrigin = Boolean(env?.VERCEL || env?.AWS_LAMBDA_FUNCTION_NAME || env?.SERVERLESS);
       const rawTimeoutMs = body.timeoutMs ?? url.searchParams.get('timeoutMs');
       const parsedTimeoutMs = rawTimeoutMs != null && rawTimeoutMs !== '' ? Number(rawTimeoutMs) : NaN;
       const scraperTimeoutMs = Number.isFinite(parsedTimeoutMs) && parsedTimeoutMs > 0
-        ? Math.min(Math.floor(parsedTimeoutMs), 120_000)
+        ? Math.min(Math.floor(parsedTimeoutMs), isServerlessOrigin ? 12_000 : 120_000)
         : undefined;
 
       const isSlice = body.slice === true || url.searchParams.get('slice') === 'true';

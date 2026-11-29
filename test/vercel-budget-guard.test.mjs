@@ -453,7 +453,7 @@ test('OperationsAgent resetTodayUsage clears daily counter and subtracts it from
   assert.deepEqual(watchdog.buildLimitsPatch(['--reset-today']), { resetTodayUsage: true });
 });
 
-test('server/routes/scrapers caps next-slice default scraperTimeoutMs to 14000 on Vercel and keeps 25000 off Vercel', async () => {
+test('server/routes/scrapers caps next-slice default scraperTimeoutMs to 10000 on Vercel and keeps 25000 off Vercel', async () => {
   const { createScrapersHandler } = require('../server/routes/scrapers');
   const runNextSlice = async (envOverrides) => {
     let capturedOpts = null;
@@ -486,7 +486,7 @@ test('server/routes/scrapers caps next-slice default scraperTimeoutMs to 14000 o
     return capturedOpts?.scraperTimeoutMs;
   };
 
-  assert.equal(await runNextSlice({ VERCEL: '1' }), 14_000);
+  assert.equal(await runNextSlice({ VERCEL: '1' }), 10_000);
   assert.equal(await runNextSlice({}), 25_000);
 });
 

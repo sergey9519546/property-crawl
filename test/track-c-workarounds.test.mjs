@@ -343,3 +343,31 @@ test('Piece 5: Cloudflare edge error sink DO storage, worker auth, and Sentry fa
   assert.equal(forwardedPayload.message.includes('user@example.com'), false);
   assert.match(forwardedPayload.message, /\[Filtered\]/);
 });
+
+test('Piece 6: OperationsAgent skips retry storm on next-slice HTTP 504 and SavedHunts surfaces Atom RSS feed', async () => {
+  const { OperationsAgent } = await import('../cloudflare/property-crawl-edge/agents.js');
+  const sql = makeSqliteSql();
+  const agent = new OperationsAgent(
+    { storage: { sql, async setAlarm() {} } },
+    { SCRAPER_ADMIN_TOKEN: 'op-secret-123', API_ORIGIN: 'https://api.example.com' },
+  );
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response('timeout', { status: 504 });
+  try {
+    const res = await agent.fetch(new Request('https://internal/dispatch', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'next-slice', payload: { action: 'next-slice' } }),
+    }));
+    assert.equal(res.status, 504);
+    const body = await res.json();
+    assert.equal(body.queuedForRetry, false);
+    assert.equal(body.reason, 'vercel_timeout_no_retry_storm');
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+
+  const savedHuntsSrc = fs.readFileSync(path.join(ROOT, 'src/components/hunts/saved-hunts.tsx'), 'utf8');
+  assert.equal(savedHuntsSrc.includes('selectedFeedPath'), true);
+  assert.equal(savedHuntsSrc.includes('Copy RSS / Atom Feed'), true);
+});

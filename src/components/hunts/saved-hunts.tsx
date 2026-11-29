@@ -359,6 +359,8 @@ export function SavedHunts() {
   const [connected, setConnected] = useState(false);
   const [hunts, setHunts] = useState<Hunt[]>([]);
   const [selected, setSelected] = useState<Hunt | null>(null);
+  const [selectedFeedPath, setSelectedFeedPath] = useState<string | null>(null);
+  const [copiedFeed, setCopiedFeed] = useState(false);
   const [evaluation, setEvaluation] = useState<Evaluation | null>(null);
   const [events, setEvents] = useState<Event[]>([]);
   const [eventsError, setEventsError] = useState("");
@@ -395,8 +397,10 @@ export function SavedHunts() {
     }
   }, [emailTouched, notifyEmail, session.member?.email]);
 
-  function applySelectedHunt(huntDetail: Hunt | null, recentEvents: Event[] = []) {
+  function applySelectedHunt(huntDetail: Hunt | null, recentEvents: Event[] = [], feedPath: string | null = null) {
     setSelected(huntDetail);
+    setSelectedFeedPath(feedPath);
+    setCopiedFeed(false);
     setEvaluation(null);
     setEvents(recentEvents);
     setEventsError("");
@@ -510,7 +514,7 @@ export function SavedHunts() {
       const target = items.find((hunt) => hunt.id === targetId);
       if (target) {
         const detail = await api(`/${target.id}`);
-        applySelectedHunt(detail.hunt, detail.recentEvents || []);
+        applySelectedHunt(detail.hunt, detail.recentEvents || [], detail.feedPath || null);
       } else {
         applySelectedHunt(null, []);
       }
@@ -560,7 +564,7 @@ export function SavedHunts() {
 
   async function openHunt(hunt: Hunt) {
     const detail = await api(`/${hunt.id}`);
-    applySelectedHunt(detail.hunt, detail.recentEvents || []);
+    applySelectedHunt(detail.hunt, detail.recentEvents || [], detail.feedPath || null);
   }
 
   const pillOperator = (field: string, operator: string) => {
@@ -1005,6 +1009,24 @@ export function SavedHunts() {
                           <span className="rounded bg-go-wash px-1.5 py-0.5 font-semibold text-go">{sh.webhookBadge}</span>
                           <span className="truncate max-w-sm">{selected.webhookUrl}</span>
                         </p>
+                      )}
+                      {selectedFeedPath && (
+                        <div className="mt-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const feedUrl = `${window.location.origin}${selectedFeedPath}`;
+                              void navigator.clipboard?.writeText(feedUrl).then(() => {
+                                setCopiedFeed(true);
+                                window.setTimeout(() => setCopiedFeed(false), 2000);
+                              });
+                            }}
+                            className="inline-flex items-center gap-1.5 rounded-control border border-line-strong bg-paper px-2.5 py-1 text-label font-semibold text-ink hover:bg-card"
+                          >
+                            {copiedFeed ? <Check className="h-3.5 w-3.5 text-go" aria-hidden /> : <ExternalLink className="h-3.5 w-3.5" aria-hidden />}
+                            {copiedFeed ? "Feed URL copied" : "Copy RSS / Atom Feed"}
+                          </button>
+                        </div>
                       )}
                       <p className="mt-2 text-xs text-ink-3">
                         {"discoveryFilters" in selected.criteria

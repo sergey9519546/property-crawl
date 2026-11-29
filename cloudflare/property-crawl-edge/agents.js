@@ -751,6 +751,9 @@ export class OperationsAgent {
       }
 
       if (result.retryable) {
+        if (action === 'next-slice' && result.status === 504) {
+          return agentJson({ ok: false, queuedForRetry: false, action, status: 504, reason: 'vercel_timeout_no_retry_storm' }, 504);
+        }
         const retryPayload = (action === 'next-slice' && result.failedSourceId)
           ? { action: 'run-source', source: result.failedSourceId, slice: true, timeoutMs: 25000 }
           : payload;
