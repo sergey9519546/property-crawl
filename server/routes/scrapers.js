@@ -926,10 +926,14 @@ function createScrapersHandler(dependencies = {}) {
               // Non-fatal: durable slice attempt persistence is fail-soft.
             }
           }
+          const isServerlessRuntime = Boolean(env?.VERCEL || env?.AWS_LAMBDA_FUNCTION_NAME || env?.SERVERLESS);
+          const defaultSliceTimeoutMs = isServerlessRuntime
+            ? Math.min(Number(env?.SCRAPER_TIMEOUT_MS) || 14_000, 14_000)
+            : 25_000;
           const sliceTimeoutRaw = Number(body.timeoutMs ?? url.searchParams.get('timeoutMs'));
           const scraperTimeoutMs = Number.isFinite(sliceTimeoutRaw) && sliceTimeoutRaw > 0
             ? Math.min(Math.floor(sliceTimeoutRaw), 120_000)
-            : 25_000;
+            : defaultSliceTimeoutMs;
           const result = await activeScheduler.runAll({
             sourceIds: [chosenSource],
             slice: true,

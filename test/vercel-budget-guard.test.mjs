@@ -452,3 +452,40 @@ test('OperationsAgent resetTodayUsage clears daily counter and subtracts it from
 
   assert.deepEqual(watchdog.buildLimitsPatch(['--reset-today']), { resetTodayUsage: true });
 });
+
+test('server/routes/scrapers caps next-slice default scraperTimeoutMs to 14000 on Vercel and keeps 25000 off Vercel', async () => {
+  const { createScrapersHandler } = require('../server/routes/scrapers');
+  const runNextSlice = async (envOverrides) => {
+    let capturedOpts = null;
+    const handler = createScrapersHandler({
+      env: { SCRAPER_ADMIN_TOKEN: 'slice-tok', ...envOverrides },
+      database: {
+        isPg: true,
+        pool: { async query() { return { rows: [] }; } },
+      },
+      scheduler: {
+        realScrapers: [{ sourceKey: 'hud', name: 'HUD' }],
+        async runAll(opts) {
+          capturedOpts = opts;
+          return { totalIngested: 0, sourceResults: [] };
+        },
+      },
+    });
+    const res = {
+      statusCode: 200,
+      status(code) { this.statusCode = code; return this; },
+      json(payload) { this.body = payload; return this; },
+    };
+    await handler({
+      url: '/api/scrapers/run',
+      method: 'POST',
+      headers: { authorization: 'Bearer slice-tok' },
+      body: { action: 'next-slice' },
+    }, res);
+    assert.equal(res.statusCode, 200);
+    return capturedOpts?.scraperTimeoutMs;
+  };
+
+  assert.equal(await runNextSlice({ VERCEL: '1' }), 14_000);
+  assert.equal(await runNextSlice({}), 25_000);
+});
