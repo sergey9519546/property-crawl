@@ -3,6 +3,7 @@
 import * as React from "react";
 import { AlertTriangle, ChevronDown, ChevronUp, Sparkles } from "lucide-react";
 import { useLocale } from "@/components/i18n/locale-provider";
+import { useExperienceMode } from "@/components/ui/experience-mode";
 import type { Locale } from "@/lib/i18n/config";
 
 type EnrichResponse = {
@@ -88,8 +89,13 @@ function decodeBasicEntities(value: string): string {
     .replace(/&#39;/g, "'");
 }
 
-function renderBoldSegments(text: string): React.ReactNode {
-  const decoded = decodeBasicEntities(text);
+function formatDisplayTimestamps(value: string, simplifyTimestamps: boolean): string {
+  if (!simplifyTimestamps) return value;
+  return value.replace(/\b(\d{4}-\d{2}-\d{2})T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?\b/g, "$1");
+}
+
+function renderBoldSegments(text: string, simplifyTimestamps = false): React.ReactNode {
+  const decoded = formatDisplayTimestamps(decodeBasicEntities(text), simplifyTimestamps);
   const parts = decoded.split(/(\*\*[^*]+\*\*)/g);
   return parts.map((part, idx) => {
     if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
@@ -103,7 +109,8 @@ function renderBoldSegments(text: string): React.ReactNode {
   });
 }
 
-function StructuredSummaryText({ text }: { text: string }) {
+function StructuredSummaryText({ text, isAdvanced }: { text: string; isAdvanced: boolean }) {
+  const simplifyTimestamps = !isAdvanced;
   const lines = text.split(/\r?\n/);
   const blocks: React.ReactNode[] = [];
   let listItems: string[] = [];
@@ -113,7 +120,7 @@ function StructuredSummaryText({ text }: { text: string }) {
     blocks.push(
       <ul key={keyPrefix} className="list-disc space-y-1 pl-5 text-xs leading-relaxed text-ink-2">
         {listItems.map((item, idx) => (
-          <li key={idx}>{renderBoldSegments(item)}</li>
+          <li key={idx}>{renderBoldSegments(item, simplifyTimestamps)}</li>
         ))}
       </ul>,
     );
@@ -134,14 +141,14 @@ function StructuredSummaryText({ text }: { text: string }) {
     if (line.startsWith("**") && line.endsWith("**") && line.indexOf("**", 2) === line.length - 2) {
       blocks.push(
         <h3 key={`h-${index}`} className="pt-2 text-xs font-bold uppercase tracking-wider text-ink first:pt-0">
-          {decodeBasicEntities(line.slice(2, -2))}
+          {formatDisplayTimestamps(decodeBasicEntities(line.slice(2, -2)), simplifyTimestamps)}
         </h3>,
       );
       return;
     }
     blocks.push(
       <p key={`p-${index}`} className="text-xs leading-relaxed text-ink-2">
-        {renderBoldSegments(line)}
+        {renderBoldSegments(line, simplifyTimestamps)}
       </p>,
     );
   });
@@ -151,7 +158,8 @@ function StructuredSummaryText({ text }: { text: string }) {
 }
 
 export function AiBriefingCard({ listingId }: { listingId: string }) {
-  const { locale } = useLocale();
+  const { locale, messages } = useLocale();
+  const { isAdvanced } = useExperienceMode();
   const labels = LABELS[locale] || LABELS.en;
   const analysisPanelId = React.useId();
 
@@ -194,29 +202,35 @@ export function AiBriefingCard({ listingId }: { listingId: string }) {
 
   const hasAiNarrative = Boolean(data?.aiNarrative && data.aiNarrative.trim());
   const modelLabel = data?.model && data.model.trim() ? data.model.trim() : labels.deterministicBadge;
+  const headingTitle = !isAdvanced
+    ? (messages.detailUi?.plainSummaryTitle || "Plain-English Property Summary")
+    : (hasAiNarrative ? labels.eyebrow : labels.observedTitle);
+  const badgeClass = isAdvanced
+    ? "rounded-full border border-line bg-paper px-2.5 py-0.5 text-label font-semibold text-ink-2"
+    : "sr-only";
 
   return (
     <section
       data-testid="ai-briefing-card"
-      aria-label={hasAiNarrative ? labels.eyebrow : labels.observedTitle}
+      aria-label={headingTitle}
       className="rounded-card border border-line bg-card p-5 shadow-card"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Sparkles className="h-4 w-4 text-ink-2" aria-hidden />
           <h2 className="text-base font-bold text-ink">
-            {hasAiNarrative ? labels.eyebrow : labels.observedTitle}
+            {headingTitle}
           </h2>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {hasAiNarrative && (
-            <span className="rounded-full border border-line bg-paper px-2.5 py-0.5 text-label font-semibold text-ink-2">
+            <span className={badgeClass}>
               {labels.cachedZeroCostBadge}
             </span>
           )}
           <span
             data-testid="ai-briefing-model"
-            className="rounded-full border border-line bg-paper px-2.5 py-0.5 text-label font-semibold text-ink-2"
+            className={badgeClass}
           >
             {status === "ready" ? modelLabel : labels.deterministicBadge}
           </span>
@@ -273,7 +287,7 @@ export function AiBriefingCard({ listingId }: { listingId: string }) {
                       data-testid="ai-briefing-analysis-panel"
                       className="mt-3 rounded-control border border-line bg-paper p-4"
                     >
-                      <StructuredSummaryText text={data.analysis} />
+                      <StructuredSummaryText text={data.analysis} isAdvanced={isAdvanced} />
                     </div>
                   )}
                 </div>
@@ -287,7 +301,7 @@ export function AiBriefingCard({ listingId }: { listingId: string }) {
                   data-testid="ai-briefing-analysis-panel"
                   className="rounded-control border border-line bg-paper p-4"
                 >
-                  <StructuredSummaryText text={data.analysis} />
+                  <StructuredSummaryText text={data.analysis} isAdvanced={isAdvanced} />
                 </div>
               ) : (
                 <p className="text-xs text-ink-2">{labels.unavailable}</p>

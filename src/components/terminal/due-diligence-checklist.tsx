@@ -5,6 +5,7 @@ import type { Listing } from "@/data/listings";
 import { restoreChecklistStatuses } from "@/lib/evidence";
 import { useWorkspaceSession } from "@/components/workspace/workspace-shell";
 import { useLocale } from "@/components/i18n/locale-provider";
+import { useExperienceMode } from "@/components/ui/experience-mode";
 import type { Locale } from "@/lib/i18n/config";
 import { localizeOccupancy } from "@/lib/i18n/domain";
 import { formatUsd } from "@/lib/i18n/translator";
@@ -57,6 +58,9 @@ export function DueDiligenceChecklist({ listing, className = "" }: DueDiligenceC
   const openingBid = positiveNumber(listing.openingBid) ?? 0;
   const stateCode = (listing.state || "US").toUpperCase();
   const { locale, messages: m, format } = useLocale();
+  const { isAdvanced } = useExperienceMode();
+  const [binderExpanded, setBinderExpanded] = useState(false);
+  const showBinderBody = isAdvanced || binderExpanded;
   const dd = m.dueDiligenceChecklist;
   const session = useWorkspaceSession();
   const [linkedCaseId, setLinkedCaseId] = useState<string | null>(null);
@@ -460,6 +464,32 @@ export function DueDiligenceChecklist({ listing, className = "" }: DueDiligenceC
       </div>
 
       {/* Adversarial Property on Trial Docket */}
+      {!isAdvanced && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-control border border-line bg-paper px-4 py-3 print:hidden">
+          <div className="flex flex-wrap items-center gap-3 text-xs font-semibold text-ink-2">
+            <span>{format(dd.pillVerifiedCount, { count: verifiedCount })} {dd.pillVerifiedLabel}</span>
+            <span className="text-ink-3">·</span>
+            <span className={flaggedCount > 0 ? "text-catch-ink" : ""}>{flaggedCount} {dd.pillFlaggedLabel}</span>
+            <span className="text-ink-3">·</span>
+            <span>{pendingCount} {dd.pillPendingLabel}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              const next = !binderExpanded;
+              setBinderExpanded(next);
+              if (next) setShowWaterfallDetails(true);
+            }}
+            aria-expanded={showBinderBody}
+            className="inline-flex items-center gap-1.5 rounded-control border border-line-strong bg-card px-3 py-1.5 text-xs font-semibold text-ink shadow-sm transition hover:bg-paper"
+          >
+            {binderExpanded ? dd.collapseControlsBtn : "Adjust Lien Assumptions"}
+            {binderExpanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+          </button>
+        </div>
+      )}
+      {showBinderBody && (
+      <>
       <AdversarialTrialDocket
         listing={listing}
         className="mt-6"
@@ -588,7 +618,7 @@ export function DueDiligenceChecklist({ listing, className = "" }: DueDiligenceC
       </div>
 
       {/* Interactive Lien Waterfall & Surplus Simulator */}
-      <div id="waterfall-simulator-section" className="mt-8 rounded-card border border-line bg-paper p-5 shadow-xs">
+      <div id="waterfall-simulator-section" data-testid="lien-waterfall-schedule" className="mt-8 rounded-card border border-line bg-paper p-5 shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
           <div className="flex items-center gap-2">
             <Landmark className="h-4 w-4 text-ink-2" />
@@ -784,6 +814,8 @@ export function DueDiligenceChecklist({ listing, className = "" }: DueDiligenceC
           {localizedWaterfallSummary}
         </p>
       </div>
+      </>
+      )}
     </section>
   );
 }

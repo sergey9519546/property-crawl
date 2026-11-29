@@ -43,6 +43,7 @@ import { NearbyComps } from "@/components/listings/nearby-comps";
 import { DueDiligenceChecklist } from "@/components/terminal/due-diligence-checklist";
 import { AiBriefingCard } from "@/components/listings/ai-briefing-card";
 import { DetailSectionNav } from "@/components/listings/detail-section-nav";
+import { DetailInvestorActionsDrawer, DetailAdvancedTitleCheck } from "@/components/listings/detail-page-mode-sections";
 
 type Props = {
   params: Promise<{ id: string }>;
@@ -465,10 +466,10 @@ export default async function ListingPage({ params, searchParams }: Props) {
   }
   if (safmrRent !== null) {
     const isNonRes = /\b(office|commercial|warehouse|lab|industrial|parking|courthouse|land)\b/i.test(String(listing.propType || ""));
-    benchmarkHints.push(`${isNonRes ? "Residential 2BR " : ""}HUD SAFMR ${formatMoney(safmrRent, locale, m.common.notPublished)}/mo${listing.hudSafmr?.zip ? ` (ZIP ${listing.hudSafmr.zip})` : ""}`);
+    benchmarkHints.push(`${isNonRes ? "Residential 2BR " : ""}Typical local rent (HUD) ${formatMoney(safmrRent, locale, m.common.notPublished)}/mo${listing.hudSafmr?.zip ? ` (ZIP ${listing.hudSafmr.zip})` : ""}`);
   }
   if (hasStateHpi && stateCode) {
-    benchmarkHints.push(`FHFA ${stateCode} HPI context`);
+    benchmarkHints.push("State home price trend");
   }
   // Federal/agency REO dispositions are not mortgage or tax foreclosures, so a
   // state redemption baseline would misstate them. An IRS lien is the exception.
@@ -575,6 +576,11 @@ export default async function ListingPage({ params, searchParams }: Props) {
               <h2 className="text-lg font-bold">{dUi.auctionDetailsTitle}</h2>
               <span data-testid="listing-status" data-status-tone={statusTone} className={`rounded-full px-3 py-1 text-xs font-bold ${statusClass}`}>{statusLabel}</span>
             </div>
+            {["hud", "gsa", "usda", "fannie", "freddie", "fdic"].includes(listing.source) && (
+              <p className="mt-2 rounded-control border border-line bg-paper px-3 py-1.5 text-xs font-medium text-ink-2">
+                {dUi.nonAuctionReoNotice}
+              </p>
+            )}
             <p className={openingBid !== null ? "mt-4 text-3xl font-bold tracking-tight sm:text-4xl" : "mt-4 text-2xl font-bold tracking-tight text-ink sm:text-3xl"}>{openingBid !== null ? formatMoney(openingBid, locale, m.common.notPublished) : dUi.openingAmountMissing}</p>
             {(() => {
               const priorRaw = (listing as { peakOpeningBid?: number | null; initialOpeningBid?: number | null }).peakOpeningBid
@@ -586,6 +592,11 @@ export default async function ListingPage({ params, searchParams }: Props) {
               ) : null;
             })()}
             <p className="mt-1 text-sm text-ink-3">{openingBid !== null ? dUi.openingAmountPublished : dUi.confirmReservePrompt}</p>
+            {openingBid !== null && openingBid <= 5000 && (
+              <p className="mt-3 rounded-control border border-catch/30 bg-catch-wash px-3 py-2 text-xs leading-relaxed text-catch-ink">
+                <strong>{dUi.teaserBidBannerTitle}:</strong> {dUi.teaserBidBannerBody}
+              </p>
+            )}
             {openingBid === null && (publishedUpsetAmount !== null || publishedJudgmentAmount !== null) && (
               <div data-testid="published-upset-judgment-callout" className="rounded-control border border-line bg-paper p-3.5 mt-3 text-xs space-y-2">
                 {publishedUpsetAmount !== null && (
@@ -611,6 +622,24 @@ export default async function ListingPage({ params, searchParams }: Props) {
               <div className="flex items-start justify-between gap-4 py-3.5 text-sm"><dt className="flex shrink-0 items-center gap-2 text-ink-3"><CalendarDays className="h-4 w-4" aria-hidden /> {dUi.reportedSaleLabel}</dt><dd className="text-right font-semibold"><Fact origin={listingFactOrigin(listing, "saleDate")} value={listing.saleDate} format="date" />{[saleTime, saleTimezone].filter(Boolean).length ? ` · ${[saleTime, saleTimezone].filter(Boolean).join(" ")}` : null}</dd></div>
               {saleLocation ? <div className="py-3.5 text-sm"><dt className="flex items-center gap-2 text-ink-3"><MapPin className="h-4 w-4" /> {dUi.saleLocationLabel}</dt><dd className="mt-1.5 font-semibold leading-relaxed">{saleLocation}</dd></div> : null}
               <div className="flex items-center justify-between gap-4 py-3.5 text-sm"><dt className="text-ink-3">{dUi.depositTermsLabel}</dt><dd className="max-w-[55%] text-right font-semibold"><Fact origin={listingFactOrigin(listing, "deposit")} value={listing.deposit} /></dd></div>
+              <div className="flex items-center justify-between gap-4 py-3.5 text-sm">
+                <dt className="text-ink-3">{dUi.canYouTourLabel}</dt>
+                <dd className="max-w-[55%] text-right font-semibold">
+                  {interiorAccessAvailable === true || /vacant/i.test(occupancy || "")
+                    ? dUi.tourYesVacant
+                    : accessNeedsAttention
+                      ? dUi.tourNoOccupied
+                      : dUi.tourUnconfirmed}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-4 py-3.5 text-sm">
+                <dt className="text-ink-3">{dUi.howPaidLabel}</dt>
+                <dd className="max-w-[55%] text-right font-semibold">
+                  {sourceFacts.isFinancible === true || ["hud", "usda", "fannie", "freddie"].includes(listing.source)
+                    ? dUi.paidFinancingOk
+                    : dUi.paidCashTypical}
+                </dd>
+              </div>
             </dl>
             <p className="mt-4 text-xs leading-relaxed text-ink-3">{dUi.confirmTermsNote}</p>
             {sourceLink.primaryUrl ? (
@@ -639,11 +668,11 @@ export default async function ListingPage({ params, searchParams }: Props) {
               <p data-testid="exact-source-listing-unavailable" className="mt-4 border-t border-line pt-4 text-xs leading-relaxed text-ink-3"><strong className="text-ink">{dUi.exactUpstreamMissingTitle} </strong>{dUi.exactUpstreamMissingBody}</p>
             )}
             <div className="mt-3"><ListingWatchlistToggle listingId={listing.id} /></div>
-            <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <div className="mt-2">
               <ListingCompareToggle listingId={listing.id} className="h-11 w-full" />
-              <CaseAction listingId={listing.id} className="h-11 rounded-control" label={dUi.researchWorkspaceBtn} />
             </div>
-            <div className="mt-3 border-t border-line pt-3 flex flex-col gap-1.5">
+            <DetailInvestorActionsDrawer summaryLabel={dUi.investorExportToolsSummary}>
+              <CaseAction listingId={listing.id} className="h-11 rounded-control" label={dUi.researchWorkspaceBtn} />
               <a
                 href="#due-diligence-binder"
                 className="flex h-10 w-full items-center justify-center gap-2 rounded-control border border-line-strong bg-paper px-4 text-xs font-semibold text-ink shadow-xs transition hover:bg-line"
@@ -680,7 +709,7 @@ export default async function ListingPage({ params, searchParams }: Props) {
                   Markdown
                 </a>
               </div>
-            </div>
+            </DetailInvestorActionsDrawer>
           </div>
         </aside>
 
@@ -785,9 +814,9 @@ export default async function ListingPage({ params, searchParams }: Props) {
               </dl>
             ) : null}
             <AssessorReading listingId={listing.id} hasServerParcelKey={Boolean(listing.parcelKey)} />
-            <div className="mt-5 rounded-control border border-line bg-paper p-4 text-xs leading-relaxed text-ink-2" data-testid="title-rules-check">
-              <p className="font-bold text-ink">{dUi.rulesCheckLead}</p>
-              <p className="mt-2">Plaintiff: {publishedText(listing.plaintiff)}</p>
+            <DetailAdvancedTitleCheck summaryLabel={dUi.rulesCheckLead} forceOpen={Boolean(titleRules?.firstMortgageSurvives)}>
+              <div className="text-xs leading-relaxed text-ink-2" data-testid="title-rules-check">
+                <p className="mt-1">Plaintiff: {publishedText(listing.plaintiff)}</p>
               {occupancy ? <p className="mt-2">Occupancy published as {occupancy}.</p> : null}
               {optionalPublishedText(listing.deposit) ? <p className="mt-2">Deposit terms published as {optionalPublishedText(listing.deposit)}.</p> : null}
               {titleRules ? (
@@ -817,7 +846,8 @@ export default async function ListingPage({ params, searchParams }: Props) {
                 )}
               </>
               ) : <p className="mt-2">{dUi.stateMissingNotice}</p>}
-            </div>
+              </div>
+            </DetailAdvancedTitleCheck>
           </div>
 
           <div id="evidence-dossier" className="mt-8 scroll-mt-6">
@@ -919,7 +949,7 @@ export default async function ListingPage({ params, searchParams }: Props) {
                   <div className="space-y-1">
                     <div className="inline-flex items-center gap-1.5 rounded-full border border-line bg-paper px-2.5 py-0.5 text-label font-bold uppercase tracking-wider text-ink-2">
                       <MapPin className="h-3 w-3 text-ink-2" />
-                      {gisLink.authorityType === "county_assessor_gis" ? "Official County Assessor GIS" : "Statewide Cadastral GIS"}
+                      {gisLink.authorityType === "county_assessor_gis" ? "Official County Assessor GIS" : dUi.parcelMapPlainBadge}
                     </div>
                     <h3 className="text-sm font-bold text-ink">
                       {gisLink.portalName}

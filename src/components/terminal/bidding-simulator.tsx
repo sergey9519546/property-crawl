@@ -14,6 +14,7 @@ import { useResolvedWorkspaceSession } from "@/components/workspace/workspace-sh
 import { StatutoryDeadlinesTimeline } from "@/components/terminal/statutory-deadlines-timeline";
 import { TitleRiskForensics } from "@/components/terminal/title-risk-forensics";
 import { useLocale } from "@/components/i18n/locale-provider";
+import { useExperienceMode } from "@/components/ui/experience-mode";
 
 interface BiddingSimulatorProps { listing: Listing; publishedUpsetEstimate?: number | null; }
 
@@ -47,6 +48,7 @@ function enteredAmount(value: string): number | null {
 
 export function BiddingSimulator({ listing, publishedUpsetEstimate }: BiddingSimulatorProps) {
   const { messages: m } = useLocale();
+  const { isAdvanced } = useExperienceMode();
   const workspaceSession = useResolvedWorkspaceSession();
   const dealSyncTimerRef = React.useRef<number | null>(null);
   const [rehabBudget, setRehabBudget] = useState(25_000);
@@ -131,7 +133,12 @@ export function BiddingSimulator({ listing, publishedUpsetEstimate }: BiddingSim
   const rawPublishedOpeningBid = positiveNumber(listing.openingBid);
   const publishedMidpoint = (listing.estLow !== null && listing.estLow !== undefined && listing.estHigh !== null && listing.estHigh !== undefined && Number(listing.estHigh) >= Number(listing.estLow)) ? (Number(listing.estLow) + Number(listing.estHigh)) / 2 : null;
   const publisherValuation = positiveNumber(listing.mid) ?? publishedMidpoint ?? positiveNumber(listing.estHigh) ?? positiveNumber(listing.estLow);
-  const isNominalStartingBid = rawPublishedOpeningBid !== null && rawPublishedOpeningBid <= 1000 && (publisherValuation === null || publisherValuation >= 10000);
+  const assessedVal = positiveNumber(listing.assessed);
+  const isNominalStartingBid =
+    rawPublishedOpeningBid !== null &&
+    rawPublishedOpeningBid <= 5000 &&
+    (publisherValuation === null || publisherValuation >= 15000) &&
+    (assessedVal === null || assessedVal >= 15000);
   const publishedOpeningBid = isNominalStartingBid ? null : rawPublishedOpeningBid;
   const provenance = listing.provenance && typeof listing.provenance === "object" ? listing.provenance : {};
   const publishedUpset = positiveNumber(publishedUpsetEstimate ?? (provenance.approximateUpsetPrice as { amount?: unknown } | null | undefined)?.amount);
@@ -165,6 +172,21 @@ export function BiddingSimulator({ listing, publishedUpsetEstimate }: BiddingSim
         otherAcquisitionCosts,
       })
     : null;
+
+  const activeSimpleBid = customOpeningBidNum ?? publishedOpeningBid;
+  const simpleFeePreset = activeSimpleBid !== null
+    ? computeStatutoryFeePreset({
+        purchasePrice: activeSimpleBid,
+        state: listing.state,
+        source: listing.source,
+        depositText: typeof listing.deposit === "string" ? listing.deposit : null,
+      })
+    : null;
+  const simpleEstFees = simpleFeePreset
+    ? simpleFeePreset.buyersPremium + simpleFeePreset.sheriffPoundage + simpleFeePreset.transferTax
+    : 0;
+  const simpleTotalCashNeeded = activeSimpleBid !== null ? activeSimpleBid + simpleEstFees + rehabBudget : null;
+  const simpleMaxSafeBid = reverseScenario?.maxPurchasePrice ?? standaloneMao;
 
   const calculateMao = (rehab: number, margin: number, customVal: string | null, customBid: string | null, scenarioMap: Record<ScenarioField, string>) => {
     const customValNum = customVal !== null && customVal !== "" && Number.isFinite(Number(customVal)) ? Number(customVal) : null;
@@ -496,6 +518,227 @@ export function BiddingSimulator({ listing, publishedUpsetEstimate }: BiddingSim
 
   return (
     <div className="space-y-6 animate-in fade-in">
+      <div
+        data-testid="simple-cost-estimator"
+        className="space-y-5 rounded-2xl border border-line bg-card p-5 shadow-sm"
+      >
+        <div className="flex items-start gap-2.5">
+          <Calculator className="mt-0.5 h-5 w-5 shrink-0 text-ink" />
+          <div>
+            <h3 className="text-base font-bold text-ink">{m.detailUi.simpleEstimatorTitle}</h3>
+            <p className="mt-1 text-xs leading-relaxed text-ink-3">{m.detailUi.simpleEstimatorSub}</p>
+          </div>
+        </div>
+
+        {isNominalStartingBid && rawPublishedOpeningBid !== null && (
+          <div className="rounded-xl border border-catch/30 bg-catch-wash px-3.5 py-2.5 text-xs text-ink">
+            Published {displayMoney(rawPublishedOpeningBid)} is a nominal starting bid placeholder (lender reserve / upset price undisclosed). Enter your target bid below to estimate cash needed.
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+          {/* 1. Target Bid / Offer */}
+          <div className="space-y-2 rounded-xl border border-line bg-paper p-3.5">
+            <label htmlFor="simple-target-bid-input" className="block text-xs font-bold text-ink">
+              1. {m.detailUi.yourTargetBidLabel}
+            </label>
+            <div className="flex items-center rounded-control border border-line-strong bg-card px-3 focus-within:border-yours focus-within:ring-2 focus-within:ring-yours/20">
+              <span className="text-xs font-bold text-ink-3">$</span>
+              <input
+                id="simple-target-bid-input"
+                inputMode="decimal"
+                value={customOpeningBid || (publishedOpeningBid !== null ? String(Math.round(publishedOpeningBid)) : "")}
+                onChange={(event) => updateCustomOpeningBid(event.target.value)}
+                placeholder="e.g. 85000"
+                aria-label={m.detailUi.yourTargetBidLabel}
+                className="min-w-0 flex-1 bg-transparent px-2 py-2 text-sm font-semibold text-yours outline-none focus-visible:shadow-none"
+              />
+            </div>
+            {publishedOpeningBid === null && (publishedUpset !== null || publishedJudgment !== null || safmrRentFloor !== null) && (
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {publishedUpset !== null && (
+                  <button
+                    type="button"
+                    onClick={() => updateCustomOpeningBid(String(Math.round(publishedUpset)))}
+                    className="rounded-control border border-line-strong bg-card px-2.5 py-1 text-xs font-semibold text-ink-2 transition hover:bg-paper hover:text-ink"
+                  >
+                    Upset ({displayMoney(publishedUpset)})
+                  </button>
+                )}
+                {publishedJudgment !== null && (
+                  <button
+                    type="button"
+                    onClick={() => updateCustomOpeningBid(String(Math.round(publishedJudgment)))}
+                    className="rounded-control border border-line-strong bg-card px-2.5 py-1 text-xs font-semibold text-ink-2 transition hover:bg-paper hover:text-ink"
+                  >
+                    Judgment ({displayMoney(publishedJudgment)})
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={isImportingAssessor}
+                  onClick={handleImportAssessor}
+                  className="rounded-control border border-line-strong bg-card px-2.5 py-1 text-xs font-semibold text-ink-2 transition hover:bg-paper hover:text-ink disabled:opacity-50"
+                >
+                  {isImportingAssessor ? "Reading…" : "Import County Tax Value"}
+                </button>
+                {safmrRentFloor !== null && (
+                  <button
+                    type="button"
+                    onClick={() => updateCustomOpeningBid(String(safmrRentFloor))}
+                    className="rounded-control border border-line-strong bg-card px-2.5 py-1 text-xs font-semibold text-ink-2 transition hover:bg-paper hover:text-ink"
+                  >
+                    Rent-Floor ({displayMoney(safmrRentFloor)})
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* 2. Estimated Repairs */}
+          <div className="space-y-2 rounded-xl border border-line bg-paper p-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="simple-rehab-budget" className="text-xs font-bold text-ink">
+                2. {m.detailUi.estRepairsLabel}
+              </label>
+              <span className="text-xs font-extrabold text-yours">{displayMoney(rehabBudget)}</span>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                { label: m.detailUi.repairPresetLight, value: 5000 },
+                { label: m.detailUi.repairPresetMedium, value: 25000 },
+                { label: m.detailUi.repairPresetFull, value: 65000 },
+              ].map((preset) => (
+                <button
+                  key={preset.value}
+                  type="button"
+                  onClick={() => {
+                    setRehabBudget(preset.value);
+                    persistScenario(scenario, preset.value, targetMargin);
+                  }}
+                  className={`rounded-control border px-2.5 py-1 text-xs font-semibold transition ${
+                    rehabBudget === preset.value
+                      ? "border-ink bg-ink text-white"
+                      : "border-line-strong bg-card text-ink-2 hover:bg-paper hover:text-ink"
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+            <input
+              id="simple-rehab-budget"
+              type="range"
+              min="0"
+              max="150000"
+              step="5000"
+              value={rehabBudget}
+              onChange={(event) => {
+                const next = Number(event.target.value);
+                setRehabBudget(next);
+                persistScenario(scenario, next, targetMargin);
+              }}
+              aria-label={m.detailUi.estRepairsLabel}
+              className="w-full accent-[var(--color-yours)]"
+            />
+          </div>
+
+          {/* 3. Estimated Home Value After Repairs (optional) */}
+          <div className="space-y-2 rounded-xl border border-line bg-paper p-3.5">
+            <label htmlFor="simple-after-repair-value-input" className="block text-xs font-bold text-ink">
+              3. Estimated home value after repairs ($, optional)
+            </label>
+            <div className="flex items-center rounded-control border border-line-strong bg-card px-3 focus-within:border-yours focus-within:ring-2 focus-within:ring-yours/20">
+              <span className="text-xs font-bold text-ink-3">$</span>
+              <input
+                id="simple-after-repair-value-input"
+                inputMode="decimal"
+                value={customValuation}
+                onChange={(event) => updateCustomValuation(event.target.value)}
+                placeholder={publisherValuation !== null ? String(Math.round(publisherValuation)) : "e.g. 185000"}
+                aria-label="Estimated home value after repairs"
+                className="min-w-0 flex-1 bg-transparent px-2 py-2 text-sm font-semibold text-yours outline-none focus-visible:shadow-none"
+              />
+            </div>
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              <button
+                type="button"
+                disabled={isImportingAssessor}
+                onClick={handleImportAssessor}
+                className="rounded-control border border-line-strong bg-card px-2.5 py-1 text-xs font-semibold text-ink-2 transition hover:bg-paper hover:text-ink disabled:opacity-50"
+              >
+                {isImportingAssessor ? "Reading…" : "Import Assessor"}
+              </button>
+              {safmrRentFloor !== null && hudSafmr && (
+                <button
+                  type="button"
+                  onClick={() => updateCustomValuation(String(safmrRentFloor))}
+                  className="rounded-control border border-line-strong bg-card px-2.5 py-1 text-xs font-semibold text-ink-2 transition hover:bg-paper hover:text-ink"
+                >
+                  SAFMR Rent-Floor ({displayMoney(safmrRentFloor)})
+                </button>
+              )}
+            </div>
+            {assessorError && (
+              <p className="text-xs text-catch-ink">{assessorError}</p>
+            )}
+          </div>
+        </div>
+
+        {/* Summary Tiles */}
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="rounded-xl border border-line bg-paper p-4">
+            <p className="text-xs font-bold uppercase tracking-wider text-ink-3">
+              {m.detailUi.estTotalCashNeededLabel}
+            </p>
+            {simpleTotalCashNeeded !== null && activeSimpleBid !== null ? (
+              <>
+                <p className="mt-1 text-2xl font-extrabold text-yours">
+                  {displayMoney(simpleTotalCashNeeded)}
+                </p>
+                <p className="mt-1 text-xs text-ink-3">
+                  {displayMoney(activeSimpleBid)} bid + {displayMoney(simpleEstFees)} {m.detailUi.estClosingBufferLabel.toLowerCase()} + {displayMoney(rehabBudget)} repairs
+                </p>
+              </>
+            ) : (
+              <p className="mt-1.5 text-xs text-ink-2">
+                Enter a target bid above to estimate total cash needed (bid + statutory fees + repairs).
+              </p>
+            )}
+          </div>
+
+          <div className="rounded-xl border border-line bg-paper p-4">
+            <p className="text-xs font-bold uppercase tracking-wider text-ink-3">
+              {m.detailUi.maxSafeBidLabel}
+            </p>
+            {simpleMaxSafeBid !== null && estimatedValue !== null ? (
+              <>
+                <p className="mt-1 text-2xl font-extrabold text-yours">
+                  {displayMoney(simpleMaxSafeBid)}
+                </p>
+                <p className="mt-1 text-xs text-ink-3">
+                  Based on {displayMoney(estimatedValue)} estimated value, {targetMargin}% target margin, and {displayMoney(rehabBudget)} repairs.
+                </p>
+              </>
+            ) : (
+              <p className="mt-1.5 text-xs text-ink-2">
+                Enter an estimated value after repairs (or import assessor / SAFMR) to calculate your max safe bid.
+              </p>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <details
+        open={isAdvanced || undefined}
+        data-testid="advanced-simulator-drawer"
+        className="rounded-2xl border border-line bg-card px-5 py-2 shadow-sm"
+      >
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 py-3 text-sm font-bold text-ink">
+          <span>{m.detailUi.advancedSimulatorSummary}</span>
+          <span className="text-xs font-semibold text-ink-3">▾</span>
+        </summary>
+        <div className="space-y-6 pb-4 pt-2">
       {openingBid === null && (
         <div className="rounded-2xl border border-catch/30 bg-catch-wash p-5 text-ink shadow-sm">
           <div className="flex items-start gap-3">
@@ -1266,6 +1509,8 @@ export function BiddingSimulator({ listing, publishedUpsetEstimate }: BiddingSim
         {runningSimulation && <p className="animate-pulse text-xs text-ink-3">Checking the entered scenario...</p>}
         {simulationBreakdown && <div className="whitespace-pre-line border-t border-line pt-2 text-xs leading-relaxed text-ink-2">{simulationBreakdown}</div>}
       </div>
+        </div>
+      </details>
     </div>
   );
 }

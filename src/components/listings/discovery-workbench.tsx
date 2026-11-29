@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useWorkspaceSession } from "@/components/workspace/workspace-shell";
+import { useExperienceMode } from "@/components/ui/experience-mode";
 import { DiscoveryCard } from "@/components/listings/discovery-card";
 import { CompareTray, useCompareSelection } from "@/components/listings/listing-compare";
 import { COMPARE_LIMIT } from "@/lib/compare-selection.js";
@@ -184,6 +185,7 @@ const DiscoverySearchField = React.memo(function DiscoverySearchField({
 });
 export function DiscoveryWorkbench({ initialPayload = null }: { initialPayload?: DiscoveryPayload | null }) {
   const { locale, intlLocale, messages: m, format, plural } = useLocale();
+  const { isAdvanced } = useExperienceMode();
   const lUi = m.listingsUi;
   const localizedDefaults: Record<string, string> = locale === "en" ? defaults : {
     state: lUi.allStates,
@@ -829,12 +831,13 @@ export function DiscoveryWorkbench({ initialPayload = null }: { initialPayload?:
 
   return (
     <section className="mx-auto max-w-[1440px] px-4 py-7 sm:px-6 lg:px-8">
-      <header className="mb-4 flex flex-wrap items-start justify-between gap-3 sm:items-end">
+      <header className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0 flex-1">
           <h1 className="text-2xl font-bold tracking-tight text-ink sm:text-3xl">{lUi.title}</h1>
           <p className="mt-1 text-sm text-ink-3">{lUi.subtitle}</p>
         </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-2 text-xs font-semibold">
+        {isAdvanced ? (
+          <div className="flex shrink-0 flex-wrap items-center gap-2 text-xs font-semibold">
           <Link
             href="/underwrite"
             className="rounded-control border border-line-strong bg-card px-3 py-1.5 text-ink transition hover:border-line hover:bg-paper"
@@ -847,11 +850,12 @@ export function DiscoveryWorkbench({ initialPayload = null }: { initialPayload?:
           >
             {lUi.bidSheetQuickLink}
           </Link>
-        </div>
+          </div>
+        ) : null}
       </header>
       <div className="rounded-2xl border border-line bg-card p-4 shadow-sm">
         <DiscoverySearchField q={filters.q} onSearch={onSearch} />
-        <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+        <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
           {(["state", "county", "type"] as const).map((field) => (
             <select
               key={field}
@@ -872,9 +876,31 @@ export function DiscoveryWorkbench({ initialPayload = null }: { initialPayload?:
               ))}
             </select>
           ))}
+          <input
+            type="text"
+            inputMode="numeric"
+            aria-label={lUi.maxOpeningBid}
+            value={filters.maxBid || ""}
+            onChange={(event) => setFilters({ maxBid: event.target.value || undefined })}
+            placeholder={lUi.maxBudgetPlaceholder}
+            className="min-h-10 w-full rounded-lg border border-line-strong bg-card px-3 py-2 text-sm text-ink placeholder:text-ink-3 outline-none focus:border-yours focus:ring-2 focus:ring-yours/20"
+          />
+          <select
+            aria-label={lUi.saleTypeLabel}
+            value={filters.distressStage || "all"}
+            onChange={(event) => selectValue("distressStage", event.target.value)}
+            className="col-span-2 min-h-10 w-full rounded-lg border border-line-strong bg-card px-3 py-2 text-sm sm:col-span-1"
+          >
+            <option value="all">{lUi.allSaleTypes}</option>
+            <option value="reo">{lUi.saleTypeReo}</option>
+            <option value="scheduled">{lUi.saleTypeScheduled}</option>
+            <option value="pre_foreclosure">{lUi.saleTypePreForeclosure}</option>
+            <option value="tax_sale">{lUi.saleTypeTaxSale}</option>
+            <option value="unknown">{lUi.notStated}</option>
+          </select>
         </div>
         <button type="button" aria-expanded={moreFiltersOpen} onClick={() => setMoreFiltersOpen((open) => !open)} className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-lg border border-line-strong px-3 text-sm font-semibold">
-          <SlidersHorizontal size={15} /> {lUi.moreFilters}
+          <SlidersHorizontal size={15} /> {isAdvanced ? lUi.moreFilters : lUi.advancedFiltersLabel}
         </button>
         {moreFiltersOpen && (
           <div className="mt-3 grid max-w-full gap-3 overflow-x-hidden rounded-xl bg-paper p-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -903,10 +929,10 @@ export function DiscoveryWorkbench({ initialPayload = null }: { initialPayload?:
             <select aria-label={lUi.photosLabel} value={filters.hasPhoto || "all"} onChange={(event) => selectValue("hasPhoto", event.target.value)} className="min-h-10 rounded-lg border border-line-strong bg-card px-3 text-sm">
               <option value="all">{lUi.anyPhotoStatus}</option><option value="true">{lUi.hasPublisherPhoto}</option><option value="false">{lUi.noPublisherPhoto}</option>
             </select>
-            <select aria-label={lUi.seniorLienLabel} value={filters.seniorLien || "all"} onChange={(event) => selectValue("seniorLien", event.target.value)} className="min-h-10 rounded-lg border border-line-strong bg-card px-3 text-sm">
+            <select aria-label="Senior lien risk" value={filters.seniorLien || "all"} onChange={(event) => selectValue("seniorLien", event.target.value)} className="min-h-10 rounded-lg border border-line-strong bg-card px-3 text-sm">
               <option value="all">{lUi.anySeniorLienStatus}</option><option value="clean">{lUi.noSeniorLienFlag}</option><option value="risk">{lUi.highSeniorLienRisk}</option>
             </select>
-            <select aria-label={lUi.redemptionLabel} value={filters.redemption || "all"} onChange={(event) => selectValue("redemption", event.target.value)} className="min-h-10 rounded-lg border border-line-strong bg-card px-3 text-sm">
+            <select aria-label="Redemption period" value={filters.redemption || "all"} onChange={(event) => selectValue("redemption", event.target.value)} className="min-h-10 rounded-lg border border-line-strong bg-card px-3 text-sm">
               <option value="all">{lUi.anyRedemptionTimeline}</option><option value="immediate">{lUi.immediateDeed}</option><option value="redemption_active">{lUi.activeRedemption}</option>
             </select>
           </div>
@@ -966,8 +992,10 @@ export function DiscoveryWorkbench({ initialPayload = null }: { initialPayload?:
           { key: "hasDocs" as const, label: lUi.chipHasDocs },
           { key: "stale" as const, label: lUi.chipStale },
           { key: "occupancyKnown" as const, label: lUi.chipOccupancyKnown },
+
+
           { key: "enrolledOnly" as const, label: lUi.chipEnrolledOnly },
-        ]).map(({ key, label: chipLabel }) => (
+        ]).filter(({ key }) => (key !== "stale" && key !== "enrolledOnly") || isAdvanced || triageFilters[key]).map(({ key, label: chipLabel }) => (
           <button
             key={key}
             type="button"
@@ -1097,15 +1125,22 @@ export function DiscoveryWorkbench({ initialPayload = null }: { initialPayload?:
             onChange={(event) => setFilters({ sort: event.target.value })}
             className="h-10 rounded-lg border border-line-strong bg-card px-3 py-1.5 text-xs font-semibold leading-normal"
           >
-            <option value="score">Deal Score</option>
-            <option value="quality">{lUi.sortOptions.quality}</option>
-            <option value="opportunity">{lUi.sortOptions.opportunity}</option>
-            <option value="triage">{lUi.sortOptions.triage}</option>
-            <option value="equity">{lUi.sortOptions.equity}</option>
-            <option value="date">{lUi.sortOptions.date}</option>
-            <option value="bid-asc">{lUi.sortOptions.bidAsc}</option>
-            <option value="images">{lUi.sortOptions.images}</option>
+            <option value="score">{isAdvanced ? "Deal Score" : lUi.simpleSortBiggestDiscount}</option>
+            {(isAdvanced || ["quality", "opportunity", "equity"].includes(filters.sort || "")) ? (
+              <option value="quality">{lUi.sortOptions.quality}</option>
+            ) : null}
+            {(isAdvanced || ["quality", "opportunity", "equity"].includes(filters.sort || "")) ? (
+              <option value="opportunity">{lUi.sortOptions.opportunity}</option>
+            ) : null}
+            <option value="triage">{isAdvanced ? lUi.sortOptions.triage : lUi.simpleSortRecommended}</option>
+            {(isAdvanced || ["quality", "opportunity", "equity"].includes(filters.sort || "")) ? (
+              <option value="equity">{lUi.sortOptions.equity}</option>
+            ) : null}
+            <option value="date">{isAdvanced ? lUi.sortOptions.date : lUi.simpleSortSoonest}</option>
+            <option value="bid-asc">{isAdvanced ? lUi.sortOptions.bidAsc : lUi.simpleSortLowestBid}</option>
+            <option value="images">{isAdvanced ? lUi.sortOptions.images : lUi.simpleSortMostPhotos}</option>
           </select>
+          {(isAdvanced || Boolean(filters.minQuality)) ? (
           <select
             aria-label="Minimum listing detail"
             value={filters.minQuality || ""}
@@ -1117,7 +1152,9 @@ export function DiscoveryWorkbench({ initialPayload = null }: { initialPayload?:
             <option value="50">{lUi.detail50}</option>
             <option value="75">{lUi.detail75}</option>
           </select>
+          ) : null}
           <SaveSearchButton filters={filters} />
+          {(isAdvanced || Boolean(filters.minQuality)) ? (
           <div ref={moreMenuRef} className="relative">
             <button
               type="button"
@@ -1136,6 +1173,7 @@ export function DiscoveryWorkbench({ initialPayload = null }: { initialPayload?:
               </div>
             ) : null}
           </div>
+          ) : null}
           <div className="flex flex-wrap gap-2" role="group" aria-label={lUi.resultViewsAria}>
           <button
             type="button"

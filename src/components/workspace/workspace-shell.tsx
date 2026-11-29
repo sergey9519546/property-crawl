@@ -3,13 +3,16 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Settings, UserRound, Activity, Banknote, BookOpenCheck, Calculator, Crosshair, Database, FileWarning, Home, KeyRound, ListFilter, LockKeyhole, LogOut, PieChart, X } from "lucide-react";
+import { Settings, UserRound, Activity, Banknote, BookOpenCheck, Calculator, ChevronDown, Crosshair, Database, FileWarning, Home, KeyRound, ListFilter, LockKeyhole, LogOut, PieChart, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Logo } from "@/components/site/logo";
 import { LanguageSwitcher } from "@/components/i18n/language-switcher";
 import { useLocale } from "@/components/i18n/locale-provider";
 import { formatLocaleDate } from "@/lib/i18n/translator";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { ExperienceModeToggle, useExperienceMode } from "@/components/ui/experience-mode";
+
+const PRIMARY_NAV_HREFS = new Set(["/listings", "/hunts", "/underwrite", "/portfolio"]);
 
 export type MemberState = { email: string; entitled: boolean } | null;
 
@@ -107,6 +110,7 @@ export function useResolvedWorkspaceSession(): SessionState | null {
 export function WorkspaceSessionProvider({ children, includeChrome = false }: { children: React.ReactNode; includeChrome?: boolean }) {
   const pathname = usePathname();
   const { locale, messages } = useLocale();
+  const { isAdvanced } = useExperienceMode();
   const nav = messages.workspace.nav;
   const navigation = React.useMemo(
     () => [
@@ -136,6 +140,25 @@ export function WorkspaceSessionProvider({ children, includeChrome = false }: { 
   const [error, setError] = React.useState("");
   const [submitting, setSubmitting] = React.useState(false);
   const [shellError, setShellError] = React.useState("");
+  const [toolsMenuOpen, setToolsMenuOpen] = React.useState(false);
+  const toolsMenuRef = React.useRef<HTMLDivElement | null>(null);
+  React.useEffect(() => {
+    if (!toolsMenuOpen) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (toolsMenuRef.current && !toolsMenuRef.current.contains(event.target as Node)) {
+        setToolsMenuOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setToolsMenuOpen(false);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [toolsMenuOpen]);
   const authRequest = React.useRef(0);
   const unlockOpener = React.useRef<HTMLElement | null>(null);
 
@@ -235,6 +258,9 @@ export function WorkspaceSessionProvider({ children, includeChrome = false }: { 
     refresh,
   }), [authenticated, role, permissions, member, configured, expiresAt, loading, refresh, openUnlock]);
 
+  const showAllNav = isAdvanced || authenticated;
+  const visibleNav = showAllNav ? navigation : navigation.filter((item) => PRIMARY_NAV_HREFS.has(item.href));
+  const secondaryNav = showAllNav ? [] : navigation.filter((item) => !PRIMARY_NAV_HREFS.has(item.href));
   const dlg = messages.workspace.unlockDialog;
 
   return <SessionContext.Provider value={context}>
@@ -242,19 +268,78 @@ export function WorkspaceSessionProvider({ children, includeChrome = false }: { 
       {includeChrome ? (<header className="sticky top-0 z-40 border-b border-line bg-card/95 px-3 py-2.5 shadow-sm backdrop-blur sm:px-6 lg:px-8">
         <div className="mx-auto flex max-w-[1480px] flex-wrap items-center gap-2 sm:gap-3">
           <Link href="/" className="mr-1 flex shrink-0 items-center" aria-label={messages.common.homeAria}><Logo className="text-body" /></Link>
-          <nav aria-label={messages.workspace.navAria} className="order-3 flex w-full min-w-0 flex-nowrap items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden 2xl:order-none 2xl:w-auto 2xl:flex-1">
-            {navigation.map((item) => {
-              const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
-              const Icon = item.icon;
-              return <Link key={item.href} href={item.href} aria-current={active ? "page" : undefined} className={cn("shrink-0 inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-control px-2.5 py-1.5 text-xs font-semibold transition", active ? "bg-ink text-white" : "text-ink-2 hover:bg-line hover:text-ink")}><Icon size={14} className="shrink-0" />{item.label}</Link>;
-            })}
-          </nav>
+          <div className="order-3 flex w-full min-w-0 items-center gap-1 2xl:order-none 2xl:w-auto 2xl:flex-1">
+            <nav aria-label={messages.workspace.navAria} className="flex min-w-0 flex-nowrap items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              {visibleNav.map((item) => {
+                const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+                const Icon = item.icon;
+                return <Link key={item.href} href={item.href} aria-current={active ? "page" : undefined} className={cn("shrink-0 inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-control px-2.5 py-1.5 text-xs font-semibold transition", active ? "bg-ink text-white" : "text-ink-2 hover:bg-line hover:text-ink")}><Icon size={14} className="shrink-0" />{item.label}</Link>;
+              })}
+            </nav>
+  
+  
+  
+  
+  
+            {secondaryNav.length > 0 ? (
+              <div ref={toolsMenuRef} className="relative shrink-0">
+                <button
+                  type="button"
+                  aria-expanded={toolsMenuOpen}
+                  aria-haspopup="menu"
+                  onClick={() => setToolsMenuOpen((open) => !open)}
+                  className="inline-flex items-center gap-1 whitespace-nowrap rounded-control px-2.5 py-1.5 text-xs font-semibold text-ink-2 transition hover:bg-line hover:text-ink"
+                >
+                  {messages.common.investorToolsMenu}
+                  <ChevronDown size={13} className="shrink-0" />
+                </button>
+                {toolsMenuOpen ? (
+                  <div role="menu" className="absolute right-0 top-full z-50 mt-1.5 w-56 rounded-card border border-line bg-card p-1.5 shadow-lg">
+                    {secondaryNav.map((item) => {
+                      const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+                      const Icon = item.icon;
+        
+        
+                      return (
+                        <Link
+                          key={item.href}
+                          role="menuitem"
+                          href={item.href}
+                          onClick={() => setToolsMenuOpen(false)}
+                          aria-current={active ? "page" : undefined}
+                          className={cn(
+                            "flex items-center gap-2 rounded-control px-2.5 py-2 text-xs font-semibold transition",
+                            active ? "bg-ink text-white" : "text-ink-2 hover:bg-line hover:text-ink",
+                          )}
+                        >
+                          <Icon size={14} className="shrink-0" />
+                          {item.label}
+                        </Link>
+                      );
+
+                    })}
+
+        
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+
+
+
+
+
+
+
+
           <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <ExperienceModeToggle />
             <LanguageSwitcher />
             <Link href="/" className="hidden items-center gap-1 whitespace-nowrap rounded-control px-2 py-1.5 text-xs font-semibold text-ink-3 hover:bg-line 2xl:flex"><Home size={14} />{messages.common.site}</Link>
             <Link href={member ? "/account" : "/sign-in"} className="inline-flex items-center gap-1 whitespace-nowrap rounded-control border border-line-strong px-2.5 py-1.5 text-xs font-semibold text-ink hover:bg-line"><UserRound size={14} className="shrink-0" />{member ? (member.entitled ? messages.common.account : messages.common.subscribe) : messages.common.signIn}</Link>
             {authenticated ? <button type="button" disabled={submitting} onClick={() => void logout()} className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-control border border-line-strong bg-card px-2.5 py-1.5 text-xs font-semibold disabled:opacity-50"><LogOut size={14} className="shrink-0" />{submitting ? messages.common.locking : messages.common.lock}</button>
-              : <button type="button" onClick={openUnlock} className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-control bg-ink px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-ink-2"><LockKeyhole size={14} className="shrink-0" />{loading ? messages.common.checking : messages.common.unlock}</button>}
+              : <button type="button" onClick={openUnlock} className={cn("inline-flex items-center gap-1.5 whitespace-nowrap rounded-control px-2.5 py-1.5 text-xs font-semibold", isAdvanced ? "bg-ink text-white hover:bg-ink-2" : "border border-line bg-paper text-ink-2 hover:bg-line")}><LockKeyhole size={14} className="shrink-0" />{loading ? messages.common.checking : messages.common.unlock}</button>}
           </div>
         </div>
       </header>) : null}

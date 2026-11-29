@@ -7,6 +7,7 @@ import { OpportunitySignalsCard } from '@/components/listings/opportunity-signal
 import type { ComponentScore, OpportunitySignal } from '@/components/listings/opportunity-signals-card';
 import { DiscoveryEvidence, type DiscoveryEvidenceData } from '@/components/listings/discovery-evidence';
 import { useWorkspaceSession } from '@/components/workspace/workspace-shell';
+import { useExperienceMode } from '@/components/ui/experience-mode';
 import { useLocale } from '@/components/i18n/locale-provider';
 import type { Locale } from '@/lib/i18n/config';
 import { formatLocaleDate, formatLocaleNumber, formatUsd, interpolate } from '@/lib/i18n/translator';
@@ -238,6 +239,7 @@ export function PropertyIntelligence({ listingId, documentsShown = false, lat, l
   const fmtUsdVal = (n: number) => formatUsd(locale, n);
 
   const session = useWorkspaceSession();
+  const { isAdvanced } = useExperienceMode();
   const [dossier, setDossier] = useState<Dossier | null>(null);
   const [hazards, setHazards] = useState<any | null>(null);
   const [busy, setBusy] = useState(false);
@@ -309,7 +311,15 @@ export function PropertyIntelligence({ listingId, documentsShown = false, lat, l
     <div className="border-b border-line p-5 sm:p-6">
       <h2 className="text-xl font-semibold tracking-tight text-ink">{t.heading}</h2>
       <p className="mt-2 text-sm leading-6 text-ink-3">{t.subtitle}</p>
-      <div className="mt-4 flex flex-wrap items-center gap-3"><button onClick={() => void research()} disabled={busy || dossier?.source.status !== 'source_observed'} className="flex min-h-11 items-center gap-2 rounded-control bg-ink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{busy ? <Loader2 size={15} className="animate-spin" /> : <Radar size={15} />}{busy ? t.checkingBtn : t.checkPublicBtn}</button><button onClick={exportDossier} disabled={!dossier} className="flex min-h-11 items-center gap-2 rounded-control border border-line px-4 py-2.5 text-sm font-semibold text-ink-2 disabled:opacity-40"><Download size={14} /> {t.downloadBtn}</button>{!session.authenticated && <button type="button" onClick={() => session.requestUnlock()} className="text-xs font-semibold text-ink-3 underline underline-offset-2 hover:text-ink">{t.unlockAdaptersBtn}</button>}</div>
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        <button onClick={() => void research()} disabled={busy || dossier?.source.status !== 'source_observed'} className="flex min-h-11 items-center gap-2 rounded-control bg-ink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{busy ? <Loader2 size={15} className="animate-spin" /> : <Radar size={15} />}{busy ? t.checkingBtn : t.checkPublicBtn}</button>
+        {(isAdvanced || session.authenticated) && (
+          <button onClick={exportDossier} disabled={!dossier} className="flex min-h-11 items-center gap-2 rounded-control border border-line px-4 py-2.5 text-sm font-semibold text-ink-2 disabled:opacity-40"><Download size={14} /> {t.downloadBtn}</button>
+        )}
+        {isAdvanced && !session.authenticated && (
+          <button type="button" onClick={() => session.requestUnlock()} className="text-xs font-semibold text-ink-3 underline underline-offset-2 hover:text-ink">{t.unlockAdaptersBtn}</button>
+        )}
+      </div>
     </div>
     <div className="space-y-5 p-5 sm:p-6">
       {error && <p role="alert" className="rounded-control bg-catch-wash p-4 text-sm text-catch-ink">{error}</p>}
@@ -318,6 +328,39 @@ export function PropertyIntelligence({ listingId, documentsShown = false, lat, l
         {dossier.source.status === 'archived_publisher_snapshot' && <p className="rounded-control bg-catch-wash p-4 text-xs leading-6 text-catch-ink">{t.archiveSnapshotWarn}</p>}
         {dossier.source.freshness === 'stale' && <p className="rounded-control bg-catch-wash p-4 text-xs leading-6 text-catch-ink">{t.staleWarn}</p>}
         <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-ink-3"><p>{sourceDisplayText(dossier.source.publisher)} · {dossier.source.observedAt ? interpolate(t.observedAt, { date: fmtDate(dossier.source.observedAt) }) : t.snapshotVerifyNeeded}</p>{dossier.source.url && <a href={dossier.source.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold text-ink underline hover:text-ink-2">{t.publisherRecordLink} <ExternalLink size={12} /></a>}</div>
+        <div className="rounded-control border border-line bg-paper p-4" data-testid="value-safety-snapshot">
+          <h3 className="text-sm font-bold text-ink">{d.valueSnapshotTitle}</h3>
+          <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-control border border-line bg-card p-2.5">
+              <span className="text-label font-bold uppercase text-ink-3">{d.taxImpliedValueTile}</span>
+              <p className="mt-1 text-sm font-bold text-ink">
+                {(dossier.publicBenchmarks?.assessedTrajectory?.hpiAdjustedAssessedValue ?? dossier.publicBenchmarks?.assessorRoll?.assessedValue) != null
+                  ? fmtUsdVal((dossier.publicBenchmarks?.assessedTrajectory?.hpiAdjustedAssessedValue ?? dossier.publicBenchmarks?.assessorRoll?.assessedValue) as number)
+                  : t.notObserved}
+              </p>
+            </div>
+            <div className="rounded-control border border-line bg-card p-2.5">
+              <span className="text-label font-bold uppercase text-ink-3">{d.nearbySalesTile}</span>
+              <p className="mt-1 text-sm font-bold text-ink">
+                {dossier.publicBenchmarks?.deedComps?.available && dossier.publicBenchmarks.deedComps.medianSalePrice != null
+                  ? fmtUsdVal(dossier.publicBenchmarks.deedComps.medianSalePrice)
+                  : t.notObserved}
+              </p>
+            </div>
+            <div className="rounded-control border border-line bg-card p-2.5">
+              <span className="text-label font-bold uppercase text-ink-3">{d.typicalRentTile}</span>
+              <p className="mt-1 text-sm font-bold text-ink">
+                {dossier.hudSafmr?.fairMarketRent ? `${fmtUsdVal(dossier.hudSafmr.fairMarketRent)}/mo` : t.notPublished}
+              </p>
+            </div>
+            <div className="rounded-control border border-line bg-card p-2.5">
+              <span className="text-label font-bold uppercase text-ink-3">{d.floodSafetyTile}</span>
+              <p className="mt-1 text-sm font-bold text-ink capitalize">
+                {hazards?.layers?.femaFlood?.floodRisk?.zone || t.zoneXLabel} · {hazards?.layers?.epaHazard?.environmentalLiability?.liabilityTier || t.cleanLabel}
+              </p>
+            </div>
+          </div>
+        </div>
         <div className="rounded-control bg-paper p-4"><h3 className="text-sm font-semibold text-ink">{t.changesHeading}</h3>
           {dossier.trajectory && (dossier.trajectory.priorPostponements > 0 || dossier.trajectory.cumulativeBidDropPct !== null) && (
             <div className="mt-2 flex flex-wrap items-center gap-2 text-xs" data-testid="dossier-trajectory-summary">
@@ -359,6 +402,9 @@ export function PropertyIntelligence({ listingId, documentsShown = false, lat, l
           {dossier.publicRecords.issues.length > 0 && <details open={!dossier.publicRecords.parcel && !dossier.publicRecords.areaContext} className="text-xs text-ink-3"><summary className="cursor-pointer font-semibold">{t.unresolvedLookups}</summary><ul className="mt-3 space-y-2">{dossier.publicRecords.issues.map((issue) => <li key={issue}>{sourceDisplayText(issue)}</li>)}</ul></details>}
           <div className="flex flex-wrap gap-3">{dossier.publicRecords.sources.map((source) => <a key={`${source.id}:${source.url}`} href={source.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-meta font-semibold text-ink underline hover:text-ink-2">{sourceDisplayText(source.label)}<ExternalLink size={11} /></a>)}</div>
         </div></details>}
+        <details open={isAdvanced || undefined} data-testid="advanced-intelligence-drawer" className="rounded-control border border-line bg-paper/40 px-4 py-1">
+          <summary className="cursor-pointer list-none py-3 text-sm font-bold text-ink">{d.advancedIntelSummary}</summary>
+          <div className="space-y-5 pb-4 pt-2">
         <DiscoveryEvidence evidence={dossier} documentsShown={documentsShown} />
         {dossier.publicBenchmarks && (dossier.publicBenchmarks.assessorRoll || dossier.publicBenchmarks.impliedGrm != null || dossier.publicBenchmarks.evidenceAvailabilityRatio !== undefined) && (
           <div className="rounded-control border border-line bg-paper p-4" data-testid="public-benchmarks-summary-card">
@@ -959,6 +1005,8 @@ export function PropertyIntelligence({ listingId, documentsShown = false, lat, l
                 <p className="mt-1 text-sm leading-6 text-ink-2">{t.nextPrefix} {gap.nextAction}</p>
               </div>
             ))}
+          </div>
+        </details>
           </div>
         </details>
       </>}

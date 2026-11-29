@@ -14,6 +14,7 @@ import { displayDate, knownNumber } from "@/lib/listing-display";
 import { sourceDisplayText } from "@/lib/source-display";
 import { bandForScore } from "@/lib/score-bands";
 import { useLocale } from "@/components/i18n/locale-provider";
+import { useExperienceMode } from "@/components/ui/experience-mode";
 import { localizeDisplayDate, localizeNumberText } from "@/lib/i18n/domain";
 import { formatUsd } from "@/lib/i18n/translator";
 
@@ -53,6 +54,7 @@ type Props = {
 
 export const DiscoveryCard = React.memo(function DiscoveryCard({ listing, href, saved, saving, onSave, compared, compareFull, onCompare }: Props) {
   const { locale, messages: m, format } = useLocale();
+  const { isAdvanced } = useExperienceMode();
   const { street, locality } = addressLines(listing);
   const observed = (listing.provenance?.origin === "live" || listing.provenance?.origin === "email_notice") && listing.provenance?.observed === true;
   const archived = listing.provenance?.origin === "archive";
@@ -106,7 +108,13 @@ export const DiscoveryCard = React.memo(function DiscoveryCard({ listing, href, 
   return <article className="relative flex min-w-0 flex-col overflow-hidden rounded-card border border-line bg-card shadow-card transition-shadow hover:shadow-raised" aria-label={listing.address}>
     <div className="relative z-20 shrink-0">
       <ListingThumbnail listingId={listing.id} address={listing.address} propType={listing.propType} source={listing.source} photo={listing.photo} photoCount={Array.isArray(listing.images) && listing.images.length > 0 ? listing.images.length : (listing.photo ? 1 : 0)} observed={observed} photoProvider={photoProvider} photoSourceUrl={photoSourceUrl} layout="card" />
-      {program ? <span className="absolute left-3 top-3 z-20 max-w-[calc(100%-5rem)] rounded-control bg-card/95 px-2.5 py-1.5 text-xs font-semibold text-ink-2 shadow-sm">{sourceDisplayText(program)}</span> : null}
+      {program ? (() => {
+        const plainKey = program.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+        const programLabel = !isAdvanced
+          ? (m.listingsUi.programPlainLabels[plainKey as keyof typeof m.listingsUi.programPlainLabels] ?? sourceDisplayText(program))
+          : sourceDisplayText(program);
+        return <span className="absolute left-3 top-3 z-20 max-w-[calc(100%-5rem)] rounded-control bg-card/95 px-2.5 py-1.5 text-xs font-semibold text-ink-2 shadow-sm">{programLabel}</span>;
+      })() : null}
       <button type="button" onClick={() => onSave(listing.id)} disabled={saving} aria-label={format(saved ? m.listingsUi.removeFromWatchlistAddress : m.listingsUi.addToWatchlistAddress, { address: listing.address })} aria-pressed={saved} className="absolute right-3 top-3 z-20 grid h-11 w-11 place-items-center rounded-full border border-line bg-card text-ink-2 shadow-sm transition hover:bg-paper focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-3 disabled:opacity-60">
         {saving ? <Loader2 size={17} className="animate-spin" /> : <Bookmark size={17} className={saved ? "fill-ink text-ink" : ""} />}
       </button>
@@ -114,14 +122,14 @@ export const DiscoveryCard = React.memo(function DiscoveryCard({ listing, href, 
     <div className="flex flex-1 flex-col p-4 sm:p-5">
       <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-label text-ink-3">
         <span className="font-medium text-ink-3">{sourceDisplayText(SOURCES[listing.source]?.label || listing.source)}</span>
-        {lifecycle ? <><span aria-hidden>·</span><span>{sourceDisplayText(lifecycle.replace(/_/g, " "))}</span></> : null}
+        {lifecycle && !(lifecycle.trim().toLowerCase() === "scheduled" && listing.triage?.distressStage === "scheduled") ? <><span aria-hidden>·</span><span>{sourceDisplayText(lifecycle.replace(/_/g, " "))}</span></> : null}
         {!observed ? <span className="rounded bg-catch-wash px-1.5 py-0.5 text-catch-ink">{archived ? m.listingsUi.datedArchive : m.listingsUi.demoUnverified}</span> : null}
         {(() => {
           const verdict = listing.sourceFreshness?.status;
           const staleFlag = verdict
             ? verdict === "stale"
             : Boolean(listing.triage && listing.triage.staleDays > 30);
-          if (!staleFlag) return null;
+          if (!isAdvanced || !staleFlag) return null;
           const { ageHours, cadenceHours } = listing.sourceFreshness || {};
           const explain = typeof ageHours === "number" && typeof cadenceHours === "number"
             ? `Publisher record last observed ${Math.round(ageHours)}h ago; ${SOURCES[listing.source]?.label || listing.source} refreshes every ${cadenceHours}h.`
@@ -137,12 +145,15 @@ export const DiscoveryCard = React.memo(function DiscoveryCard({ listing, href, 
           if (!stage || stage === "unknown") return null;
           const badge = DISTRESS_STAGE_BADGE[stage];
           if (!badge) return null;
-          const stageLabel = locale === "en"
+          const simpleStageLabel = stage === "reo" ? m.listingsUi.programPlainLabels.reo : stage === "pre_foreclosure" ? m.listingsUi.programPlainLabels.pre_fc : stage === "scheduled" ? m.listingsUi.programPlainLabels.scheduled : stage === "tax_sale" ? m.listingsUi.programPlainLabels.tax_sale : null;
+          const stageLabel = !isAdvanced && simpleStageLabel
+            ? simpleStageLabel
+            : locale === "en"
             ? badge.label
             : (m.listingsUi.distressStages[stage as keyof typeof m.listingsUi.distressStages] ?? badge.label);
           return <span className={`rounded px-1.5 py-0.5 text-xs font-semibold ${badge.className}`}>{stageLabel}</span>;
         })()}
-        {listing.crossSourceMatches && listing.crossSourceMatches.length > 0 ? (
+        {isAdvanced && listing.crossSourceMatches && listing.crossSourceMatches.length > 0 ? (
           <span
             className="rounded bg-paper px-1.5 py-0.5 text-xs font-semibold text-ink"
             title={listing.crossSourceMatches.map((item) => `${sourceDisplayText(item.source)}${item.openingBid != null ? ` (${formatUsd(locale, Number(item.openingBid))})` : ""}`).join("\n")}
@@ -150,7 +161,7 @@ export const DiscoveryCard = React.memo(function DiscoveryCard({ listing, href, 
             {format(m.listingsUi.sourcesCount, { count: listing.crossSourceMatches.length + 1 })}
           </span>
         ) : null}
-        {qualityBadge ? (
+        {isAdvanced && qualityBadge ? (
           <span
             className={`rounded px-1.5 py-0.5 text-xs font-semibold ${qualityBadge.className}`}
             title={quality?.note || "Research evidence quality"}
@@ -168,11 +179,16 @@ export const DiscoveryCard = React.memo(function DiscoveryCard({ listing, href, 
       {locality ? <p className="mt-1 text-sm text-ink-3">{locality}</p> : null}
       <TriageChips listing={listing} className="mt-1.5" />
       {facts.length ? <p className="mt-2 text-xs text-ink-3">{facts.join(" · ")}</p> : null}
-      {listing.catchSummary ? (
-        <p className="mt-2 rounded-control bg-catch-wash px-2 py-1.5 text-xs leading-relaxed text-catch-ink">
-          <span className="font-bold">{m.listingsUi.catchLabel}: </span>{listing.catchSummary}
-        </p>
-      ) : null}
+      {(() => {
+        const displayCatch = listing.catchSummary
+          ? (!isAdvanced ? listing.catchSummary.replace(/^Opening bid \$[\d,]+,\s*sale\s+\d{4}-\d{2}-\d{2}\.\s*/i, "").trim() : listing.catchSummary)
+          : "";
+        return displayCatch ? (
+          <p className="mt-2 rounded-control bg-catch-wash px-2 py-1.5 text-xs leading-relaxed text-catch-ink">
+            <span className="font-bold">{m.listingsUi.catchLabel}: </span>{displayCatch}
+          </p>
+        ) : null;
+      })()}
       <dl className="mt-4 grid grid-cols-2 gap-3 border-y border-line py-3">
         <div>
           <dt className="text-xs text-ink-3">{m.listingsUi.openingAmountLabel}</dt>
@@ -187,6 +203,9 @@ export const DiscoveryCard = React.memo(function DiscoveryCard({ listing, href, 
               ) : null;
             })()}
           </dd>
+          {knownNumber(listing.openingBid) !== null && Number(listing.openingBid) > 0 && Number(listing.openingBid) <= 5000 ? (
+            <p className="mt-1 text-xs font-medium text-catch-ink">{m.listingsUi.teaserStartingBidNote}</p>
+          ) : null}
           {knownNumber(listing.openingBid) === null && knownNumber(listing.judgment) !== null ? (
             <p className="mt-1 text-xs text-ink-3">{m.listingsUi.judgmentPrefix} <span className="font-semibold text-ink">{formatUsd(locale, Number(listing.judgment))}</span></p>
           ) : knownNumber(listing.assessed) !== null ? (
@@ -196,7 +215,7 @@ export const DiscoveryCard = React.memo(function DiscoveryCard({ listing, href, 
         <div>
           <dt className="text-xs text-ink-3">{m.listingsUi.saleDateLabel}</dt>
           <dd className="mt-1 min-h-7 text-sm font-semibold leading-7 text-ink"><Fact origin={listingFactOrigin(listing, "saleDate")} value={listing.saleDate} format="date" /></dd>
-          {opportunity && knownNumber(opportunity.rank) !== null ? (
+          {isAdvanced && opportunity && knownNumber(opportunity.rank) !== null ? (
             <p className="mt-1 text-xs text-ink-3">{m.listingsUi.rankPrefix} <span className="font-medium text-ink-2">{opportunity.rank}/100</span></p>
           ) : null}
         </div>
@@ -206,7 +225,7 @@ export const DiscoveryCard = React.memo(function DiscoveryCard({ listing, href, 
           {archived ? m.listingsUi.sourceArchived : stale ? m.listingsUi.sourceRefreshDue : observed ? m.listingsUi.sourceObserved : m.listingsUi.sourceUnverified}
           {listing.sourceObservedAt ? ` · ${locale === "en" ? displayDate(listing.sourceObservedAt) : localizeDisplayDate(listing.sourceObservedAt, locale, m.listingsUi.dateUnavailable)}` : ` · ${m.listingsUi.dateUnavailable}`}
         </span>
-        {completeness ? <span title={completeness.missing.length ? `Not available in this record: ${completeness.missing.map(field => field.replace(/([A-Z])/g, " $1").toLowerCase()).join(", ")}` : "All tracked details are available in this record"}>{format(m.listingsUi.detailsAvailable, { known: completeness.known, total: completeness.total })}</span> : null}
+        {isAdvanced && completeness ? <span title={completeness.missing.length ? `Not available in this record: ${completeness.missing.map(field => field.replace(/([A-Z])/g, " $1").toLowerCase()).join(", ")}` : "All tracked details are available in this record"}>{format(m.listingsUi.detailsAvailable, { known: completeness.known, total: completeness.total })}</span> : null}
         {effectiveDealScore !== null ? (() => {
           const band = bandForScore(effectiveDealScore);
           const isAssessor = listing.opportunity?.valuationBasis === 'enrolled_assessor_registry';
@@ -216,7 +235,7 @@ export const DiscoveryCard = React.memo(function DiscoveryCard({ listing, href, 
               title={band?.desc || (isAssessor ? 'Assessor-benchmarked deal score' : 'Modeled Deal Score')}
             >
               {band ? `${band.label} ${effectiveDealScore}` : `Deal score ${effectiveDealScore}/99`}
-              {isAssessor ? ` ${m.listingsUi.assessorTag}` : ''}
+              {isAdvanced && isAssessor ? ` ${m.listingsUi.assessorTag}` : ''}
             </span>
           );
         })() : null}
@@ -225,9 +244,9 @@ export const DiscoveryCard = React.memo(function DiscoveryCard({ listing, href, 
         <button type="button" aria-pressed={compared} aria-label={`${compared ? m.listingsUi.removeBtn : m.listingsUi.compareBtn}: ${listing.address}`} disabled={compareFull && !compared} onClick={() => onCompare(listing.id)} className="inline-flex min-h-11 items-center justify-center rounded-control border border-line-strong bg-card px-3 text-xs font-semibold text-ink-2 transition hover:border-ink-3 hover:bg-paper focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-3 disabled:cursor-not-allowed disabled:opacity-50">
           {compared ? m.listingsUi.inCompareBtn : compareFull ? m.listingsUi.compareFullBtn : m.listingsUi.compareBtn}
         </button>
-        <div className="grid gap-2 sm:grid-cols-[1.2fr_1fr]">
+        <div className={isAdvanced ? "grid gap-2 sm:grid-cols-[1.2fr_1fr]" : "grid gap-2"}>
           <Link href={href} prefetch={false} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-control bg-ink px-3 text-xs font-semibold text-white transition hover:bg-ink-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-3 focus-visible:ring-offset-2">{m.listingsUi.viewPropertyBtn} <ArrowUpRight size={14} /></Link>
-          <CaseAction listingId={listing.id} label={m.listingsUi.researchBtn} className="h-11 border-line bg-card font-semibold text-ink-2 hover:border-ink-3 hover:bg-paper" />
+          {isAdvanced ? <CaseAction listingId={listing.id} label={m.listingsUi.researchBtn} className="h-11 border-line bg-card font-semibold text-ink-2 hover:border-ink-3 hover:bg-paper" /> : null}
         </div>
       </div>
     </div>
