@@ -35,6 +35,14 @@ function createAccountsHandler(dependencies = {}) {
       if (req.method === 'POST' && url.pathname === '/api/accounts/password-login') {
         return res.json({ account: await accounts.authenticateWithPassword(body.email, body.password) });
       }
+      if (req.method === 'POST' && url.pathname === '/api/accounts/oauth-login') {
+        return res.json(await accounts.authenticateWithOAuth({
+          provider: body.provider,
+          subject: body.subject,
+          email: body.email,
+          emailVerified: body.emailVerified,
+        }));
+      }
       if (req.method === 'POST' && url.pathname === '/api/accounts/access-codes/mint') {
         return res.status(201).json(await accounts.mintAccessCode(body));
       }

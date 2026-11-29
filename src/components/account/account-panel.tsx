@@ -56,11 +56,34 @@ export function MemberSignInForm({ onSignedIn }: { onSignedIn?: () => void } = {
   const tierParam = params.get("tier");
   const tier = tierParam === "pro" || tierParam === "desk" ? tierParam : undefined;
   const [authMode, setAuthMode] = React.useState<AuthMode>("login");
+  const [googleReady, setGoogleReady] = React.useState(false);
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [pending, setPending] = React.useState(false);
   const [notice, setNotice] = React.useState("");
   const [error, setError] = React.useState("");
+  const oauthError = params.get("oauthError");
+
+  React.useEffect(() => {
+    let active = true;
+    void fetch("/api/account/google/status", { cache: "no-store" })
+      .then(json)
+      .then((body) => { if (active) setGoogleReady(body.configured === true); })
+      .catch(() => { if (active) setGoogleReady(false); });
+    return () => { active = false; };
+  }, []);
+
+  React.useEffect(() => {
+    if (!oauthError) return;
+    if (oauthError === "cancelled") setError("Google sign-in was cancelled.");
+    else if (oauthError === "unavailable") setError("Google sign-in is not configured yet.");
+    else setError("Google sign-in could not be completed. Please try again.");
+  }, [oauthError]);
+
+  const googleParams = new URLSearchParams();
+  if (returnTo) googleParams.set("returnTo", returnTo);
+  if (tier) googleParams.set("tier", tier);
+  const googleStartHref = `/api/account/google/start${googleParams.toString() ? `?${googleParams.toString()}` : ""}`;
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -107,6 +130,27 @@ export function MemberSignInForm({ onSignedIn }: { onSignedIn?: () => void } = {
 
   return (
     <div className="space-y-4">
+      {googleReady && (
+        <div className="space-y-3">
+          <a
+            href={googleStartHref}
+            className="inline-flex h-11 w-full items-center justify-center gap-2.5 rounded-xl border border-line-strong bg-card px-5 text-sm font-semibold text-ink transition hover:bg-paper"
+          >
+            <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="currentColor" d="M21.8 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.5a4.7 4.7 0 0 1-2 3.1v2.6h3.2c1.9-1.7 3.1-4.3 3.1-7.5Z" />
+              <path fill="currentColor" d="M12 22c2.7 0 5-.9 6.7-2.4l-3.2-2.6c-.9.6-2.1 1-3.5 1-2.7 0-5-1.8-5.8-4.3H2.9v2.7A10 10 0 0 0 12 22Z" />
+              <path fill="currentColor" d="M6.2 13.7a6 6 0 0 1 0-3.4V7.6H2.9a10 10 0 0 0 0 8.8l3.3-2.7Z" />
+              <path fill="currentColor" d="M12 6c1.5 0 2.8.5 3.8 1.5l2.9-2.9A10 10 0 0 0 2.9 7.6l3.3 2.7C7 7.8 9.3 6 12 6Z" />
+            </svg>
+            Continue with Google
+          </a>
+          <div className="flex items-center gap-3 text-xs text-ink-3">
+            <span className="h-px flex-1 bg-line" />
+            <span>or continue with email</span>
+            <span className="h-px flex-1 bg-line" />
+          </div>
+        </div>
+      )}
       <div role="tablist" aria-label="Sign in method" className="inline-flex rounded-control border border-line bg-paper p-1 text-xs font-semibold">
         <button
           type="button"

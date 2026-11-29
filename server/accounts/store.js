@@ -126,7 +126,7 @@ function publicAccount(account, now = Date.now()) {
 function createFileBackend(filePath = process.env.PROPERTY_ACCOUNTS_PATH || DEFAULT_FILE) {
   const resolved = path.resolve(filePath);
   const load = () => {
-    if (!fs.existsSync(resolved)) return { version: 1, accounts: [], loginTokens: [], passwords: {}, accessCodes: {} };
+    if (!fs.existsSync(resolved)) return { version: 1, accounts: [], loginTokens: [], passwords: {}, accessCodes: {}, oauthLinks: {} };
     const store = JSON.parse(fs.readFileSync(resolved, 'utf8'));
     if (store?.version !== 1 || !Array.isArray(store.accounts) || !Array.isArray(store.loginTokens)) {
       throw new Error('Invalid account store; existing data was preserved');
@@ -134,6 +134,7 @@ function createFileBackend(filePath = process.env.PROPERTY_ACCOUNTS_PATH || DEFA
     if (!Array.isArray(store.webhookEvents)) store.webhookEvents = [];
     if (!store.passwords || typeof store.passwords !== 'object') store.passwords = {};
     if (!store.accessCodes || typeof store.accessCodes !== 'object') store.accessCodes = {};
+    if (!store.oauthLinks || typeof store.oauthLinks !== 'object') store.oauthLinks = {};
     return store;
   };
   // ponytail: whole-file lock, fine for a beta's account volume; Postgres when it grows.
@@ -203,6 +204,15 @@ function createFileBackend(filePath = process.env.PROPERTY_ACCOUNTS_PATH || DEFA
       return mutate((store) => {
         store.passwords[accountId] = record;
         return true;
+      });
+    },
+    async getOAuthLink(provider, subject) {
+      return load().oauthLinks[`${provider}:${subject}`] || null;
+    },
+    async setOAuthLink(provider, subject, record) {
+      return mutate((store) => {
+        store.oauthLinks[`${provider}:${subject}`] = record;
+        return record;
       });
     },
     async createAccessCode(codeHash, record) {
@@ -330,6 +340,27 @@ function createPgBackend(pool) {
       );
       return true;
     },
+    async getOAuthLink(provider, subject) {
+      await ensure();
+      const r = await pool.query(
+        `SELECT payload FROM durable_kv_cache WHERE namespace = 'account_oauth' AND cache_key = $1 AND expires_at > NOW() LIMIT 1`,
+        [`${provider}:${subject}`],
+      );
+      return r.rows?.[0]?.payload || null;
+    },
+    async setOAuthLink(provider, subject, record) {
+      await ensure();
+      await pool.query(
+        `INSERT INTO durable_kv_cache (namespace, cache_key, payload, expires_at, updated_at)
+         VALUES ('account_oauth', $1, $2::jsonb, NOW() + INTERVAL '100 years', NOW())
+         ON CONFLICT (namespace, cache_key) DO UPDATE SET
+           payload = EXCLUDED.payload,
+           expires_at = EXCLUDED.expires_at,
+           updated_at = NOW()`,
+        [`${provider}:${subject}`, JSON.stringify(record)],
+      );
+      return record;
+    },
     async createAccessCode(codeHash, record) {
       await ensure();
       await pool.query(
@@ -443,6 +474,36 @@ function createAccountService({ backend, now = () => Date.now() } = {}) {
         throw new AccountError('ACCOUNT_CREDENTIALS_INVALID', 'Invalid email or password', 401);
       }
       return publicAccount(account, now());
+    },
+    async authenticateWithOAuth({ provider, subject, email: rawEmail, emailVerified }) {
+      if (provider !== 'google') {
+        throw new AccountError('ACCOUNT_OAUTH_PROVIDER_INVALID', 'Unsupported OAuth provider', 400);
+      }
+      const sub = typeof subject === 'string' ? subject.trim() : '';
+      if (!sub || sub.length > 128) {
+        throw new AccountError('ACCOUNT_OAUTH_INVALID', 'Invalid OAuth subject', 400);
+      }
+      const email = normalizeEmail(rawEmail);
+      if (emailVerified !== true) {
+        throw new AccountError('ACCOUNT_OAUTH_UNVERIFIED', 'Google account email must be verified', 400);
+      }
+      const existingLink = await backend.getOAuthLink(provider, sub);
+      if (existingLink?.accountId) {
+        const linked = await backend.get(existingLink.accountId);
+        if (linked) {
+          return { account: publicAccount(linked, now()), created: false };
+        }
+      }
+      const prior = await backend.getByEmail(email);
+      const account = prior || (await backend.upsertByEmail(email));
+      await backend.setOAuthLink(provider, sub, {
+        accountId: account.id,
+        provider,
+        subject: sub,
+        email,
+        linkedAt: new Date(now()).toISOString(),
+      });
+      return { account: publicAccount(account, now()), created: !prior };
     },
     async mintAccessCode({ tier = 'pro', durationDays = 365, expiresInDays = 90, note = '' } = {}) {
       const normalizedTier = normalizeBillingTier(tier) || 'pro';
