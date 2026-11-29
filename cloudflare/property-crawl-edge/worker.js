@@ -19,7 +19,26 @@ const CACHEABLE_PATHS = new Set([
   '/api/auction-calendar',
   '/api/neighborhoods',
   '/api/property-image/providers',
+  '/api/listings/map',
+  '/api/parcel-boundary',
+  '/api/federal-hazards',
+  '/api/enrich',
+  '/api/property-intelligence',
+  '/api/property-signals',
 ]);
+const LONG_TTL_CACHE_PATHS = new Set([
+  '/api/parcel-boundary',
+  '/api/federal-hazards',
+]);
+const AGGRESSIVE_CRAWLER_RE =
+  /(?:Bytespider|CCBot|MJ12bot|DotBot|PetalBot|SemrushBot|AhrefsBot|BLEXBot|DataForSeoBot|Scrapy|MegaIndex)/i;
+
+function getEdgeCacheControl(pathname, isPublicAerialImage) {
+  if (isPublicAerialImage || LONG_TTL_CACHE_PATHS.has(pathname)) {
+    return 'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400';
+  }
+  return 'public, max-age=60, s-maxage=300, stale-while-revalidate=1800';
+}
 const NO_STORE_PREFIXES = [
   '/api/property-image',
   '/api/workspace',
@@ -438,6 +457,14 @@ export default {
       }
 
       if (url.pathname.startsWith('/api/')) {
+        const ua = request.headers.get('user-agent') || '';
+        if (ua && AGGRESSIVE_CRAWLER_RE.test(ua)) {
+          return jsonResponse(
+            { ok: false, error: 'aggressive_crawler_blocked' },
+            403,
+            { 'X-Vercel-Budget-Blocked': '1' },
+          );
+        }
         if (!env.ORIGIN_URL) {
           return jsonResponse({ error: 'Origin backend URL not configured' }, 503);
         }
@@ -497,7 +524,7 @@ export default {
             cloned.headers.delete('set-cookie');
             cloned.headers.delete('pragma');
             cloned.headers.delete('expires');
-            cloned.headers.set('Cache-Control', 'public, max-age=30, s-maxage=60, stale-while-revalidate=300');
+            cloned.headers.set('Cache-Control', getEdgeCacheControl(url.pathname, isPublicAerialImage));
             cloned.headers.set('X-Edge-Cache', 'MISS');
             if (request.method === 'HEAD') {
               safeWaitUntil(ctx, cache.put(cacheKey, cloned), 'edge_cache_put_failed', url.pathname);

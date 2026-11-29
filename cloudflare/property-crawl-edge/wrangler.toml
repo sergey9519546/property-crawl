@@ -12,6 +12,9 @@ CRONS_PAUSED = "0"
 binding = "VAULT"
 bucket_name = "property-crawl-vault"
 
+[browser]
+binding = "BROWSER"
+
 [[durable_objects.bindings]]
 name = "OPS_AGENT"
 class_name = "OperationsAgent"

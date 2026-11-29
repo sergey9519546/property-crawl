@@ -489,3 +489,80 @@ test('server/routes/scrapers caps next-slice default scraperTimeoutMs to 14000 o
   assert.equal(await runNextSlice({ VERCEL: '1' }), 14_000);
   assert.equal(await runNextSlice({}), 25_000);
 });
+
+test('Cloudflare Edge Workers Paid offload: binds BROWSER, blocks bulk crawlers at Edge, and caches GIS/enrich APIs with tiered TTLs', async () => {
+  const wranglerToml = fs.readFileSync(path.resolve('cloudflare/property-crawl-edge/wrangler.toml'), 'utf8');
+  assert.match(wranglerToml, /\[browser\]\s*\r?\nbinding = "BROWSER"/);
+
+  const prevFetch = globalThis.fetch;
+  const prevCaches = globalThis.caches;
+  const mockCache = createMockCache();
+  globalThis.caches = { default: mockCache };
+
+  let upstreamCalls = 0;
+  globalThis.fetch = async (url) => {
+    upstreamCalls += 1;
+    return new Response(JSON.stringify({ ok: true, url: String(url) }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  };
+
+  try {
+    const env = { ORIGIN_URL: 'https://property-crawl-api.vercel.app' };
+
+    const botRes = await worker.fetch(
+      new Request('https://edge.perfectproperty.bid/api/coverage', { headers: { 'user-agent': 'Bytespider/1.0' } }),
+      env,
+      createExecCtx(),
+    );
+    assert.equal(botRes.status, 403);
+    assert.equal(botRes.headers.get('X-Vercel-Budget-Blocked'), '1');
+    assert.equal(upstreamCalls, 0);
+
+    const ctxParcel = createExecCtx();
+    const parcelMiss = await worker.fetch(
+      new Request('https://edge.perfectproperty.bid/api/parcel-boundary?apn=123'),
+      env,
+      ctxParcel,
+    );
+    assert.equal(parcelMiss.status, 200);
+    assert.equal(parcelMiss.headers.get('X-Edge-Cache'), 'MISS');
+    assert.match(parcelMiss.headers.get('Cache-Control') || '', /s-maxage=3600/);
+    await ctxParcel.flush();
+    assert.equal(upstreamCalls, 1);
+
+    const parcelHit = await worker.fetch(
+      new Request('https://edge.perfectproperty.bid/api/parcel-boundary?apn=123'),
+      env,
+      createExecCtx(),
+    );
+    assert.equal(parcelHit.status, 200);
+    assert.equal(parcelHit.headers.get('X-Edge-Cache'), 'HIT');
+    assert.equal(upstreamCalls, 1);
+
+    const ctxEnrich = createExecCtx();
+    const enrichMiss = await worker.fetch(
+      new Request('https://edge.perfectproperty.bid/api/enrich?listingId=abc'),
+      env,
+      ctxEnrich,
+    );
+    assert.equal(enrichMiss.status, 200);
+    assert.equal(enrichMiss.headers.get('X-Edge-Cache'), 'MISS');
+    assert.match(enrichMiss.headers.get('Cache-Control') || '', /s-maxage=300/);
+    await ctxEnrich.flush();
+    assert.equal(upstreamCalls, 2);
+
+    const enrichHit = await worker.fetch(
+      new Request('https://edge.perfectproperty.bid/api/enrich?listingId=abc'),
+      env,
+      createExecCtx(),
+    );
+    assert.equal(enrichHit.status, 200);
+    assert.equal(enrichHit.headers.get('X-Edge-Cache'), 'HIT');
+    assert.equal(upstreamCalls, 2);
+  } finally {
+    globalThis.fetch = prevFetch;
+    globalThis.caches = prevCaches;
+  }
+});
