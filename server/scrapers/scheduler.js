@@ -829,7 +829,7 @@ class IngestionScheduler {
           let observationError = null;
           try {
             // Listing writes above are awaited before the observation boundary.
-            await this.onSourceRun(scraper.sourceKey, { listings: accepted, error: null, durationMs: latency, rejectedCount: rejectedForScraper, report, slice: isServerlessSlice, enableAssessorHarvest: options.enableAssessorHarvest, enableAssessorBackfill: options.enableAssessorBackfill });
+            await this.onSourceRun(scraper.sourceKey, { listings: accepted, error: null, durationMs: latency, rejectedCount: rejectedForScraper, report, slice: isServerlessSlice, sliceDeadlineAt: options.sliceDeadlineAt || null, enableAssessorHarvest: options.enableAssessorHarvest, enableAssessorBackfill: options.enableAssessorBackfill });
           } catch (error) {
             observationError = error.message;
             console.error('[Scheduler] Could not persist source history:', error.message);
@@ -925,7 +925,7 @@ class IngestionScheduler {
       console.log(`[Scheduler] Ingestion cycle finished. Ingested ${totalIngested} listings in ${duration}ms`);
       const result = { totalIngested, totalRejected, durationMs: duration, skipped: false, slice: isServerlessSlice, sourceResults, completeCycle, jobId: cycleContext?.jobId || options.jobId || null };
       if (!options.coordinatorManaged) {
-        try { await this.onCycleComplete(result, { ...cycleContext, completeCycle, slice: isServerlessSlice, trigger: options.trigger || 'scheduler', ...ownership, leaseGuard }); }
+        try { await this.onCycleComplete(result, { ...cycleContext, completeCycle, slice: isServerlessSlice, sliceDeadlineAt: options.sliceDeadlineAt || null, trigger: options.trigger || 'scheduler', ...ownership, leaseGuard }); }
         catch (error) { console.error('[Scheduler] Could not finalize collection job:', error.message); if(error?.code==='DISCOVERY_JOB_LEASE_LOST')throw error; }
       }
       return result;
@@ -1066,7 +1066,8 @@ const os = require('node:os');
         }
       }
     }
-    if (!run.error && run.listings.length) {
+    const hasSliceTime = (reserveMs = 2500) => !Number.isFinite(run.sliceDeadlineAt) || (Date.now() + reserveMs) < run.sliceDeadlineAt;
+    if (!run.error && run.listings.length && hasSliceTime(4000)) {
       const targetDb = (this && this.database) || scheduler?.database || db;
       if (typeof targetDb.reconcileDuplicateDockets === 'function') {
         try {
@@ -1118,7 +1119,7 @@ const os = require('node:os');
     // The route's write-through covers listings people evaluate; this fills
     // the rest the moment their evidence changes, so hunt sorting does not
     // wait on views. Best-effort and bounded per run.
-    if (observationResult?.snapshots && observationResult.snapshots.length) {
+    if (observationResult?.snapshots && observationResult.snapshots.length && hasSliceTime(3500)) {
       try {
         const { recomputeTriageForListings } = require('../db/observations-persistence');
         const advancedIds = new Set(observationResult.snapshots.map((snapshot) => snapshot.listingId));
@@ -1136,7 +1137,7 @@ const os = require('node:os');
     // "saved-search alerts" feature). This runs for the configured workspace
     // identity so that persisted alert_matches become visible via
     // /api/alerts/matches. Non-fatal: a failure here must never break ingestion.
-    if (Array.isArray(run.listings) && run.listings.length > 0) {
+    if (Array.isArray(run.listings) && run.listings.length > 0 && hasSliceTime(3000)) {
       try {
         const { runAlertsForUser } = require('../intelligence/alerts-runner');
         const { accountServiceFor } = require('../accounts/store');
@@ -1144,6 +1145,7 @@ const os = require('node:os');
         const userIds = new Set([`workspace:${wsId}`, ...(typeof db.listSavedSearchUserIds === 'function' ? await db.listSavedSearchUserIds() : [])]);
         const accounts = accountServiceFor(db);
         for (const userId of userIds) {
+          if (!hasSliceTime(2000)) break;
           // Members get saved-search alerts only while their subscription is active.
           const accountId = userId.startsWith('account:') ? userId.slice(8) : (userId.startsWith('acct_') ? userId : null);
           if (accountId && !(await accounts.get(accountId))?.entitled) continue;
@@ -1163,7 +1165,7 @@ const os = require('node:os');
     // are idempotent on (listing_id, source_observed_at), so re-running
     // the same scrape does not create duplicate history rows. Non-fatal
     // — a failure here must never break ingestion.
-    if (Array.isArray(run.listings) && run.listings.length > 0) {
+    if (Array.isArray(run.listings) && run.listings.length > 0 && hasSliceTime(2000)) {
       try {
         const recorded = await runBgDb(db, () => db.recordListingHistorySnapshots(run.listings));
         if (recorded > 0) {
@@ -1193,10 +1195,22 @@ scheduler.onCycleStart = async ({ jobId, trigger, sourceIds }) => {
   return { jobId: job.id, owner, leaseGuard: async()=>collectionCoordinator.store.renewClaim(job.id,owner,300) };
 };
 scheduler.onCycleComplete = async (result, context = {}) => {
+  const hasCycleTime = (reserveMs = 2500) => !Number.isFinite(context.sliceDeadlineAt) || (Date.now() + reserveMs) < context.sliceDeadlineAt;
   const id = context.jobId || result.jobId;
-  if (id) await collectionCoordinator.finalize(id, result, {owner:context.owner,leaseGuard:context.leaseGuard});
+  if (id) {
+    if (!hasCycleTime(3000)) {
+      await collectionCoordinator.store.update(id, {
+        status: 'completed',
+        completed: true,
+        result,
+        stage: { name: 'hunts', value: { status: 'skipped', reason: 'serverless_slice_budget' } },
+      }).catch(() => {});
+    } else {
+      await collectionCoordinator.finalize(id, result, { owner: context.owner, leaseGuard: context.leaseGuard });
+    }
+  }
   const ingestedCount = Number(result?.totalIngested ?? result?.accepted ?? 0);
-  if (db.isPg && typeof db.reconcileCrossSourceDuplicates === 'function' && ingestedCount > 0) {
+  if (db.isPg && typeof db.reconcileCrossSourceDuplicates === 'function' && ingestedCount > 0 && hasCycleTime(3000)) {
     try {
       await runBgDb(db, () => db.reconcileCrossSourceDuplicates());
     } catch (recErr) {

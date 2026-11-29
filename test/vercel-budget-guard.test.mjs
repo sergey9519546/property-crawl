@@ -453,7 +453,7 @@ test('OperationsAgent resetTodayUsage clears daily counter and subtracts it from
   assert.deepEqual(watchdog.buildLimitsPatch(['--reset-today']), { resetTodayUsage: true });
 });
 
-test('server/routes/scrapers caps next-slice default scraperTimeoutMs to 10000 on Vercel and keeps 25000 off Vercel', async () => {
+test('server/routes/scrapers caps next-slice default scraperTimeoutMs to 8000 on Vercel and keeps 25000 off Vercel', async () => {
   const { createScrapersHandler } = require('../server/routes/scrapers');
   const runNextSlice = async (envOverrides) => {
     let capturedOpts = null;
@@ -483,11 +483,15 @@ test('server/routes/scrapers caps next-slice default scraperTimeoutMs to 10000 o
       body: { action: 'next-slice' },
     }, res);
     assert.equal(res.statusCode, 200);
-    return capturedOpts?.scraperTimeoutMs;
+    return capturedOpts;
   };
 
-  assert.equal(await runNextSlice({ VERCEL: '1' }), 10_000);
-  assert.equal(await runNextSlice({}), 25_000);
+  const vercelOpts = await runNextSlice({ VERCEL: '1' });
+  assert.equal(vercelOpts?.scraperTimeoutMs, 8_000);
+  assert.ok(Number.isFinite(vercelOpts?.sliceDeadlineAt) && vercelOpts.sliceDeadlineAt > Date.now());
+  const localOpts = await runNextSlice({});
+  assert.equal(localOpts?.scraperTimeoutMs, 25_000);
+  assert.equal(localOpts?.sliceDeadlineAt, undefined);
 });
 
 test('Cloudflare Edge Workers Paid offload: binds BROWSER, blocks bulk crawlers at Edge, and caches GIS/enrich APIs with tiered TTLs', async () => {
