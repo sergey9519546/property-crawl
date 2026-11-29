@@ -398,6 +398,10 @@ export default {
     }
   },
   async scheduled(controller, env, ctx) {
+    if (String(env?.CRONS_PAUSED || '').trim() === '1') {
+      console.warn(JSON.stringify({ event: 'edge_cron_skipped', reason: 'crons_paused', cron: controller?.cron || null }));
+      return;
+    }
     const token = String(env?.SCRAPER_ADMIN_TOKEN || env?.PROPERTY_OPERATOR_SECRET || '').trim();
     if (!token) {
       console.warn(JSON.stringify({ event: 'edge_cron_skipped', reason: 'missing_scraper_admin_token', cron: controller?.cron || null }));

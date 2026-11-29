@@ -202,6 +202,13 @@ export class OperationsAgent {
         last_error TEXT,
         created_at TEXT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS op_breaker (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        status INTEGER,
+        reason TEXT,
+        paused_until INTEGER NOT NULL,
+        alerted_at TEXT
+      );
     `);
     this._schemaReady = true;
   }
@@ -235,6 +242,24 @@ export class OperationsAgent {
     }
   }
 
+  getCircuitBreakerState(now = Date.now()) {
+    this.ensureSchema();
+    const rows = this.sql.exec(
+      `SELECT status, reason, paused_until, alerted_at FROM op_breaker WHERE id = 1`,
+    ).toArray();
+    const row = rows?.[0];
+    if (!row || Number(row.paused_until) <= now) {
+      return { open: false, status: null, reason: null, pausedUntil: null };
+    }
+    return {
+      open: true,
+      status: Number.isFinite(Number(row.status)) ? Number(row.status) : null,
+      reason: row.reason || null,
+      pausedUntil: Number(row.paused_until),
+      alertedAt: row.alerted_at || null,
+    };
+  }
+
   async fetch(request) {
     this.ensureSchema();
     const url = new URL(request.url);
@@ -253,6 +278,7 @@ export class OperationsAgent {
         pendingCount: pendingRetries.length,
         pendingRetries,
         recentRuns,
+        circuitBreaker: this.getCircuitBreakerState(),
       });
     }
 
@@ -269,10 +295,23 @@ export class OperationsAgent {
         return agentJson({ ok: false, error: 'Missing action' }, 400);
       }
 
+      const breaker = this.getCircuitBreakerState();
+      if (breaker.open) {
+        return agentJson({
+          ok: false,
+          circuitBreakerOpen: true,
+          action,
+          status: breaker.status,
+          reason: breaker.reason,
+          pausedUntil: breaker.pausedUntil,
+        }, 503);
+      }
+
       const result = await callUpstreamScraperRun(this.env, payload, 'Authorization');
       this.recordRun({ action, status: result.status, ok: result.ok, attempt: 1, error: result.error, body: result.body });
 
       if (result.ok) {
+        this.sql.exec(`DELETE FROM op_breaker WHERE id = 1`);
         if (action === 'prune' && this.env?.RESEND_API_KEY && this.env?.OPERATOR_EMAIL) {
           try {
             const apiOrigin = String(this.env?.API_ORIGIN || this.env?.ORIGIN_URL || DEFAULT_API_ORIGIN).replace(/\/+$/, '');
@@ -319,6 +358,38 @@ export class OperationsAgent {
         );
         await this.scheduleNextAlarm();
         return agentJson({ ok: false, queuedForRetry: true, action, status: result.status, nextRunAt }, 202);
+      }
+
+      const isBillingDisabled = result.status === 402 || /DEPLOYMENT_DISABLED/i.test(String(result.body || ''));
+      if (isBillingDisabled) {
+        const cooldownMs = Math.max(60_000, Number(this.env?.OPS_BREAKER_402_MS) || 60 * 60_000);
+        const pausedUntil = Date.now() + cooldownMs;
+        const reason = result.status === 402 ? 'upstream_402_payment_required' : 'upstream_deployment_disabled';
+        this.sql.exec(
+          `INSERT OR REPLACE INTO op_breaker (id, status, reason, paused_until, alerted_at)
+           VALUES (1, ?, ?, ?, ?)`,
+          result.status || 402,
+          reason,
+          pausedUntil,
+          new Date().toISOString(),
+        );
+        await notifyOperatorFailure(this.env, action, {
+          status: result.status,
+          circuitBreakerTripped: true,
+          pausedUntil,
+          reason,
+          error: result.error,
+          body: result.body,
+        });
+        return agentJson({
+          ok: false,
+          queuedForRetry: false,
+          circuitBreakerTripped: true,
+          pausedUntil,
+          action,
+          status: result.status,
+          error: result.error,
+        }, 503);
       }
 
       await notifyOperatorFailure(this.env, action, { status: result.status, error: result.error, body: result.body });

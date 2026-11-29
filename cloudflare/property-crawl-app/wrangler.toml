@@ -1,0 +1,52 @@
+# Cloudflare Workers Paid ($5/mo) + Cloudflare Containers configuration
+# Hosts BOTH the Next.js 16 canonical UI and the internal Node listing API from
+# ../../Dockerfile.production (scripts/start-production.js: UI 0.0.0.0:3000, API 127.0.0.1:3002).
+#
+# Cutover runbook: docs/PRODUCTION_DEPLOYMENT_HANDOFF.md Section 3c.
+# Requirements:
+#   1. Upgrade Cloudflare account to Workers Paid ($5/mo) in Cloudflare Dashboard.
+#   2. Start Docker Desktop locally (Wrangler builds linux/amd64 from ../../Dockerfile.production).
+#   3. cd cloudflare/property-crawl-app && npm install && npx wrangler login
+#   4. Configure runtime secrets via `npx wrangler secret put <NAME>` (never commit live secrets).
+#   5. npx wrangler deploy
+
+name = "property-crawl-app"
+main = "src/index.js"
+compatibility_date = "2026-01-10"
+compatibility_flags = ["nodejs_compat"]
+
+[[containers]]
+class_name = "PropertyCrawlContainer"
+image = "../../Dockerfile.production"
+instance_type = "standard-1"
+max_instances = 3
+
+[[durable_objects.bindings]]
+name = "PROPERTY_CRAWL_CONTAINER"
+class_name = "PropertyCrawlContainer"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["PropertyCrawlContainer"]
+
+[vars]
+NODE_ENV = "production"
+HOSTNAME = "0.0.0.0"
+PORT = "3000"
+TRUSTED_PROXY_COUNT = "1"
+REQUIRE_DURABLE_VAULT = "1"
+SCRAPER_BACKGROUND_ENABLED = "0"
+PUBLIC_APP_ORIGIN = "https://perfectproperty.bid"
+CORS_ALLOWED_ORIGINS = "https://perfectproperty.bid,https://www.perfectproperty.bid,https://edge.perfectproperty.bid"
+AI_BUDGET_LIMIT_USD = "5.00"
+
+# Uncomment after verifying https://property-crawl-app.<subdomain>.workers.dev/api/health
+# and removing the old Vercel CNAME records for perfectproperty.bid / www.perfectproperty.bid:
+#
+# [[routes]]
+# pattern = "perfectproperty.bid"
+# custom_domain = true
+#
+# [[routes]]
+# pattern = "www.perfectproperty.bid"
+# custom_domain = true

@@ -768,3 +768,71 @@ test('agents.js: EmailNoticeAgent crash-recovery alarm includes attempts >= 0 an
   assert.match(agentsSrc, /WHERE attempts >= 0 AND next_run_at <= \?/);
   assert.match(agentsSrc, /timeoutMs:\s*25000/);
 });
+
+test('OperationsAgent trips a 402 billing circuit-breaker without retrying and CRONS_PAUSED=1 skips scheduled dispatch', async () => {
+  const prevFetch = globalThis.fetch;
+  let upstreamHits = 0;
+  let alertHits = 0;
+  globalThis.fetch = async (url) => {
+    if (String(url).includes('hooks.example.test')) {
+      alertHits += 1;
+      return new Response('alerted', { status: 200 });
+    }
+    upstreamHits += 1;
+    return new Response('Payment required DEPLOYMENT_DISABLED', { status: 402 });
+  };
+
+  try {
+    const doCtx = createDurableObjectCtx();
+    const env = {
+      API_ORIGIN: 'https://property-crawl-api.vercel.app',
+      SCRAPER_ADMIN_TOKEN: 'op-secret',
+      ALERT_WEBHOOK_URL: 'https://hooks.example.test/alert',
+    };
+    const opsAgent = new OperationsAgent(doCtx, env);
+    env.OPS_AGENT = createNamespace(opsAgent);
+
+    // Emergency kill-switch skips scheduled dispatch cleanly
+    const pausedCtx = createCtx();
+    await worker.scheduled({ cron: '*/30 * * * *' }, { ...env, CRONS_PAUSED: '1' }, pausedCtx);
+    await pausedCtx.flush();
+    assert.equal(upstreamHits, 0);
+
+    // First 402 trips breaker, alerts once, and queues zero retries
+    const firstCtx = createCtx();
+    await worker.scheduled({ cron: '*/30 * * * *' }, env, firstCtx);
+    await firstCtx.flush();
+    assert.equal(upstreamHits, 1);
+    assert.equal(alertHits, 1);
+    assert.equal(doCtx.db.prepare('SELECT COUNT(*) AS c FROM op_retry_queue').get().c, 0);
+
+    // Subsequent dispatch while breaker is open skips upstream and does not spam alerts
+    const secondRes = await opsAgent.fetch(new Request('https://internal/dispatch', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'next-slice', payload: { action: 'next-slice' } }),
+    }));
+    assert.equal(secondRes.status, 503);
+    const secondJson = await secondRes.json();
+    assert.equal(secondJson.circuitBreakerOpen, true);
+    assert.equal(upstreamHits, 1);
+    assert.equal(alertHits, 1);
+
+    const status = await (await worker.fetch(
+      new Request('https://edge.perfectproperty.bid/agents/operations/status', {
+        headers: { Authorization: 'Bearer op-secret' },
+      }),
+      env,
+      createCtx(),
+    )).json();
+    assert.equal(status.circuitBreaker?.open, true);
+    assert.equal(status.circuitBreaker?.status, 402);
+
+    // wrangler.toml no longer hammers upstream every 5 minutes
+    const wranglerToml = fs.readFileSync(path.resolve('cloudflare/property-crawl-edge/wrangler.toml'), 'utf8');
+    assert.doesNotMatch(wranglerToml, /"\*\/5 \* \* \* \*"/);
+    assert.match(wranglerToml, /"\*\/30 \* \* \* \*"/);
+  } finally {
+    globalThis.fetch = prevFetch;
+  }
+});

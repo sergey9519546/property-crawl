@@ -115,3 +115,56 @@ test('Next scraper proxy routes accept and forward x-scraper-admin-token for Clo
   assert.match(actionRoute, /x-scraper-admin-token/i, 'src/app/api/scrapers/[action]/route.ts must recognize x-scraper-admin-token');
   assert.match(proxyLib, /x-scraper-admin-token/i, 'src/lib/property-api.ts must forward x-scraper-admin-token');
 });
+
+test('cloudflare/property-crawl-app defines a hardened Workers Paid Container config targeting Dockerfile.production', async () => {
+  const wranglerToml = read('cloudflare/property-crawl-app/wrangler.toml');
+  const pkg = JSON.parse(read('cloudflare/property-crawl-app/package.json'));
+  const entry = read('cloudflare/property-crawl-app/src/index.js');
+
+  assert.match(wranglerToml, /name\s*=\s*"property-crawl-app"/);
+  assert.match(wranglerToml, /\[\[containers\]\]/);
+  assert.match(wranglerToml, /class_name\s*=\s*"PropertyCrawlContainer"/);
+  assert.match(wranglerToml, /image\s*=\s*"\.\.\/\.\.\/Dockerfile\.production"/);
+  assert.match(wranglerToml, /instance_type\s*=\s*"standard-1"/);
+  assert.match(wranglerToml, /new_sqlite_classes\s*=\s*\["PropertyCrawlContainer"\]/);
+  assert.doesNotMatch(wranglerToml, /postgres(?:ql)?:\/\/[^:\s]+:[^@\s]+@/);
+  assert.doesNotMatch(wranglerToml, /\bsk_live_[A-Za-z0-9]+/);
+
+  assert.ok(pkg.dependencies?.['@cloudflare/containers'], 'package.json must declare @cloudflare/containers');
+  assert.match(entry, /extends Container/);
+  assert.match(entry, /\/_cf-container\/health/);
+  assert.match(entry, /getContainer\(/);
+
+  const {
+    CONTAINER_DEFAULTS,
+    FORWARDED_ENV_KEYS,
+    buildContainerEnvVars,
+    buildForwardedRequest,
+  } = await import('../cloudflare/property-crawl-app/src/container-config.js');
+
+  assert.equal(CONTAINER_DEFAULTS.defaultPort, 3000);
+  assert.equal(CONTAINER_DEFAULTS.sleepAfter, '10m');
+  assert.equal(FORWARDED_ENV_KEYS.includes('PROPERTY_API_URL'), false, 'PROPERTY_API_URL must stay unset so start-production.js binds 127.0.0.1:3002');
+
+  const envVars = buildContainerEnvVars({
+    DATABASE_URL: 'postgres://user:pass@db.example:6543/postgres',
+    SCRAPER_ADMIN_TOKEN: 'admin-tok',
+    PROPERTY_API_URL: 'https://should-not-pass.example',
+    UNRELATED_HOST_SECRET: 'must-be-dropped',
+    EMPTY_VAR: '   ',
+  });
+  assert.equal(envVars.PORT, '3000');
+  assert.equal(envVars.HOSTNAME, '0.0.0.0');
+  assert.equal(envVars.DATABASE_URL, 'postgres://user:pass@db.example:6543/postgres');
+  assert.equal(envVars.SCRAPER_ADMIN_TOKEN, 'admin-tok');
+  assert.equal('PROPERTY_API_URL' in envVars, false);
+  assert.equal('UNRELATED_HOST_SECRET' in envVars, false);
+  assert.equal('EMPTY_VAR' in envVars, false);
+
+  const forwarded = buildForwardedRequest(new Request('https://perfectproperty.bid/listings', {
+    headers: { 'cf-connecting-ip': '203.0.113.42' },
+  }));
+  assert.equal(forwarded.headers.get('x-pp-client-ip'), '203.0.113.42');
+  assert.equal(forwarded.headers.get('x-forwarded-for'), '203.0.113.42');
+  assert.equal(forwarded.headers.get('x-forwarded-proto'), 'https');
+});

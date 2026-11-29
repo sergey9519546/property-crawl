@@ -1,0 +1,18 @@
+{
+  "name": "property-crawl-app-cf-container",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Cloudflare Workers Paid + Containers host for PerfectProperty (Dockerfile.production: Next.js 16 UI + Node listing API)",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "tail": "wrangler tail"
+  },
+  "dependencies": {
+    "@cloudflare/containers": "^0.3.0"
+  },
+  "devDependencies": {
+    "wrangler": "^4.19.0"
+  }
+}

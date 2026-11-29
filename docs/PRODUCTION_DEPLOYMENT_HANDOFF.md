@@ -132,6 +132,32 @@ When migrating off Vercel (or running outside Vercel serverless limits), the rep
      ```
    - Next.js `/api/scrapers/run` forwards `Authorization: Bearer`, `x-scraper-token`, `x-scraper-admin-token`, and `x-edge-secret` directly to the internal API so both `OperationsAgent` crons and `EmailNoticeAgent` (`notices@perfectproperty.bid`) continue working without modification.
 
+### 3c. 100% Cloudflare Cutover (Workers Paid `$5/mo` + Cloudflare Containers)
+
+To move **all** PerfectProperty surfaces off Vercel permanently onto your existing Cloudflare account (`perfectproperty.bid` zone + `property-crawl-vault` R2 + `property-crawl-edge` Worker), use the dedicated Cloudflare Containers host package in `cloudflare/property-crawl-app/`:
+
+1. **Prerequisites (one-time owner actions)**:
+   - Upgrade Cloudflare account `studiodotmgmt@gmail.com` to **Workers Paid (`$5/mo`)** in Cloudflare Dashboard -> **Workers & Pages -> Plans** (unlocks Cloudflare Containers + commercial use + 5-min cron CPU).
+   - Start **Docker Desktop** locally so Wrangler can build `../../Dockerfile.production` for `linux/amd64`.
+2. **Install & Authenticate**:
+   ```bash
+   cd cloudflare/property-crawl-app
+   npm install
+   npx wrangler login
+   ```
+3. **Upload Runtime Secrets (never commit live values)**:
+   - Push `DATABASE_URL`, `EDGE_SHARED_SECRET`, `SCRAPER_ADMIN_TOKEN`, `WORKSPACE_SESSION_SECRET`, `R2_BUCKET`, `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` (plus optional `RESEND_*`, `STRIPE_*`, `GOOGLE_MAPS_API_KEY`, `COURTLISTENER_API_KEY`, `SENTRY_DSN`) via `npx wrangler secret put <KEY>` or `npx wrangler secret bulk <local-json-file>`.
+   - Leave `PROPERTY_API_URL` unset — `cloudflare/property-crawl-app/src/container-config.js` intentionally omits it so `scripts/start-production.js` binds the internal API at `127.0.0.1:3002`.
+4. **Build, Deploy & Smoke-Test**:
+   ```bash
+   npx wrangler deploy
+   curl -fsS "https://property-crawl-app.studiodotmgmt.workers.dev/_cf-container/health"
+   curl -fsS "https://property-crawl-app.studiodotmgmt.workers.dev/api/health"
+   ```
+5. **Cut Over Custom Domain & Re-Enable Edge Crons**:
+   - Remove the old Vercel CNAME records for `perfectproperty.bid` and `www.perfectproperty.bid` in Cloudflare DNS, uncomment the `[[routes]]` (`custom_domain = true`) block in `cloudflare/property-crawl-app/wrangler.toml`, and re-run `npx wrangler deploy`.
+   - Point `ORIGIN_URL` and `API_ORIGIN` in `cloudflare/property-crawl-edge/wrangler.toml` to `https://perfectproperty.bid` (with the throttled `*/30 * * * *` slice cadence and HTTP `402` circuit-breaker in `agents.js`) and deploy `cloudflare/property-crawl-edge`.
+
 ---
 
 ## 4. Supabase PostgreSQL Persistence & Migration Sequence

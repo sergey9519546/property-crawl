@@ -24,4 +24,4 @@ tag = "v1"
 new_sqlite_classes = ["OperationsAgent", "EmailNoticeAgent"]
 
 [triggers]
-crons = ["*/5 * * * *", "29 * * * *", "11 */2 * * *", "17 */6 * * *", "41 */6 * * *"]
+crons = ["*/30 * * * *", "29 * * * *", "11 */2 * * *", "17 */6 * * *", "41 */6 * * *"]
