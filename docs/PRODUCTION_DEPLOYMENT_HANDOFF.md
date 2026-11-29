@@ -95,6 +95,43 @@ Configure in `cloudflare/property-crawl-edge/wrangler.toml` (`[vars]` + `[[r2_bu
    - `.github/workflows/deploy.yml` deploys `property-crawl-api` (`node scripts/deploy-vercel-api.js --deploy` when `VERCEL_TOKEN` is set) and `cloudflare/property-crawl-edge` (`npx --yes wrangler deploy` when `CLOUDFLARE_API_TOKEN` is set), then runs post-deploy smoke checks across `DEPLOY_SMOKE_URL` (`https://property-crawl-api.vercel.app/api/health`), `UI_SMOKE_URL` (`https://perfectproperty.bid/`), and `EDGE_SMOKE_URL` (`https://edge.perfectproperty.bid/health`).
    - `.github/workflows/db-backup.yml` runs daily (`17 8 * * *` UTC) and via `workflow_dispatch`, installing `postgresql-client-17` (PGDG) to match Supabase PostgreSQL 17 and executing `node scripts/export-hosted-backup.js --upload-r2` (`DATABASE_DIRECT_URL` or Supavisor `DATABASE_URL` auto-converted from `:6543` to `:5432`) to create a custom-format `pg_dump -Fc`, verify it via `pg_restore --list` and SHA-256 manifest, and upload both artifacts to Cloudflare R2 (`backups/postgres/<YYYY-MM-DD>/` using `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ENDPOINT`).
 
+### 3b. Single-Container Hosting Cutover (Railway & Google Cloud Run)
+
+When migrating off Vercel (or running outside Vercel serverless limits), the repository ships a single-container runtime (`Dockerfile.production`) that runs **both** the Next.js 16 canonical UI (`0.0.0.0:$PORT`) and the internal Node listing API (`127.0.0.1:$PORT+2`, e.g. `3000 -> 3002` or Cloud Run `8080 -> 8082`) via `scripts/start-production.js`, with `PROPERTY_API_URL` automatically pinned to `http://127.0.0.1:$INTERNAL_API_PORT`.
+
+1. **Option A — Railway (`railway.toml` -> `Dockerfile.production`)**:
+   - `railway.toml` configures `builder = "DOCKERFILE"`, `dockerfilePath = "Dockerfile.production"`, `healthcheckPath = "/api/health"`, `healthcheckTimeout = 120`, and `ON_FAILURE` restarts.
+   - Cutover sequence:
+     ```bash
+     railway login
+     railway init
+     # Set required env vars in Railway Variables (DATABASE_URL, EDGE_SHARED_SECRET,
+     # SCRAPER_ADMIN_TOKEN, WORKSPACE_SESSION_SECRET, PUBLIC_APP_ORIGIN,
+     # CORS_ALLOWED_ORIGINS, TRUSTED_PROXY_COUNT=1, REQUIRE_DURABLE_VAULT=1, R2_*).
+     # Leave PROPERTY_API_URL unset so scripts/start-production.js binds 127.0.0.1:$PORT+2.
+     railway up
+     ```
+   - Attach custom domain `perfectproperty.bid` in Railway **Settings -> Networking -> Custom Domains**, then update Cloudflare DNS (`CNAME`) to the Railway target.
+
+2. **Option B — Google Cloud Run (`deploy/cloudrun-service.yaml` -> `Dockerfile.production`)**:
+   - `deploy/cloudrun-service.yaml` defines a Knative `Service` (`PORT=8080`, internal API `127.0.0.1:8082`, `2Gi` RAM / `1` vCPU, `timeoutSeconds: 300`, `/api/health` startup & liveness probes, `secretKeyRef` bindings for Secret Manager).
+   - Cutover sequence (after enabling GCP Billing + Artifact Registry + Cloud Run APIs):
+     ```bash
+     # 1. Build and push image from Dockerfile.production
+     gcloud builds submit --tag REGION-docker.pkg.dev/PROJECT_ID/property-crawl/app:latest \
+       --dockerfile=Dockerfile.production .
+     # 2. Populate Secret Manager secrets referenced in deploy/cloudrun-service.yaml,
+     #    replace PROJECT_ID/REGION placeholders, then deploy:
+     gcloud run services replace deploy/cloudrun-service.yaml --region REGION
+     ```
+
+3. **Cloudflare Edge Worker (`edge.perfectproperty.bid`) Cutover**:
+   - Update `ORIGIN_URL` and `API_ORIGIN` in `cloudflare/property-crawl-edge/wrangler.toml` from `https://property-crawl-api.vercel.app` to the new container origin (e.g. `https://perfectproperty.bid` or the Railway/Cloud Run service URL) and deploy:
+     ```bash
+     cd cloudflare/property-crawl-edge && npx wrangler deploy
+     ```
+   - Next.js `/api/scrapers/run` forwards `Authorization: Bearer`, `x-scraper-token`, `x-scraper-admin-token`, and `x-edge-secret` directly to the internal API so both `OperationsAgent` crons and `EmailNoticeAgent` (`notices@perfectproperty.bid`) continue working without modification.
+
 ---
 
 ## 4. Supabase PostgreSQL Persistence & Migration Sequence

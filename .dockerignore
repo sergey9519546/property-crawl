@@ -4,6 +4,7 @@ npm-debug.log*
 .gitignore
 .kilo/
 .agents/
+.vercel/
 audit/
 scratch/
 test/
@@ -14,6 +15,10 @@ test_output/
 test-results/
 playwright-report/
 artifacts/
+reports/
+cloudflare/
+docs/
+tmp/
 .cache/
 .secrets/
 .env
@@ -26,4 +31,5 @@ artifacts/
 *.err
 *.tsbuildinfo
 *.tar
+*.dump
 .github/

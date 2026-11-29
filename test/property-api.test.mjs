@@ -305,3 +305,34 @@ test('BE-05 App Router database fallbacks guard NEXT_RUNTIME=edge cleanly', asyn
     assert.match(src, /NEXT_RUNTIME\s*[!=]==\s*["']edge["']/, `${rel} must guard @server/db/client against edge runtime`);
   }
 });
+
+test('proxyPropertyApi forwards x-scraper-admin-token on /api/scrapers/run without leaking it to other routes', async () => {
+  const seen = [];
+  const fetchImpl = async (url, options) => {
+    seen.push({ url, token: options.headers.get('x-scraper-admin-token') });
+    return Response.json({ ok: true });
+  };
+
+  await proxyPropertyApi(
+    new Request('https://app.example/api/scrapers/run', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-scraper-admin-token': 'edge-email-token',
+      },
+      body: JSON.stringify({ action: 'email-ingest' }),
+    }),
+    { apiUrl: 'http://127.0.0.1:8082', fetchImpl },
+  );
+  assert.equal(seen[0].url, 'http://127.0.0.1:8082/api/scrapers/run');
+  assert.equal(seen[0].token, 'edge-email-token');
+
+  await proxyPropertyApi(
+    new Request('https://app.example/api/listings', {
+      headers: { 'x-scraper-admin-token': 'should-not-forward' },
+    }),
+    { apiUrl: 'http://127.0.0.1:8082', fetchImpl },
+  );
+  assert.equal(seen[1].url, 'http://127.0.0.1:8082/api/listings');
+  assert.equal(seen[1].token, null);
+});

@@ -1,0 +1,21 @@
+# Railway single-container production configuration for Property-Crawl (PerfectProperty).
+# Builds Next.js 16 canonical UI + Node listing API from Dockerfile.production and
+# starts both via scripts/start-production.js (binding public UI to 0.0.0.0:$PORT
+# and internal API to 127.0.0.1:$PORT+2).
+#
+# Quick cutover:
+#   railway login
+#   railway init
+#   railway up
+# See docs/PRODUCTION_DEPLOYMENT_HANDOFF.md for required environment variables and
+# Cloudflare Worker (edge.perfectproperty.bid) ORIGIN_URL/API_ORIGIN cutover steps.
+
+[build]
+builder = "DOCKERFILE"
+dockerfilePath = "Dockerfile.production"
+
+[deploy]
+healthcheckPath = "/api/health"
+healthcheckTimeout = 120
+restartPolicyType = "ON_FAILURE"
+restartPolicyMaxRetries = 5

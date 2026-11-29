@@ -111,7 +111,7 @@ export async function proxyPropertyApi(request: Request, dependencies: {
   }
   let body: Uint8Array | undefined;
   if (url.pathname.startsWith("/api/scrapers")) {
-    for (const name of ["x-scraper-token", "x-async"]) {
+    for (const name of ["x-scraper-admin-token", "x-scraper-token", "x-async"]) {
       const value = request.headers.get(name);
       if (value) headers.set(name, value);
     }
