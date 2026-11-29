@@ -159,13 +159,29 @@ export default async function TermsPage() {
         {/* Section 6 */}
         <section className="space-y-3 border-t border-line pt-6">
           <h2 className="text-lg font-bold text-ink">
-            6. Limitation of Liability
+            6. Subscriptions, Recurring Billing, Cancellation & Refunds
+          </h2>
+          <p>
+            Paid memberships renew automatically on a monthly billing cycle via Stripe until canceled. You may cancel
+            or manage your subscription at any time from the Billing Portal in your <Link href="/account" className="text-ink font-semibold underline">Account</Link> page;
+            cancellation stops future renewals and remains effective through the end of the current paid billing period.
+            Partial-period refunds are not provided except where required by applicable law.
+          </p>
+        </section>
+
+        {/* Section 7 */}
+        <section className="space-y-3 border-t border-line pt-6">
+          <h2 className="text-lg font-bold text-ink">
+            7. Limitation of Liability & Governing Law
           </h2>
           <p>
             To the maximum extent permitted by applicable law, PerfectProperty and its operators shall not be liable
             for any direct, indirect, incidental, punitive, or consequential damages, including loss of profits,
             bid deposits, purchase funds, or opportunity costs arising from errors, omissions, title defects, or auction
             adjournments in aggregated public listings.
+          </p>
+          <p>
+            These Terms are governed by the laws of the State of California, without regard to conflict-of-law principles.
           </p>
         </section>
       </div>

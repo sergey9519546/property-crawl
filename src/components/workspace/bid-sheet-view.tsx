@@ -20,6 +20,7 @@ import { readUnderwriteScenario, writeUnderwriteScenario, syncScenarioToDealFile
 import { displayDate, displayMoney, knownNumber, positiveNumber } from "@/lib/listing-display";
 import { sourceDisplayText } from "@/lib/source-display";
 import { useLocale } from "@/components/i18n/locale-provider";
+import { useWorkspaceSession } from "@/components/workspace/workspace-shell";
 import type { PropertyListing } from "@/components/terminal/property-data";
 
 const SCENARIO_V1_PREFIX = "pp:underwrite-scenario:v1:";
@@ -113,6 +114,7 @@ function publishedValuationRange(listing: PropertyListing, notPublishedLabel: st
 export function BidSheetView() {
   const { messages } = useLocale();
   const bs = messages.bidSheetPage;
+  const session = useWorkspaceSession();
   const [apiVerifying, setApiVerifying] = React.useState<boolean>(false);
   const [apiVerifyNote, setApiVerifyNote] = React.useState<string | null>(null);
   const [apiVerifyError, setApiVerifyError] = React.useState<string | null>(null);
@@ -150,7 +152,7 @@ export function BidSheetView() {
     }, 350);
     return () => window.clearTimeout(timer);
   }, [manualWalkAwayBids]);
-  const [availableCapitalInput, setAvailableCapitalInput] = React.useState<string>("150000");
+  const [availableCapitalInput, setAvailableCapitalInput] = React.useState<string>("");
   const [loading, setLoading] = React.useState<boolean>(true);
   const [loadError, setLoadError] = React.useState<string | null>(null);
   const [missingIds, setMissingIds] = React.useState<string[]>([]);
@@ -166,18 +168,20 @@ export function BidSheetView() {
       const deviceIds = readDeviceWatchlistIds();
 
       let serverIds: string[] = [];
-      try {
-        const alertsRes = await fetch("/api/alerts", {
-          cache: "no-store",
-          credentials: "same-origin",
-          signal: typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(4_000) : undefined,
-        });
-        if (alertsRes.ok) {
-          const alertsPayload = await alertsRes.json().catch(() => ({}));
-          serverIds = extractAlertDealIds(alertsPayload);
+      if (session.memberTools || session.authenticated) {
+        try {
+          const alertsRes = await fetch("/api/alerts", {
+            cache: "no-store",
+            credentials: "same-origin",
+            signal: typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(4_000) : undefined,
+          });
+          if (alertsRes.ok) {
+            const alertsPayload = await alertsRes.json().catch(() => ({}));
+            serverIds = extractAlertDealIds(alertsPayload);
+          }
+        } catch {
+          // Guest or offline session: continue with device watchlist
         }
-      } catch {
-        // Guest or offline session: continue with device watchlist
       }
 
       const watchlistIds = Array.from(new Set([...(overrideIds ?? []), ...deviceIds, ...serverIds]));
@@ -230,7 +234,7 @@ export function BidSheetView() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [session.memberTools, session.authenticated]);
 
   React.useEffect(() => {
     void loadBidSheet();

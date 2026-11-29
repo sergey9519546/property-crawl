@@ -469,15 +469,20 @@ export function DiscoveryWorkbench({ initialPayload = null }: { initialPayload?:
       if (requestRef.current?.id === request.id) setLoading(false);
     }
   }, [filters, cursor, requestKey, setCursor]);
+  const initialRequestKeyRef = React.useRef<string | null>(initialPayload ? requestKey : null);
+  const skippedInitialFetchRef = React.useRef(false);
   React.useEffect(() => {
-    // Always revalidate on mount so client route state stays live.
+    if (!skippedInitialFetchRef.current && initialRequestKeyRef.current === requestKey) {
+      skippedInitialFetchRef.current = true;
+      return;
+    }
     const delay = filters.q ? 250 : 0;
     const timer = window.setTimeout(() => void refresh(), delay);
     return () => {
       window.clearTimeout(timer);
       requestRef.current?.controller.abort();
     };
-  }, [refresh, filters.q, filters.view]);
+  }, [refresh, requestKey, filters.q, filters.view]);
   React.useEffect(() => {
     if (!session.memberTools) {
       const readLocalSaved = () => {

@@ -151,18 +151,9 @@ export function Hero() {
       return;
     }
 
-    window.dispatchEvent(
-      new CustomEvent("perfectproperty:search", {
-        detail: {
-          query,
-          scope: matchedSuggestion?.kind || "search",
-          ...(state && /^[A-Z]{2}$/i.test(state) ? { state: state.toUpperCase() } : {}),
-        },
-      }),
-    );
-    window.location.hash = "live-feed";
     setSuggestionsOpen(false);
-    setStatus(`Showing listings for ${label}.`);
+    setStatus(`Opening listings for ${label}.`);
+    window.location.assign(listingsHref);
   };
 
   return (
@@ -394,16 +385,9 @@ export function Hero() {
           <motion.button
             type="button"
             onClick={() => {
-              const sampleMarket: MarketSuggestion = {
-                id: "city:Cleveland:OH",
-                label: "Cleveland, OH",
-                query: "Cleveland",
-                kind: "city",
-                description: "City market",
-              };
-              setUrl(sampleMarket.label);
-              setSelectedMarket(sampleMarket);
-              setStatus("Cleveland, OH selected. Select Search market to see listings.");
+              setUrl("Cleveland, OH");
+              setStatus("Opening Cleveland, OH listings.");
+              window.location.assign("/listings?q=Cleveland&state=OH");
             }}
             initial={{ opacity: 1, y: -4 }}
             animate={{ opacity: 1, y: 0 }}

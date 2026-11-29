@@ -86,9 +86,12 @@ async function deliverLoginMail(params: {
 
 export async function POST(request: Request) {
   if (!workspaceMutationAllowed(request)) return Response.json({ error: "Same-origin request required" }, { status: 403, headers });
-  let body: { email?: unknown };
+  let body: { email?: unknown; returnTo?: unknown; tier?: unknown };
   try { body = await request.json(); } catch { return Response.json({ error: "Invalid JSON body" }, { status: 400, headers }); }
   const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+  const rawReturnTo = typeof body.returnTo === "string" ? body.returnTo.trim() : "";
+  const safeReturnTo = rawReturnTo && rawReturnTo.length <= 200 && rawReturnTo.startsWith("/") && !rawReturnTo.startsWith("//") && !/[\r\n]/.test(rawReturnTo) ? rawReturnTo : "";
+  const safeTier = body.tier === "pro" || body.tier === "desk" ? body.tier : "";
   if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return Response.json({ error: "A valid email is required" }, { status: 400, headers });
   }
@@ -105,7 +108,10 @@ export async function POST(request: Request) {
   if (!issued.ok || !issued.data.token) {
     return Response.json({ error: issued.data.error || "Sign-in is unavailable right now" }, { status: issued.status === 400 ? 400 : 503, headers });
   }
-  const link = `${origin}/account/verify?token=${encodeURIComponent(issued.data.token)}`;
+  const verifyParams = new URLSearchParams({ token: issued.data.token });
+  if (safeReturnTo) verifyParams.set("returnTo", safeReturnTo);
+  if (safeTier) verifyParams.set("tier", safeTier);
+  const link = `${origin}/account/verify?${verifyParams.toString()}`;
   const mail = await deliverLoginMail({
     to: email,
     subject: "Your PerfectProperty sign-in link",

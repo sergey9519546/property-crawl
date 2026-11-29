@@ -37,8 +37,21 @@ function priceLabel(price: Price, locale: Locale, intlLocale: string) {
   return price.interval ? `${amount} / ${price.interval}` : amount;
 }
 
+function sanitizeReturnTo(raw: string | null | undefined): string | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 200 || !trimmed.startsWith("/") || trimmed.startsWith("//") || /[\r\n]/.test(trimmed)) {
+    return null;
+  }
+  return trimmed;
+}
+
 export function MemberSignInForm() {
   const { locale, messages: m } = useLocale();
+  const params = useSearchParams();
+  const returnTo = sanitizeReturnTo(params.get("returnTo"));
+  const tierParam = params.get("tier");
+  const tier = tierParam === "pro" || tierParam === "desk" ? tierParam : undefined;
   const [email, setEmail] = React.useState("");
   const [pending, setPending] = React.useState(false);
   const [notice, setNotice] = React.useState("");
@@ -52,7 +65,11 @@ export function MemberSignInForm() {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email }),
+        body: JSON.stringify({
+          email,
+          ...(returnTo ? { returnTo } : {}),
+          ...(tier ? { tier } : {}),
+        }),
       });
       const body = await json(response);
       if (!response.ok) throw new Error(locale === "en" && typeof body.error === "string" ? body.error : m.accountUi.couldNotSendLink);
@@ -83,6 +100,9 @@ export function VerifySignIn() {
   const router = useRouter();
   const session = useWorkspaceSession();
   const token = params.get("token") || "";
+  const returnTo = sanitizeReturnTo(params.get("returnTo"));
+  const tierParam = params.get("tier");
+  const tier = tierParam === "pro" || tierParam === "desk" ? tierParam : null;
   const [pending, setPending] = React.useState(false);
   const [error, setError] = React.useState("");
 
@@ -98,7 +118,8 @@ export function VerifySignIn() {
       const body = await json(response);
       if (!response.ok) throw new Error(locale === "en" && typeof body.error === "string" ? body.error : m.accountUi.invalidOrExpiredLink);
       await session.refresh();
-      router.replace("/account");
+      const destination = returnTo || (tier ? `/account?tier=${tier}` : "/account");
+      router.replace(destination);
     } catch (caught) {
       setError(locale === "en" && caught instanceof Error ? caught.message : m.accountUi.invalidOrExpiredLink);
       setPending(false);

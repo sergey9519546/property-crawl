@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, useRef, useState } from "react";
 import { Check, Loader2, Save, X } from "lucide-react";
 import { useWorkspaceSession } from "@/components/workspace/workspace-shell";
@@ -18,6 +19,9 @@ export function SaveSearchButton({ filters }: { filters: DiscoveryFilters }) {
   const { messages } = useLocale();
   const t = messages.modalsAndParser;
   const session = useWorkspaceSession();
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(t.saveSearchDefaultName);
   const [webhookUrl, setWebhookUrl] = useState("");
@@ -28,9 +32,16 @@ export function SaveSearchButton({ filters }: { filters: DiscoveryFilters }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
+  function redirectToBuyerAuth() {
+    const qs = searchParams?.toString() || "";
+    const currentUrl = qs ? `${pathname || "/listings"}?${qs}` : (pathname || "/listings");
+    const target = session.member ? "/account" : "/sign-in";
+    router.push(`${target}?returnTo=${encodeURIComponent(currentUrl)}`);
+  }
+
   function begin() {
-    if (!session.memberTools) {
-      session.requestUnlock();
+    if (!session.memberTools && !session.authenticated) {
+      redirectToBuyerAuth();
       return;
     }
     setError("");
@@ -75,7 +86,11 @@ export function SaveSearchButton({ filters }: { filters: DiscoveryFilters }) {
       const result = await response.json();
       if (response.status === 401) {
         setOpen(false);
-        session.requestUnlock();
+        if (!session.authenticated) {
+          redirectToBuyerAuth();
+        } else {
+          session.requestUnlock();
+        }
         throw new Error(t.saveSearchSessionExpired);
       }
       if (!response.ok) throw new Error(result.error || result.details?.[0] || t.saveSearchFailed);

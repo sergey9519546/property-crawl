@@ -131,7 +131,7 @@ export default async function PrivacyPage() {
           </h2>
           <p>
             When you register for coverage alerts or submit an inquiry through our contact portal, your email address
-            and message are stored in plain-text files on the server. You may unsubscribe at any time using our
+            and message are stored in our access-controlled PostgreSQL database (Supabase). You may unsubscribe at any time using our
             automated <Link href="/newsletter/unsubscribe" className="text-ink font-semibold underline">Unsubscribe portal</Link>,
             which removes your address from the stored subscriber list.
           </p>

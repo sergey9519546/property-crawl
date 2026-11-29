@@ -48,7 +48,7 @@ export default async function PricingPage() {
       price: p.deskPrice,
       cadence: p.deskCadence,
       ctaLabel: p.deskCta,
-      ctaHref: "/account?tier=desk",
+      ctaHref: "/contact",
       highlight: false,
       features: p.deskFeatures,
     },

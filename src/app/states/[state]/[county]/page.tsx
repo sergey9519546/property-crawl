@@ -562,7 +562,7 @@ export default async function CountyDocketPage({ params }: PageProps) {
                 {locale === "hy" ? "Բացել անդերռայթերը" : locale === "ru" ? "Открыть андеррайтер" : "Open Underwriter"}
               </Link>
               <Link
-                href={`/?state=${encodeURIComponent(state)}&enrolledOnly=true`}
+                href={`/listings?state=${encodeURIComponent(state)}&enrolledOnly=true`}
                 className="inline-flex items-center justify-center rounded-control border border-line-strong bg-paper px-4 py-2 text-xs font-semibold text-ink transition hover:bg-line"
               >
                 {locale === "hy"

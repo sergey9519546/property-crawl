@@ -293,5 +293,10 @@ export function PrivateWorkspaceGate({ title, headingLevel = 2, allowMember = fa
   const Heading = `h${headingLevel}` as 'h1' | 'h2' | 'h3';
   if (session.loading) return <section className="rounded-card border border-line bg-card p-7 text-sm text-ink-3 shadow-sm"><Heading className="text-xl font-semibold text-ink">{gate.checkingTitle}</Heading><p className="mt-2">{gate.checkingBody}</p></section>;
   if (session.authenticated || (allowMember && session.memberTools)) return <>{children}</>;
+  if (allowMember) {
+    const ctaHref = session.member ? "/account" : "/sign-in";
+    const ctaLabel = session.member ? messages.workspace.unlockDialog.inactiveSubCta : messages.workspace.unlockDialog.emailSignInCta;
+    return <section className="rounded-card border border-line bg-card p-7 shadow-sm"><UserRound className="text-ink" /><Heading className="mt-4 text-xl font-semibold">{resolvedTitle}</Heading><p className="mt-2 max-w-xl text-sm leading-6 text-ink-3">{gate.body}</p><div className="mt-5 flex flex-wrap items-center gap-3"><Link href={ctaHref} className="inline-flex items-center gap-2 rounded-control bg-ink px-4 py-2.5 text-sm font-semibold text-white hover:bg-ink-2">{ctaLabel}</Link><button type="button" onClick={session.requestUnlock} className="rounded-control border border-line-strong px-3.5 py-2.5 text-xs font-semibold text-ink-3 hover:bg-paper hover:text-ink">{messages.workspace.unlockDialog.operatorKeyHeading}</button></div></section>;
+  }
   return <section className="rounded-card border border-line bg-card p-7 shadow-sm"><LockKeyhole className="text-ink" /><Heading className="mt-4 text-xl font-semibold">{resolvedTitle}</Heading><p className="mt-2 max-w-xl text-sm leading-6 text-ink-3">{gate.body}</p><button type="button" onClick={session.requestUnlock} className="mt-5 rounded-control bg-ink px-4 py-2.5 text-sm font-semibold text-white hover:bg-ink-2">{gate.unlockBtn}</button></section>;
 }
