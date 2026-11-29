@@ -166,9 +166,9 @@ export function SiteHeader() {
           }`}
           style={{ willChange: scrolled || open ? "backdrop-filter" : "auto" }}
         >
-        <div className="flex min-w-0 shrink items-center xl:justify-self-start">
+        <div className="flex min-w-0 shrink items-center overflow-hidden xl:justify-self-start">
           <Link href="/" className="flex min-w-0 items-center gap-2 sm:gap-3" aria-label={messages.common.homeAria}>
-            <Logo className="text-sm min-[375px]:text-base sm:text-lg" />
+            <Logo className="text-xs min-[430px]:text-sm sm:text-lg" />
           </Link>
         </div>
 

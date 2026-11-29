@@ -60,7 +60,7 @@ export const DiscoveryCard = React.memo(function DiscoveryCard({ listing, href, 
   const lifecycle = listing.lifecycle || listing.lifecycleStatus;
   const stale = listing.sourceFreshness?.status === "stale";
   const facts = [
-    listing.propType && listing.propType !== "Unknown" ? sourceDisplayText(listing.propType) : null,
+    listing.propType && listing.propType !== "Unknown" ? (m.listingsUi.propTypeLabels[listing.propType as keyof typeof m.listingsUi.propTypeLabels] || sourceDisplayText(listing.propType)) : null,
     knownNumber(listing.beds) !== null ? `${listing.beds} ${m.listingsUi.bedShort}` : null,
     knownNumber(listing.baths) !== null ? `${listing.baths} ${m.listingsUi.bathShort}` : null,
     knownNumber(listing.sqft) !== null ? `${localizeNumberText(Number(listing.sqft), locale)} ${m.listingsUi.sqFtUnit}` : null,
@@ -79,8 +79,8 @@ export const DiscoveryCard = React.memo(function DiscoveryCard({ listing, href, 
   const urgencyBadge = opportunity && ['imminent', 'near_term'].includes(opportunity.urgency)
     ? {
         label: opportunity.urgency === 'imminent'
-          ? `${m.states.saleLabel} ${opportunity.daysToSale}d`
-          : `${m.states.saleLabel} ~${opportunity.daysToSale}d`,
+          ? `${m.states.saleLabel} ${opportunity.daysToSale}${m.listingsUi.daysShort}`
+          : `${m.states.saleLabel} ~${opportunity.daysToSale}${m.listingsUi.daysShort}`,
         className: opportunity.urgency === 'imminent'
           ? 'bg-go-fill text-ink'
           : 'bg-go-wash text-go',

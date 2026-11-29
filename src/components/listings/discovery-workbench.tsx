@@ -815,7 +815,11 @@ export function DiscoveryWorkbench({ initialPayload = null }: { initialPayload?:
     ? summarizeInventoryHonesty(honestyListings)
     : null;
   const honestyLoadedLabel = honestySummary
-    ? `${formatLocaleNumber(locale, honestySummary.openingBidPublished)} of ${formatLocaleNumber(locale, honestySummary.shown)} ${watchlistWholeCatalogActive ? "saved listings" : "on this page"} list an opening bid`
+    ? format(lUi.openingBidSummary, {
+        published: formatLocaleNumber(locale, honestySummary.openingBidPublished),
+        shown: formatLocaleNumber(locale, honestySummary.shown),
+        scope: watchlistWholeCatalogActive ? lUi.scopeSavedListings : lUi.scopeOnThisPage,
+      })
     : null;
 
   return (
@@ -854,14 +858,18 @@ export function DiscoveryWorkbench({ initialPayload = null }: { initialPayload?:
               <option value="all">{localizedDefaults[field]}</option>
               {facetOptions(field).map((facet) => (
                 <option key={facet.value} value={facet.value}>
-                  {facet.value === "unknown" ? "Unknown" : sourceDisplayText(facet.value).replace(/_/g, " ")}{facet.count !== null ? ` (${facet.count})` : ""}
+                  {facet.value === "unknown"
+                    ? lUi.unknownLabel
+                    : field === "type"
+                      ? (lUi.propTypeLabels[facet.value as keyof typeof lUi.propTypeLabels] || sourceDisplayText(facet.value).replace(/_/g, " "))
+                      : sourceDisplayText(facet.value).replace(/_/g, " ")}{facet.count !== null ? ` (${formatLocaleNumber(locale, facet.count)})` : ""}
                 </option>
               ))}
             </select>
           ))}
         </div>
         <button type="button" aria-expanded={moreFiltersOpen} onClick={() => setMoreFiltersOpen((open) => !open)} className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-lg border border-line-strong px-3 text-sm font-semibold">
-          <SlidersHorizontal size={15} /> More filters
+          <SlidersHorizontal size={15} /> {lUi.moreFilters}
         </button>
         {moreFiltersOpen && (
           <div className="mt-3 grid max-w-full gap-3 overflow-x-hidden rounded-xl bg-paper p-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -978,10 +986,10 @@ export function DiscoveryWorkbench({ initialPayload = null }: { initialPayload?:
         {localFilterActive && !isMapView ? (
           <span className="text-xs text-ink-3" data-testid="watchlist-filter-count">
             {watchlistLoading
-              ? "Loading watchlist…"
+              ? lUi.watchlistLoading
               : watchlistListings !== null
-                ? `${formatLocaleNumber(locale, filteredListings.length)} of ${formatLocaleNumber(locale, saved.size)} saved${saved.size > 100 ? " (first 100)" : ""}`
-                : `${formatLocaleNumber(locale, filteredListings.length)} of ${formatLocaleNumber(locale, pageLength)} shown on this page`}
+                ? `${format(lUi.savedWatchlistSummary, { shown: formatLocaleNumber(locale, filteredListings.length), total: formatLocaleNumber(locale, saved.size) })}${saved.size > 100 ? " (100)" : ""}`
+                : format(lUi.shownOnPageSummary, { shown: formatLocaleNumber(locale, filteredListings.length), total: formatLocaleNumber(locale, pageLength) })}
           </span>
         ) : null}
       </div>
@@ -1004,35 +1012,35 @@ export function DiscoveryWorkbench({ initialPayload = null }: { initialPayload?:
           <p className="text-xs font-semibold text-ink-3" data-testid="inventory-page-count">
             {isMapView
               ? showSavedOnly
-                ? `Map shows all matching viewport records · ${formatLocaleNumber(locale, saved.size)} in watchlist (${watchlistLoading ? "loading…" : `${formatLocaleNumber(locale, filteredListings.length)} match filters`})`
+                ? `${lUi.mapViewPrefix} · ${formatLocaleNumber(locale, saved.size)}`
                 : payload
-                  ? `Map view · ${
+                  ? `${lUi.mapViewPrefix} · ${
                       typeof payload.total === "number"
-                        ? `${formatLocaleNumber(locale, payload.total)} match this search${
-                            totalIsPageScoped ? ", counted on this page only" : ""
+                        ? `${format(lUi.matchThisSearchSuffix, { count: formatLocaleNumber(locale, payload.total) }).replace(/^ · /, "")}${
+                            totalIsPageScoped ? lUi.countedOnPageOnly : ""
                           }`
-                        : `${formatLocaleNumber(locale, pageLength)} on this page`
+                        : format(lUi.onThisPageCount, { count: formatLocaleNumber(locale, pageLength) })
                     }`
                   : loading || !error
-                    ? "Updating results…"
-                    : "Results unavailable right now"
+                    ? lUi.updatingResults
+                    : lUi.resultsUnavailable
               : showSavedOnly
                 ? watchlistLoading
-                  ? "Loading watchlist…"
+                  ? lUi.watchlistLoading
                   : watchlistListings !== null
-                    ? `${formatLocaleNumber(locale, filteredListings.length)} of ${formatLocaleNumber(locale, saved.size)} saved${hasFilters ? " match this search" : " in your watchlist"}`
-                    : `${formatLocaleNumber(locale, filteredListings.length)} of ${formatLocaleNumber(locale, pageLength)} on this page in your watchlist`
+                    ? `${format(lUi.savedWatchlistSummary, { shown: formatLocaleNumber(locale, filteredListings.length), total: formatLocaleNumber(locale, saved.size) })}${hasFilters ? lUi.savedMatchSearchSuffix : lUi.savedInWatchlistSuffix}`
+                    : format(lUi.savedOnPageWatchlistSummary, { shown: formatLocaleNumber(locale, filteredListings.length), total: formatLocaleNumber(locale, pageLength) })
                 : payload
-                  ? `${formatLocaleNumber(locale, pageLength)} on this page${
+                  ? `${format(lUi.onThisPageCount, { count: formatLocaleNumber(locale, pageLength) })}${
                       typeof payload.total === "number"
-                        ? ` · ${formatLocaleNumber(locale, payload.total)} match this search${
-                            totalIsPageScoped ? ", counted on this page only" : ""
+                        ? `${format(lUi.matchThisSearchSuffix, { count: formatLocaleNumber(locale, payload.total) })}${
+                            totalIsPageScoped ? lUi.countedOnPageOnly : ""
                           }`
                         : ""
                     }`
                   : loading || !error
-                    ? "Updating results…"
-                    : "Results unavailable right now"}
+                    ? lUi.updatingResults
+                    : lUi.resultsUnavailable}
           </p>
           {/* Always rendered, never popped in. This line used to be
               conditional on `payload`, so it appeared from nothing once the
@@ -1071,10 +1079,10 @@ export function DiscoveryWorkbench({ initialPayload = null }: { initialPayload?:
               && (filters.sort || "triage") === "triage"
               && summarizeInventoryHonesty(honestyListings).dealScorePresent === 0
               && honestyListings.length > 0
-              ? "No listing on this page has a Deal Score yet; ranking prioritizes soonest upcoming auction sales and research triage signals."
+              ? lUi.noDealScoreOnPage
               : honestyListings
                 ? sortLabel
-                : "Checking which listings have a Deal Score…"}
+                : lUi.checkingDealScore}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

@@ -304,24 +304,24 @@ export function ListingThumbnail({ listingId, address, propType, source, photo, 
             onLoad={() => setStatus("aerial_loaded")}
             onError={() => {
               if (aerialUserRequested.current) {
-                setReason("Aerial satellite imagery is unavailable for this location.");
+                setReason(messages.listingsUi.aerialImageryUnavailable);
                 setStatus("unavailable");
               } else {
                 setStatus("idle");
               }
             }}
           />
-          {status === "aerial" ? <p role="status" className="absolute inset-0 flex items-center justify-center px-4 pt-12 text-center text-xs text-ink-3">Loading aerial parcel view…</p> : null}
+          {status === "aerial" ? <p role="status" className="absolute inset-0 flex items-center justify-center px-4 pt-12 text-center text-xs text-ink-3">{messages.listingsUi.loadingAerialView}</p> : null}
         </div>
         <div className={caption}>
           <div className="flex flex-wrap items-center justify-between gap-1.5">
-            <span>USGS / USDA NAIP · Parcel-locked aerial</span>
+            <span>{messages.listingsUi.aerialAttribution}</span>
             <span className="flex items-center gap-1.5">
-              <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); void loadStreetView(); }} className="underline underline-offset-2 hover:text-ink">Street View</button>
-              <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); void loadAlternatives(); }} className="underline underline-offset-2 hover:text-ink">Open imagery</button>
+              <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); void loadStreetView(); }} className="underline underline-offset-2 hover:text-ink">{messages.listingsUi.streetViewShort}</button>
+              <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); void loadAlternatives(); }} className="underline underline-offset-2 hover:text-ink">{messages.listingsUi.openImageryShort}</button>
             </span>
           </div>
-          <span className="text-ink-3">Public-domain overhead context · Not a publisher photo</span>
+          <span className="text-ink-3">{messages.listingsUi.publicDomainContext}</span>
         </div>
       </div>
     );
@@ -338,7 +338,7 @@ export function ListingThumbnail({ listingId, address, propType, source, photo, 
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-b from-paper/20 via-paper/55 to-paper/85" />
         <div className={layout === "fill" ? "relative z-10 flex h-full flex-col items-center justify-end gap-1.5 px-3 pb-2.5 pt-14 text-center" : "relative z-10 flex h-full flex-col items-center justify-end gap-1.5 px-4 pb-3 pt-14 text-center"}>
           <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-label font-semibold shadow-sm backdrop-blur-sm ${placeholder.accentClass}`}>
-            {placeholder.typeLabel} · Placeholder
+            {placeholder.typeLabel} · {messages.listingsUi.placeholderSuffix}
           </span>
           <p className="rounded bg-paper/80 px-2 py-0.5 text-xs font-semibold text-ink-2 backdrop-blur-sm">{t.photoUnavailable}</p>
           {observed ? (() => {
@@ -361,7 +361,7 @@ export function ListingThumbnail({ listingId, address, propType, source, photo, 
                   {altLoading ? t.checkingOpenImagery : t.openProvidersBtn}
                 </button>
                 <button type="button" disabled={status === "loading" || altLoading} aria-label={`Load aerial view for ${address}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); aerialUserRequested.current = true; setStatus("aerial"); }} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-line-strong bg-card px-3 py-2 text-xs font-semibold text-ink-2 transition hover:border-ink-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-3 disabled:opacity-60">
-                  Aerial view
+                  {messages.listingsUi.aerialViewBtn}
                 </button>
               </div>
             );

@@ -242,7 +242,7 @@ export function WorkspaceSessionProvider({ children, includeChrome = false }: { 
       {includeChrome ? (<header className="sticky top-0 z-40 border-b border-line bg-card/95 px-3 py-2.5 shadow-sm backdrop-blur sm:px-6 lg:px-8">
         <div className="mx-auto flex max-w-[1480px] flex-wrap items-center gap-2 sm:gap-3">
           <Link href="/" className="mr-1 flex shrink-0 items-center" aria-label={messages.common.homeAria}><Logo className="text-body" /></Link>
-          <nav aria-label={messages.workspace.navAria} className="order-3 flex w-full min-w-0 flex-nowrap items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden xl:order-none xl:w-auto xl:flex-1">
+          <nav aria-label={messages.workspace.navAria} className="order-3 flex w-full min-w-0 flex-nowrap items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden 2xl:order-none 2xl:w-auto 2xl:flex-1">
             {navigation.map((item) => {
               const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
               const Icon = item.icon;

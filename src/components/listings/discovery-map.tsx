@@ -97,25 +97,31 @@ function ensureDiscoveryLayers(
           "circle-stroke-color": "#ffffff",
         },
       });
-      if (map.getStyle()?.glyphs) {
-        map.addLayer({
-          id: DISCOVERY_COUNT_LAYER_ID,
-          type: "symbol",
-          source: DISCOVERY_SOURCE_ID,
-          filter: ["==", ["get", "isCluster"], true],
-          layout: {
-            "text-field": ["to-string", ["get", "count"]],
-            "text-font": ["Noto Sans Regular"],
-            "text-size": 12,
-            "text-allow-overlap": true,
-          },
-          paint: {
-            "text-color": "#ffffff",
-          },
-        });
+      try {
+        if (map.getStyle()?.glyphs) {
+          map.addLayer({
+            id: DISCOVERY_COUNT_LAYER_ID,
+            type: "symbol",
+            source: DISCOVERY_SOURCE_ID,
+            filter: ["==", ["get", "isCluster"], true],
+            layout: {
+              "text-field": ["to-string", ["get", "count"]],
+              "text-font": ["Noto Sans Regular"],
+              "text-size": 12,
+              "text-allow-overlap": true,
+            },
+            paint: {
+              "text-color": "#ffffff",
+            },
+          });
+        }
+      } catch {
+        // Glyphs may be unavailable; circle clusters still render cleanly.
       }
     }
     toggleFemaFloodOverlay(map, floodEnabled);
+    map.resize();
+    map.triggerRepaint?.();
   } catch {
     // Wait until style.load finishes rehydrating.
   }
@@ -315,7 +321,7 @@ export function DiscoveryMap({
     const request = { id: (requestRef.current?.id || 0) + 1, controller: new AbortController(), signature };
     requestRef.current = request;
     try {
-      setError(""); setNotice("Loading visible map area…");
+      setError(""); setNotice(m.listingsUi.mapLoading);
       const response = await fetch(`/api/listings/map?${params}`, { cache: "no-store", signal: request.controller.signal });
       const payload = await response.json() as MapResponse;
       if (!response.ok) throw new Error((payload as { error?: string }).error || "Map records are unavailable.");
@@ -425,6 +431,11 @@ export function DiscoveryMap({
 
       const requestPins = () => { if (!disposed) void loadRef.current?.(); };
       map.on("style.load", rehydrate);
+      map.on("styledata", () => {
+        if (!disposed && !map.getSource(DISCOVERY_SOURCE_ID) && collectionRef.current.features.length > 0) {
+          rehydrate();
+        }
+      });
       map.once("load", () => {
         rehydrate();
         requestPins();
@@ -434,8 +445,17 @@ export function DiscoveryMap({
       requestAnimationFrame(requestPins);
     }).catch(() => setError("Map engine could not load. Use the ranked grid to continue research."));
 
+    const el = ref.current;
+    const resizeObserver = el && typeof ResizeObserver !== "undefined"
+      ? new ResizeObserver(() => {
+          mapRef.current?.resize();
+        })
+      : null;
+    if (el && resizeObserver) resizeObserver.observe(el);
+
     return () => {
       disposed = true;
+      resizeObserver?.disconnect();
       detachFallback?.();
       if (fallbackTimer !== null) window.clearTimeout(fallbackTimer);
       if (secondaryTimer !== null) window.clearTimeout(secondaryTimer);
@@ -469,18 +489,18 @@ export function DiscoveryMap({
 
   React.useEffect(() => { if (mapRef.current) void load(); }, [load]);
 
-  return <section className="overflow-hidden rounded-2xl border border-line bg-card shadow-sm" aria-label="Map results">
+  return <section className="overflow-hidden rounded-2xl border border-line bg-card shadow-sm" aria-label={m.listingsUi.mapResultsAria}>
     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3 text-xs">
-      <span className="flex items-center gap-2 font-semibold"><MapPin size={15} />Viewport-based source records</span>
+      <span className="flex items-center gap-2 font-semibold"><MapPin size={15} />{m.listingsUi.mapViewportLabel}</span>
       <div className="flex flex-wrap items-center gap-2">
-        <div role="group" aria-label="Map basemap" className="inline-flex rounded-control border border-line bg-paper p-0.5">
+        <div role="group" aria-label={m.listingsUi.mapBasemapAria} className="inline-flex rounded-control border border-line bg-paper p-0.5">
           <button
             type="button"
             aria-pressed={mapLayer === "street"}
             onClick={() => setMapLayer("street")}
             className={`rounded-control px-2.5 py-1 text-xs font-semibold transition-colors ${mapLayer === "street" ? "bg-ink text-white" : "text-ink-2 hover:text-ink"}`}
           >
-            Street
+            {m.listingsUi.mapStreet}
           </button>
           <button
             type="button"
@@ -488,7 +508,7 @@ export function DiscoveryMap({
             onClick={() => setMapLayer("aerial")}
             className={`rounded-control px-2.5 py-1 text-xs font-semibold transition-colors ${mapLayer === "aerial" ? "bg-ink text-white" : "text-ink-2 hover:text-ink"}`}
           >
-            Aerial
+            {m.listingsUi.mapAerial}
           </button>
         </div>
         <button
@@ -497,11 +517,11 @@ export function DiscoveryMap({
           onClick={() => setFloodOverlay((prev) => !prev)}
           className={`inline-flex items-center gap-1 rounded-control border px-2.5 py-1 text-xs font-semibold transition-colors ${floodOverlay ? "border-ink bg-ink text-white" : "border-line bg-paper text-ink-2 hover:text-ink"}`}
         >
-          <Layers size={13} aria-hidden /> Flood zones
+          <Layers size={13} aria-hidden /> {m.listingsUi.mapFloodZones}
         </button>
         {floodOverlay && mapZoom < 12 ? (
           <span className="rounded-control bg-ink/85 px-2 py-0.5 text-label font-semibold text-white">
-            Zoom in for FEMA flood zones
+            {m.listingsUi.mapZoomForFlood}
           </span>
         ) : null}
         <span className="text-ink-3">{notice}</span>
