@@ -98,3 +98,17 @@ test('findBotChallengeSignature: returns the FIRST matching signature, not every
   assert.ok(typeof out === 'string', 'expected a string match');
   assert.ok(out.length > 0);
 });
+
+test('findBotChallengeSignature: ignores benign embedded form recaptchaKey config on real listing pages', () => {
+  const benignHtml = `
+    <html>
+      <body>
+        <table id="parcel-list-table"><tr><td>1825 Windermere St</td></tr></table>
+        <script>var ppsFormsAjaxData = {"recaptchaKey":"6Ld9N48sAAAAANDTBm07Ha1zcjn3ALD2LvACatEd"};</script>
+      </body>
+    </html>
+  `;
+  assert.equal(findBotChallengeSignature(benignHtml), null);
+  assert.equal(findBotChallengeSignature('<html><head><title>captcha</title></head></html>'), 'captcha');
+  assert.equal(findBotChallengeSignature('<div>Please verify you are human</div>'), 'verify you are human');
+});

@@ -110,6 +110,7 @@ test('POST /api/scrapers/run action=run-source respects explicit slice=false and
       slice: false,
       enableAssessorHarvest: true,
       enableAssessorBackfill: true,
+      resetBreaker: true,
     },
     { 'x-scraper-token': 'test-admin-token-123456' }
   );
@@ -122,6 +123,7 @@ test('POST /api/scrapers/run action=run-source respects explicit slice=false and
   assert.equal(captured[0].sliceDeadlineAt, undefined);
   assert.equal(captured[0].enableAssessorHarvest, true);
   assert.equal(captured[0].enableAssessorBackfill, true);
+  assert.equal(captured[0].resetBreaker, true);
 });
 
 test('/api/health under VERCEL=1 awaits freshness diagnostics cleanly and does not poison cache on error', async () => {

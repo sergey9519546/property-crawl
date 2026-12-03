@@ -1101,6 +1101,7 @@ function createScrapersHandler(dependencies = {}) {
         : undefined;
 
       const isSlice = body.slice === true || url.searchParams.get('slice') === 'true';
+      const resetBreaker = body.resetBreaker === true || url.searchParams.get('resetBreaker') === 'true';
       const explicitSliceFalse = body.slice === false || url.searchParams.get('slice') === 'false';
       const serverlessSourceSlice = Boolean(isServerlessOrigin && sourceIds && !explicitSliceFalse);
       const effectiveSlice = explicitSliceFalse ? false : (isSlice || serverlessSourceSlice);
@@ -1122,6 +1123,7 @@ function createScrapersHandler(dependencies = {}) {
         ...(sliceDeadlineAt !== undefined ? { sliceDeadlineAt } : {}),
         ...(enableAssessorHarvest !== undefined ? { enableAssessorHarvest } : {}),
         ...(enableAssessorBackfill !== undefined ? { enableAssessorBackfill } : {}),
+        ...(resetBreaker ? { resetBreaker: true } : {}),
         trigger
       };
 

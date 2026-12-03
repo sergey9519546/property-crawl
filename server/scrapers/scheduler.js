@@ -630,10 +630,17 @@ class IngestionScheduler {
               }
             } catch (_) {}
           }
-          if (scraper.circuitBreaker && typeof scraper.circuitBreaker.hydrateFromDurableCache === 'function' && this.database?.isPg) {
-            await scraper.circuitBreaker.hydrateFromDurableCache(this.database, scraper.sourceKey);
-            if (scraper.circuitBreaker.isOpen()) {
-              throw new Error(`${scraper.name} circuit breaker is OPEN (persisted): ${scraper.circuitBreaker.lastFailureReason || 'cooldown active'}`);
+          if (scraper.circuitBreaker) {
+            if (options.resetBreaker === true && typeof scraper.circuitBreaker.reset === 'function') {
+              scraper.circuitBreaker.reset();
+              if (typeof scraper.circuitBreaker.persistToDurableCache === 'function' && this.database?.isPg) {
+                await scraper.circuitBreaker.persistToDurableCache(this.database, scraper.sourceKey).catch(() => {});
+              }
+            } else if (typeof scraper.circuitBreaker.hydrateFromDurableCache === 'function' && this.database?.isPg) {
+              await scraper.circuitBreaker.hydrateFromDurableCache(this.database, scraper.sourceKey);
+              if (scraper.circuitBreaker.isOpen()) {
+                throw new Error(`${scraper.name} circuit breaker is OPEN (persisted): ${scraper.circuitBreaker.lastFailureReason || 'cooldown active'}`);
+              }
             }
           }
           this.inFlight.set(scraper.sourceKey, Date.now());

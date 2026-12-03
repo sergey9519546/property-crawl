@@ -28,8 +28,10 @@ const BOT_CHALLENGE_SIGNATURES = [
   'hcaptcha'
 ];
 
+const BENIGN_RECAPTCHA_CONFIG_RE = /["']?recaptcha(?:[_-]?site)?[_-]?key["']?\s*:\s*["'][a-z0-9_-]{8,}["']/gi;
+
 function findBotChallengeSignature(body = '') {
-  const lower = String(body).toLowerCase();
+  const lower = String(body).replace(BENIGN_RECAPTCHA_CONFIG_RE, '').toLowerCase();
   return BOT_CHALLENGE_SIGNATURES.find((signature) => lower.includes(signature)) || null;
 }
 
