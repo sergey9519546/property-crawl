@@ -35,7 +35,7 @@ tag = "v1"
 new_sqlite_classes = ["OperationsAgent", "EmailNoticeAgent"]
 
 [triggers]
-# Ultra-lean budget-capped schedule (6 wakeups/day total: 4x next-slice, 1x prune,
-# 1x repair-enrichment), enforced by OperationsAgent's hard daily/monthly CPU caps
-# (4 min/day, 90 min/mo, max 6 cron runs/day).
-crons = ["0 */6 * * *", "45 3 * * *", "15 4 * * *"]
+# Ultra-lean budget-capped schedule (5 wakeups/day, 4 crons, 6 actions/day: 2x next-slice,
+# 1x prune, 1x repair-enrichment, 1x second-look + dispatch-digests), enforced by OperationsAgent's
+# hard daily/monthly CPU caps (4 min/day, 90 min/mo, max 6 cron runs/day).
+crons = ["0 0,12 * * *", "45 3 * * *", "15 4 * * *", "41 5 * * *"]

@@ -189,3 +189,30 @@ test('Sale-type-aware state redemption modeling: Group B, Group C, Group D, Dual
   assert.equal(zz.redemptionWindowUnmodeled, true);
   assert.equal(zz.stateRedemptionBasis, 'unmodeled');
 });
+
+test('Parity: underwriting.ts and decision-packet.js resolve identical state redemption outputs via shared statutory-redemption.js', () => {
+  const { computeStatutoryDeadlinesAndCarry: dpCompute } = require('../server/export/decision-packet');
+
+  const cases = [
+    { name: 'MI mortgage', params: { state: 'MI', purchasePrice: 150000 } },
+    { name: 'PA tax', params: { state: 'PA', distressType: 'tax_sale', purchasePrice: 150000 } },
+    { name: 'PA mortgage', params: { state: 'PA', source: 'sheriff', purchasePrice: 150000 } },
+    { name: 'RI tax', params: { state: 'RI', distressType: 'tax_sale', purchasePrice: 150000 } },
+    { name: 'WV tax', params: { state: 'WV', distressType: 'tax_sale', purchasePrice: 150000 } },
+    { name: 'OR judicial', params: { state: 'OR', source: 'sheriff', purchasePrice: 150000 } },
+    { name: 'OR trustee', params: { state: 'OR', source: 'trustee', purchasePrice: 150000 } },
+    { name: 'OR ambiguous', params: { state: 'OR', source: 'servicelink', purchasePrice: 150000 } },
+    { name: 'KY unmodeled', params: { state: 'KY', purchasePrice: 150000 } },
+    { name: 'OH zero', params: { state: 'OH', purchasePrice: 150000 } },
+    { name: 'ZZ unknown', params: { state: 'ZZ', purchasePrice: 150000 } },
+  ];
+
+  for (const { name, params } of cases) {
+    const uw = computeStatutoryDeadlinesAndCarry(params);
+    const dp = dpCompute(params);
+    assert.equal(uw.stateRedemptionDays, dp.stateRedemptionDays, `${name}: stateRedemptionDays mismatch`);
+    assert.equal(uw.stateRedemptionBasis, dp.stateRedemptionBasis, `${name}: stateRedemptionBasis mismatch`);
+    assert.equal(uw.redemptionWindowUnmodeled, dp.redemptionWindowUnmodeled, `${name}: redemptionWindowUnmodeled mismatch`);
+    assert.equal(uw.stateRedemptionLabel, dp.stateRedemptionLabel, `${name}: stateRedemptionLabel mismatch`);
+  }
+});

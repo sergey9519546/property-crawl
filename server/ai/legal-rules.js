@@ -52,7 +52,7 @@ const STATE_REDEMPTION_RULES = {
   OR: { days: 180, label: '180-Day statutory right of redemption for judicial foreclosures (ORS § 18.964); 0 days for trust deeds' },
   PA: { days: 270, label: '9-Month statutory redemption for municipal/tax claims (53 P.S. § 7293); 0 days for mortgage foreclosures' },
   PR: { days: 0, label: 'Redemption terminates upon public deed execution before notary under Puerto Rico Mortgage Act' },
-  RI: { days: 0, label: 'Statutory power of sale terminates redemption at auction; 1 year for tax sales (R.I.G.L. § 44-9-19)' },
+  RI: { days: 0, label: 'Statutory power of sale terminates redemption at auction; 1 year for tax sales (R.I. Gen. Laws § 44-9-21)' },
   SC: { days: 30, label: '30-Day upset bid period (S.C. Code § 15-39-720) unless plaintiff waives deficiency judgment in complaint' },
   SD: { days: 365, label: '1-Year statutory right of redemption (SDCL § 21-52-11); 180 days for short-term redemption mortgage' },
   TN: { days: 730, label: '2-Year right of redemption unless expressly waived in deed of trust (T.C.A. § 66-8-101)' },
@@ -61,7 +61,7 @@ const STATE_REDEMPTION_RULES = {
   VT: { days: 180, label: '6-Month statutory redemption period in strict foreclosure unless shortened by court (12 V.S.A. § 4941)' },
   VA: { days: 0, label: '0-Day post-sale redemption; terminates upon non-judicial trustee auction under Va. Code § 55.1-320' },
   WA: { days: 365, label: '1-Year statutory redemption for judicial sales (RCW 6.23.020); 8 months without deficiency; 0 days for deeds of trust' },
-  WV: { days: 0, label: '0-Day post-sale redemption for deed of trust; 18-month redemption for tax sales (W. Va. Code § 11A-3-21)' },
+  WV: { days: 0, label: '0-Day post-sale redemption for deed of trust; 18-month redemption for tax sales (W. Va. Code § 11A-3-23)' },
   WI: { days: 180, label: 'Pre-sale redemption period (Wis. Stat. § 846.101); statutory right terminates upon confirmation of sheriff sale' },
   WY: { days: 90, label: '3-Month statutory right of redemption (Wyo. Stat. § 1-18-103); 12 months for agricultural property' }
 };

@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { createRequire } from 'node:module';
 
 import worker, { OperationsAgent, EmailNoticeAgent } from '../cloudflare/property-crawl-edge/worker.js';
+import { DEFAULT_VERCEL_DAILY_CRON_RUNS } from '../cloudflare/property-crawl-edge/agents.js';
 
 const require = createRequire(import.meta.url);
 const { createVercelBudgetGuard } = require('../server/security/vercel-budget-guard');
@@ -73,12 +74,13 @@ function createExecCtx() {
   };
 }
 
-test('Layer 1 (Cloudflare Edge): wrangler.toml sets safe 6-run/day budget-capped crons and hard budget gate blocks excess traffic until raised', async () => {
+test('Layer 1 (Cloudflare Edge): wrangler.toml sets safe 6-action/day budget-capped crons and hard budget gate blocks excess traffic until raised', async () => {
   const wranglerToml = fs.readFileSync(path.resolve('cloudflare/property-crawl-edge/wrangler.toml'), 'utf8');
   assert.match(wranglerToml, /CRONS_PAUSED = "0"/);
   const cronsLine = wranglerToml.split(/\r?\n/).find((line) => line.startsWith('crons ='));
   assert.ok(cronsLine);
-  assert.deepEqual(JSON.parse(cronsLine.replace(/^crons\s*=\s*/, '')), ['0 */6 * * *', '45 3 * * *', '15 4 * * *']);
+  assert.equal(DEFAULT_VERCEL_DAILY_CRON_RUNS, 6);
+  assert.deepEqual(JSON.parse(cronsLine.replace(/^crons\s*=\s*/, '')), ['0 0,12 * * *', '45 3 * * *', '15 4 * * *', '41 5 * * *']);
 
   const prevFetch = globalThis.fetch;
   const prevCaches = globalThis.caches;

@@ -45,6 +45,7 @@ const SOURCE_HOSTS = Object.freeze({
   'ca-controller-tax-sale': ['sco.ca.gov'],
   civilview: ['salesweb.civilview.com'],
   courtlistener: ['www.courtlistener.com'],
+  'detroit-dlba': ['buildingdetroit.org', 'data.detroitmi.gov', 'services2.arcgis.com'],
   'email-notices': [
     'floridapublicnotices.com',
     'publicnoticeillinois.com',
@@ -202,6 +203,8 @@ function hasSourceRecordShape(source, url) {
     case 'courtlistener':
       // Exact docket URL: /docket/{numeric_id}/ or /docket/{numeric_id}/{slug}/
       return /^\/docket\/\d{3,}(?:\/[^/]+)?\/?$/.test(path);
+    case 'detroit-dlba':
+      return /^\/properties\/[^/]+$/.test(path) && !url.search && !url.hash;
     case 'fannie':
       return /^\/(property|property-details)\/[^/]+$/.test(path) && hasStablePathToken(url);
     case 'fhfa-hpi': {

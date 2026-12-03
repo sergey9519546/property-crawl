@@ -25,6 +25,7 @@ const publicNoticesEmail = require('./email-ingest');
 const governmentLand = require('./government-land');
 const localSurplus = require('./local-surplus');
 const trustee = require('./trustee');
+const detroitDlba = require('./detroit-dlba');
 const db = require('../db/client');
 const { telemetryInstance } = require('./telemetry');
 const { validateListingForIngestion } = require('./validation');
@@ -361,6 +362,7 @@ class IngestionScheduler {
       servicelink,
       sheriff,
       trustee,
+      detroitDlba,
       hud,
       fannie,
       freddie,

@@ -199,9 +199,9 @@ class SheriffSaleScraper extends BaseScraper {
   constructor(options = {}) {
     // Per-county failures are already recorded individually; retrying the whole multi-county sweep turned one dead publisher into a multi-minute retry storm.
     super({ fetchImpl: options.fetchImpl, sleep: options.sleep, random: options.random, name: 'SheriffSaleScraper', sourceKey: 'sheriff', maxRetries: 1 });
-    const flCounties = (options.includeFlorida || process.env.SHERIFF_INCLUDE_FL === '1')
-      ? DEFAULT_FL_COUNTIES
-      : (process.env.SHERIFF_INCLUDE_FL === '0' ? [] : TOP_FL_COUNTIES);
+    const flCounties = (options.includeFlorida === false || process.env.SHERIFF_INCLUDE_FL === '0')
+      ? []
+      : DEFAULT_FL_COUNTIES;
     const multiStateCounties = (options.includeMultiState || process.env.SHERIFF_INCLUDE_MULTI_STATE === '1')
       ? DEFAULT_MULTI_STATE_COUNTIES
       : (process.env.SHERIFF_INCLUDE_MULTI_STATE === '0' ? [] : DEFAULT_MULTI_STATE_COUNTIES);

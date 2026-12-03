@@ -23,7 +23,8 @@ const SCHEDULED_ADAPTER_KEYS = Object.freeze([
   // Collected by the scheduler (scheduler.js realScrapers, asserted by
   // test/hud-usps-vacancy.test.js) but missing here, so its catalog entry
   // could not declare an adapterKey and the source was unjoinable.
-  'hud-usps-vacancy'
+  'hud-usps-vacancy',
+  'detroit-dlba'
 ]);
 
 /**
@@ -92,6 +93,8 @@ const SOURCE_STATUS_BY_ID = Object.freeze({
   'bid4assets': 'INCONCLUSIVE_BLOCKED',
   'landbanksearch': 'INCONCLUSIVE_BLOCKED',
   'cuyahoga-land-bank': 'SCOPE_LIMITED',
+  'landbank-detroit-dlba': 'SCOPE_LIMITED',
+  'landbank-detroit-opendata-dataset': 'SCOPE_LIMITED',
   'ohio-sheriff-sale': 'LOCAL_ROUTE',
   'realeauction-sheriff-multi-state': 'LOCAL_ROUTE',
   'civilview-nationwide': 'SCOPE_LIMITED',

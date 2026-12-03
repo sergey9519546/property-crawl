@@ -2597,8 +2597,8 @@ const STATUTORY_DISTRESS_CATALOG_ENTRIES = Object.freeze([
     "coverage": "Detroit Land Bank Authority — Available Properties (city, MI). Official statutory source for land bank.",
     "discoveryUrl": "https://buildingdetroit.org/properties",
     "access": "public",
-    "adapterKey": null,
-    "status": "DISCOVERY_ONLY",
+    "adapterKey": "detroit-dlba",
+    "status": "SCOPE_LIMITED",
     "workflow": {
       "primary": "Search Detroit Land Bank Authority — Available Properties for available residential, commercial, or side-lot properties.",
       "fallback": "Contact the land bank authority or municipal community development agency.",
@@ -2651,8 +2651,8 @@ const STATUTORY_DISTRESS_CATALOG_ENTRIES = Object.freeze([
     "coverage": "Detroit Open Data — DLBA Owned Properties Dataset (city, MI). Official statutory source for land bank.",
     "discoveryUrl": "https://data.detroitmi.gov/datasets/848bc665295f4ca9b1e25068ffa88ab0_0/about",
     "access": "public",
-    "adapterKey": null,
-    "status": "DISCOVERY_ONLY",
+    "adapterKey": "detroit-dlba",
+    "status": "SCOPE_LIMITED",
     "workflow": {
       "primary": "Search Detroit Open Data — DLBA Owned Properties Dataset for available residential, commercial, or side-lot properties.",
       "fallback": "Contact the land bank authority or municipal community development agency.",

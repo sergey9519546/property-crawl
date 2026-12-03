@@ -33,9 +33,10 @@ test('property-crawl-edge crons stay within 15 wakeups/day quota budget and disp
   assert.ok(cronMatch, 'crons array must exist in property-crawl-edge/wrangler.toml');
   const crons = Array.from(cronMatch[1].matchAll(/"([^"]+)"/g)).map((m) => m[1]);
   assert.deepEqual(crons, [
-    '0 */6 * * *',
+    '0 0,12 * * *',
     '45 3 * * *',
     '15 4 * * *',
+    '41 5 * * *',
   ]);
 
   const seenActions = [];
@@ -64,6 +65,8 @@ test('property-crawl-edge crons stay within 15 wakeups/day quota budget and disp
     'next-slice',
     'prune',
     'repair-enrichment',
+    'second-look',
+    'dispatch-digests',
   ]);
 });
 
