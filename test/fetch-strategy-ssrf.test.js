@@ -102,3 +102,55 @@ test('native fetch tier still succeeds for a public publisher URL', async () => 
   });
   assert.match(body, /public/);
 });
+
+test('native fetch tier refuses a public hostname whose DNS resolves to a private address (DNS rebinding)', async () => {
+  const { fetchTextWithPolicy } = require('../server/scrapers/http');
+  let fetchCalls = 0;
+  await assert.rejects(
+    fetchTextWithPolicy('https://attacker.example/auction', {
+      fetchImpl: async () => { fetchCalls++; return { url: 'https://attacker.example/auction', status: 200, headers: { get: () => null }, text: async () => 'secret' }; },
+      // Public hostname, but DNS rebinding resolves it to loopback.
+      lookup: async () => [{ address: '127.0.0.1', family: 4 }],
+      autoThrottle: false,
+    }),
+    (error) => error.code === 'SSRF_BLOCKED_HOST'
+  );
+  assert.equal(fetchCalls, 0, 'a hostname resolving to a private IP must be refused before connecting');
+});
+
+test('native fetch tier refuses to follow a redirect onto a private host', async () => {
+  const { fetchTextWithPolicy } = require('../server/scrapers/http');
+  const fetched = [];
+  await assert.rejects(
+    fetchTextWithPolicy('https://publisher.example/start', {
+      fetchImpl: async (u) => {
+        fetched.push(u);
+        return {
+          url: u,
+          status: 302,
+          headers: { get: (h) => (h === 'location' ? 'http://169.254.169.254/latest/meta-data/' : null) },
+          text: async () => 'redirect',
+          body: { cancel: async () => {} },
+        };
+      },
+      lookup: async () => [{ address: '93.184.216.34', family: 4 }],
+      autoThrottle: false,
+    }),
+    (error) => error.code === 'SSRF_BLOCKED_HOST'
+  );
+  assert.deepEqual(fetched, ['https://publisher.example/start'], 'the private redirect target must never be fetched');
+});
+
+test('native fetch tier fails closed when DNS resolution fails', async () => {
+  const { fetchTextWithPolicy } = require('../server/scrapers/http');
+  let fetchCalls = 0;
+  await assert.rejects(
+    fetchTextWithPolicy('https://unresolvable.example/auction', {
+      fetchImpl: async () => { fetchCalls++; return { url: 'https://unresolvable.example/auction', status: 200, headers: { get: () => null }, text: async () => 'x' }; },
+      lookup: async () => { throw new Error('ENOTFOUND'); },
+      autoThrottle: false,
+    }),
+    (error) => error.code === 'SSRF_DNS_FAILED'
+  );
+  assert.equal(fetchCalls, 0, 'an unresolvable host must fail closed before connecting');
+});

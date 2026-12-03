@@ -165,7 +165,9 @@ export function AiBriefingCard({ listingId }: { listingId: string }) {
 
   const [data, setData] = React.useState<EnrichResponse | null>(null);
   const [status, setStatus] = React.useState<"loading" | "ready" | "error">("loading");
-  const [showAnalysis, setShowAnalysis] = React.useState(false);
+  // Simple mode collapses the detailed evidence analysis by default; Advanced
+  // expands it. The narrative/plain-English summary stays visible in both.
+  const [showAnalysis, setShowAnalysis] = React.useState(isAdvanced);
 
   React.useEffect(() => {
     const controller = new AbortController();
@@ -297,11 +299,30 @@ export function AiBriefingCard({ listingId }: { listingId: string }) {
             <div className="mt-3 space-y-2.5">
               <p className="text-xs text-ink-3">{labels.noBriefingFallbackNote}</p>
               {data.analysis ? (
-                <div
-                  data-testid="ai-briefing-analysis-panel"
-                  className="rounded-control border border-line bg-paper p-4"
-                >
-                  <StructuredSummaryText text={data.analysis} isAdvanced={isAdvanced} />
+                <div>
+                  <button
+                    type="button"
+                    aria-expanded={showAnalysis}
+                    aria-controls={analysisPanelId}
+                    onClick={() => setShowAnalysis((prev) => !prev)}
+                    className="inline-flex items-center gap-1.5 rounded-control border border-line bg-paper px-3 py-1.5 text-xs font-semibold text-ink transition hover:bg-line"
+                  >
+                    {showAnalysis ? labels.inspectEvidenceHide : labels.inspectEvidenceShow}
+                    {showAnalysis ? (
+                      <ChevronUp className="h-3.5 w-3.5 text-ink-3" aria-hidden />
+                    ) : (
+                      <ChevronDown className="h-3.5 w-3.5 text-ink-3" aria-hidden />
+                    )}
+                  </button>
+                  {showAnalysis && (
+                    <div
+                      id={analysisPanelId}
+                      data-testid="ai-briefing-analysis-panel"
+                      className="mt-3 rounded-control border border-line bg-paper p-4"
+                    >
+                      <StructuredSummaryText text={data.analysis} isAdvanced={isAdvanced} />
+                    </div>
+                  )}
                 </div>
               ) : (
                 <p className="text-xs text-ink-2">{labels.unavailable}</p>

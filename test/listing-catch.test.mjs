@@ -48,7 +48,7 @@ test("clean record yields no flags", () => {
 });
 
 
-test("flags nominal <= $500 starting bids when valuation range is absent", () => {
+test("flags nominal starting bids (shared rule) when valuation range is absent", () => {
   const out = listingCatch({ openingBid: 100, estLow: null, estHigh: null });
   assert.match(out.flags[0], /nominal \$100 starting bid/i);
   assert.match(out.flags[0], /no value range was published/i);

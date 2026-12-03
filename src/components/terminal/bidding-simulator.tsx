@@ -14,7 +14,9 @@ import { useResolvedWorkspaceSession } from "@/components/workspace/workspace-sh
 import { StatutoryDeadlinesTimeline } from "@/components/terminal/statutory-deadlines-timeline";
 import { TitleRiskForensics } from "@/components/terminal/title-risk-forensics";
 import { useLocale } from "@/components/i18n/locale-provider";
+import { interpolate } from "@/lib/i18n/translator";
 import { useExperienceMode } from "@/components/ui/experience-mode";
+import { isNominalStartingBid as isNominalStartingBidShared } from "@server/intelligence/nominal-bid";
 
 interface BiddingSimulatorProps { listing: Listing; publishedUpsetEstimate?: number | null; }
 
@@ -132,13 +134,12 @@ export function BiddingSimulator({ listing, publishedUpsetEstimate }: BiddingSim
 
   const rawPublishedOpeningBid = positiveNumber(listing.openingBid);
   const publishedMidpoint = (listing.estLow !== null && listing.estLow !== undefined && listing.estHigh !== null && listing.estHigh !== undefined && Number(listing.estHigh) >= Number(listing.estLow)) ? (Number(listing.estLow) + Number(listing.estHigh)) / 2 : null;
-  const publisherValuation = positiveNumber(listing.mid) ?? publishedMidpoint ?? positiveNumber(listing.estHigh) ?? positiveNumber(listing.estLow);
+  // Zero-fabrication: only a supported two-sided range (API mid, or estLow+estHigh
+  // with estHigh>=estLow) may drive MAO / target-price. A one-sided estHigh/estLow
+  // is NOT a valuation and must not unlock underwriting.
+  const publisherValuation = positiveNumber(listing.mid) ?? publishedMidpoint;
   const assessedVal = positiveNumber(listing.assessed);
-  const isNominalStartingBid =
-    rawPublishedOpeningBid !== null &&
-    rawPublishedOpeningBid <= 5000 &&
-    (publisherValuation === null || publisherValuation >= 15000) &&
-    (assessedVal === null || assessedVal >= 15000);
+  const isNominalStartingBid = isNominalStartingBidShared(rawPublishedOpeningBid, publisherValuation, assessedVal);
   const publishedOpeningBid = isNominalStartingBid ? null : rawPublishedOpeningBid;
   const provenance = listing.provenance && typeof listing.provenance === "object" ? listing.provenance : {};
   const publishedUpset = positiveNumber(publishedUpsetEstimate ?? (provenance.approximateUpsetPrice as { amount?: unknown } | null | undefined)?.amount);
@@ -186,7 +187,13 @@ export function BiddingSimulator({ listing, publishedUpsetEstimate }: BiddingSim
     ? simpleFeePreset.buyersPremium + simpleFeePreset.sheriffPoundage + simpleFeePreset.transferTax
     : 0;
   const simpleTotalCashNeeded = activeSimpleBid !== null ? activeSimpleBid + simpleEstFees + rehabBudget : null;
-  const simpleMaxSafeBid = reverseScenario?.maxPurchasePrice ?? standaloneMao;
+  // Net the max safe bid of known statutory acquisition fees so bid + fees + rehab
+  // does not exceed the buyer's target budget (weakest-link derivation). Both the
+  // reverse scenario and standalone MAO omit these statutory fees.
+  const rawMaxSafeBid = reverseScenario?.maxPurchasePrice ?? standaloneMao;
+  const simpleMaxSafeBid = rawMaxSafeBid != null
+    ? Math.max(0, Math.round(rawMaxSafeBid - simpleEstFees))
+    : null;
 
   const calculateMao = (rehab: number, margin: number, customVal: string | null, customBid: string | null, scenarioMap: Record<ScenarioField, string>) => {
     const customValNum = customVal !== null && customVal !== "" && Number.isFinite(Number(customVal)) ? Number(customVal) : null;
@@ -532,7 +539,7 @@ export function BiddingSimulator({ listing, publishedUpsetEstimate }: BiddingSim
 
         {isNominalStartingBid && rawPublishedOpeningBid !== null && (
           <div className="rounded-xl border border-catch/30 bg-catch-wash px-3.5 py-2.5 text-xs text-ink">
-            Published {displayMoney(rawPublishedOpeningBid)} is a nominal starting bid placeholder (lender reserve / upset price undisclosed). Enter your target bid below to estimate cash needed.
+            {interpolate(m.detailUi.simpleNominalBidNote, { amount: displayMoney(rawPublishedOpeningBid) })}
           </div>
         )}
 
@@ -646,7 +653,7 @@ export function BiddingSimulator({ listing, publishedUpsetEstimate }: BiddingSim
           {/* 3. Estimated Home Value After Repairs (optional) */}
           <div className="space-y-2 rounded-xl border border-line bg-paper p-3.5">
             <label htmlFor="simple-after-repair-value-input" className="block text-xs font-bold text-ink">
-              3. Estimated home value after repairs ($, optional)
+              3. {m.detailUi.arpvLabel}
             </label>
             <div className="flex items-center rounded-control border border-line-strong bg-card px-3 focus-within:border-yours focus-within:ring-2 focus-within:ring-yours/20">
               <span className="text-xs font-bold text-ink-3">$</span>
@@ -655,8 +662,8 @@ export function BiddingSimulator({ listing, publishedUpsetEstimate }: BiddingSim
                 inputMode="decimal"
                 value={customValuation}
                 onChange={(event) => updateCustomValuation(event.target.value)}
-                placeholder={publisherValuation !== null ? String(Math.round(publisherValuation)) : "e.g. 185000"}
-                aria-label="Estimated home value after repairs"
+                placeholder={publisherValuation !== null ? String(Math.round(publisherValuation)) : m.detailUi.arpvInputPlaceholder}
+                aria-label={m.detailUi.arpvLabel}
                 className="min-w-0 flex-1 bg-transparent px-2 py-2 text-sm font-semibold text-yours outline-none focus-visible:shadow-none"
               />
             </div>
@@ -667,7 +674,7 @@ export function BiddingSimulator({ listing, publishedUpsetEstimate }: BiddingSim
                 onClick={handleImportAssessor}
                 className="rounded-control border border-line-strong bg-card px-2.5 py-1 text-xs font-semibold text-ink-2 transition hover:bg-paper hover:text-ink disabled:opacity-50"
               >
-                {isImportingAssessor ? "Reading…" : "Import Assessor"}
+                {isImportingAssessor ? m.detailUi.readingAssessor : m.detailUi.importAssessor}
               </button>
               {safmrRentFloor !== null && hudSafmr && (
                 <button
@@ -675,7 +682,7 @@ export function BiddingSimulator({ listing, publishedUpsetEstimate }: BiddingSim
                   onClick={() => updateCustomValuation(String(safmrRentFloor))}
                   className="rounded-control border border-line-strong bg-card px-2.5 py-1 text-xs font-semibold text-ink-2 transition hover:bg-paper hover:text-ink"
                 >
-                  SAFMR Rent-Floor ({displayMoney(safmrRentFloor)})
+                  {interpolate(m.detailUi.safmrRentFloorChip, { amount: displayMoney(safmrRentFloor) })}
                 </button>
               )}
             </div>
@@ -697,12 +704,17 @@ export function BiddingSimulator({ listing, publishedUpsetEstimate }: BiddingSim
                   {displayMoney(simpleTotalCashNeeded)}
                 </p>
                 <p className="mt-1 text-xs text-ink-3">
-                  {displayMoney(activeSimpleBid)} bid + {displayMoney(simpleEstFees)} {m.detailUi.estClosingBufferLabel.toLowerCase()} + {displayMoney(rehabBudget)} repairs
+                  {interpolate(m.detailUi.cashBreakdown, { bid: displayMoney(activeSimpleBid), fees: displayMoney(simpleEstFees), buffer: m.detailUi.estClosingBufferLabel.toLowerCase(), rehab: displayMoney(rehabBudget) })}
                 </p>
+                {simpleFeePreset && simpleFeePreset.supported === false && (
+                  <p className="mt-1 text-xs font-semibold text-catch-ink">
+                    {simpleFeePreset.notice || interpolate(m.detailUi.genericFeeBaselineNotice, { state: simpleFeePreset.state })}
+                  </p>
+                )}
               </>
             ) : (
               <p className="mt-1.5 text-xs text-ink-2">
-                Enter a target bid above to estimate total cash needed (bid + statutory fees + repairs).
+                {m.detailUi.enterTargetBidHint}
               </p>
             )}
           </div>
@@ -717,12 +729,12 @@ export function BiddingSimulator({ listing, publishedUpsetEstimate }: BiddingSim
                   {displayMoney(simpleMaxSafeBid)}
                 </p>
                 <p className="mt-1 text-xs text-ink-3">
-                  Based on {displayMoney(estimatedValue)} estimated value, {targetMargin}% target margin, and {displayMoney(rehabBudget)} repairs.
+                  {interpolate(m.detailUi.maxSafeBidBasis, { value: displayMoney(estimatedValue), margin: targetMargin, rehab: displayMoney(rehabBudget) })}
                 </p>
               </>
             ) : (
               <p className="mt-1.5 text-xs text-ink-2">
-                Enter an estimated value after repairs (or import assessor / SAFMR) to calculate your max safe bid.
+                {m.detailUi.enterArpvHint}
               </p>
             )}
           </div>
@@ -745,7 +757,7 @@ export function BiddingSimulator({ listing, publishedUpsetEstimate }: BiddingSim
             <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-catch-ink" />
             <div className="flex-1">
               <h3 className="text-sm font-bold">{m.detailUi.simUnavailableHeading}</h3>
-              <p className="mt-1 text-xs leading-relaxed text-ink-2">{isNominalStartingBid ? `Published $${Math.round(rawPublishedOpeningBid!).toLocaleString("en-US")} is a nominal starting bid placeholder (lender reserve / upset price undisclosed), so no acquisition scenario is modeled until you enter an assumed bid.` : "This record carries no published opening amount, so no bid scenario can be modeled. Nothing is inferred from the address or the county. Statutory deadlines, lien forensics, and packet export remain available below."}</p>
+              <p className="mt-1 text-xs leading-relaxed text-ink-2">{isNominalStartingBid ? interpolate(m.detailUi.nominalBidAdvancedNote, { amount: displayMoney(rawPublishedOpeningBid!) }) : m.detailUi.noOpeningAmountNote}</p>
               <div className="mt-3 border-t border-catch/30 pt-3">
                 <label htmlFor="custom-opening-bid-input" className="block text-xs font-semibold text-ink">
                   Model scenario with your target or assumed opening bid:

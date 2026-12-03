@@ -44,6 +44,7 @@ import { DueDiligenceChecklist } from "@/components/terminal/due-diligence-check
 import { AiBriefingCard } from "@/components/listings/ai-briefing-card";
 import { DetailSectionNav } from "@/components/listings/detail-section-nav";
 import { DetailInvestorActionsDrawer, DetailAdvancedTitleCheck } from "@/components/listings/detail-page-mode-sections";
+import { isNominalStartingBid, publisherValuationOf } from "@server/intelligence/nominal-bid";
 
 type Props = {
   params: Promise<{ id: string }>;
@@ -367,6 +368,7 @@ export default async function ListingPage({ params, searchParams }: Props) {
   const sourceLink = getSourceLinkPresentation(listing, source?.websiteUrl, source?.label);
   const exactSourceUrl = sourceLink.exactUrl ?? getExactSourceListingUrl(listing, source?.websiteUrl);
   const openingBid = positiveNumber(listing.openingBid);
+  const nominalStartingBid = isNominalStartingBid(openingBid, publisherValuationOf(listing), positiveNumber(listing.assessed));
   const estLow = positiveNumber(listing.estLow);
   const estHigh = positiveNumber(listing.estHigh);
   const redemptionDays = finiteNumber(listing.redemptionDays);
@@ -592,7 +594,7 @@ export default async function ListingPage({ params, searchParams }: Props) {
               ) : null;
             })()}
             <p className="mt-1 text-sm text-ink-3">{openingBid !== null ? dUi.openingAmountPublished : dUi.confirmReservePrompt}</p>
-            {openingBid !== null && openingBid <= 5000 && (
+            {nominalStartingBid && (
               <p className="mt-3 rounded-control border border-catch/30 bg-catch-wash px-3 py-2 text-xs leading-relaxed text-catch-ink">
                 <strong>{dUi.teaserBidBannerTitle}:</strong> {dUi.teaserBidBannerBody}
               </p>
@@ -625,19 +627,23 @@ export default async function ListingPage({ params, searchParams }: Props) {
               <div className="flex items-center justify-between gap-4 py-3.5 text-sm">
                 <dt className="text-ink-3">{dUi.canYouTourLabel}</dt>
                 <dd className="max-w-[55%] text-right font-semibold">
-                  {interiorAccessAvailable === true || /vacant/i.test(occupancy || "")
-                    ? dUi.tourYesVacant
-                    : accessNeedsAttention
-                      ? dUi.tourNoOccupied
-                      : dUi.tourUnconfirmed}
+                  {interiorAccessAvailable === false
+                    ? dUi.tourNoOccupied
+                    : interiorAccessAvailable === true || /vacant/i.test(occupancy || "")
+                      ? dUi.tourYesVacant
+                      : accessNeedsAttention
+                        ? dUi.tourNoOccupied
+                        : dUi.tourUnconfirmed}
                 </dd>
               </div>
               <div className="flex items-center justify-between gap-4 py-3.5 text-sm">
                 <dt className="text-ink-3">{dUi.howPaidLabel}</dt>
                 <dd className="max-w-[55%] text-right font-semibold">
-                  {sourceFacts.isFinancible === true || ["hud", "usda", "fannie", "freddie"].includes(listing.source)
-                    ? dUi.paidFinancingOk
-                    : dUi.paidCashTypical}
+                  {sourceFacts.isFinancible === false
+                    ? dUi.paidCashTypical
+                    : sourceFacts.isFinancible === true || ["hud", "usda", "fannie", "freddie"].includes(listing.source)
+                      ? dUi.paidFinancingOk
+                      : dUi.paidCashTypical}
                 </dd>
               </div>
             </dl>
@@ -814,7 +820,7 @@ export default async function ListingPage({ params, searchParams }: Props) {
               </dl>
             ) : null}
             <AssessorReading listingId={listing.id} hasServerParcelKey={Boolean(listing.parcelKey)} />
-            <DetailAdvancedTitleCheck summaryLabel={dUi.rulesCheckLead} forceOpen={Boolean(titleRules?.firstMortgageSurvives)}>
+            <DetailAdvancedTitleCheck summaryLabel={dUi.rulesCheckLead} forceOpen={Boolean(titleRules)}>
               <div className="text-xs leading-relaxed text-ink-2" data-testid="title-rules-check">
                 <p className="mt-1">Plaintiff: {publishedText(listing.plaintiff)}</p>
               {occupancy ? <p className="mt-2">Occupancy published as {occupancy}.</p> : null}
@@ -930,7 +936,7 @@ export default async function ListingPage({ params, searchParams }: Props) {
 
           {/* Fail-closed official-record evidence check. */}
           <div className="mt-6">
-            <DocketAgent listing={listing as any} />
+            <DocketAgent listing={listing} />
           </div>
 
           </div>

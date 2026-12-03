@@ -759,6 +759,7 @@ export function computeStatutoryFeePreset(params: {
     sheriffPoundage: number;
     transferTax: number;
     defaultDepositPct: number;
+    minDeposit?: number | null;
     citations: string[];
     supported: boolean;
     notice: string | null;
@@ -771,7 +772,15 @@ export function computeStatutoryFeePreset(params: {
   });
   const citations = [...shared.citations];
   const parsedDeposit = parsePublishedDepositAmount(params.depositText, price);
-  const creditedDeposit = parsedDeposit !== null ? parsedDeposit : Math.round(price * shared.defaultDepositPct);
+  const computedDeposit = parsedDeposit !== null ? parsedDeposit : Math.round(price * shared.defaultDepositPct);
+  // Honor a schedule's statutory minimum deposit floor (e.g. NC $750) so a small
+  // purchase price cannot yield a deposit below the legal minimum.
+  const creditedDeposit = parsedDeposit === null && typeof shared.minDeposit === "number"
+    ? Math.max(computedDeposit, shared.minDeposit)
+    : computedDeposit;
+  if (parsedDeposit === null && typeof shared.minDeposit === "number" && creditedDeposit > computedDeposit) {
+    citations.push(`Statutory minimum deposit floor of $${shared.minDeposit.toLocaleString()} applied (${shared.state}).`);
+  }
   if (parsedDeposit !== null) {
     citations.push(`Credited deposit parsed from published deposit terms (${params.depositText}).`);
   }
@@ -808,6 +817,10 @@ export interface StatutoryDeadlinesAndCarry {
   totalHoldingCostCarry?: number | null;
   monthlyHoldingCost?: number | null;
   computedAt?: string;
+  /** True when no published redemptionDays AND the state is not covered by the
+   *  sale-type-aware statutory overrides. The 0-day stateRedemptionDays here means
+   *  "unmodeled", NOT "confirmed zero" — consumers must not read it as no-redemption. */
+  redemptionWindowUnmodeled?: boolean;
 }
 
 function addDaysIso(baseDateStr: string | null | undefined, days: number): string | null {
@@ -1103,6 +1116,14 @@ export function computeStatutoryDeadlinesAndCarry(params: {
     : null;
   const monthlyHoldingCost = price !== null ? Math.round(price * (annualCostOfCapitalPct / 100 / 12) + ((taxBasis ?? price) * (effTaxRate / 12)) + price * (insRatePer1000 / 1000 / 12)) : null;
 
+  // States explicitly modeled by the sale-type-aware overrides above (TX/GA/TN/MD/
+  // SC/IN/MO/AZ/AL). Any other state with no published redemptionDays is UNMODELED,
+  // not confirmed-zero — surface that so the 0-day is never read as "no redemption".
+  const SALE_TYPE_REDEMPTION_MODELED_STATES = new Set(["TX", "GA", "TN", "MD", "SC", "IN", "MO", "AZ", "AL"]);
+  const redemptionWindowUnmodeled = params.redemptionDays == null
+    && !suppressFederalReoStateRedemption
+    && !SALE_TYPE_REDEMPTION_MODELED_STATES.has(st);
+
   return {
     saleDateIso,
     objectionOrConfirmationDays,
@@ -1121,6 +1142,7 @@ export function computeStatutoryDeadlinesAndCarry(params: {
     totalHoldingCostCarry,
     monthlyHoldingCost,
     annualCostOfCapitalPct,
+    redemptionWindowUnmodeled,
     ...(params.computedAt ? { computedAt: params.computedAt } : {}),
   };
 }
@@ -1187,6 +1209,13 @@ export function computeLienWaterfall(params: {
   if (params.foreclosingLienType === "unknown") unknownReasons.push("Foreclosing lien priority has not been established.");
   if (isJuniorForeclosure && seniorBalance === null) unknownReasons.push("The surviving senior mortgage balance is unknown.");
   if (taxBalance === null) unknownReasons.push("Delinquent property taxes have not been supplied.");
+  // A supplied foreclosing tax-deed balance that does not match the delinquent-tax
+  // figure is dropped by the waterfall below (the `delinquentTaxes === 0` guard).
+  // Silently discarding it while declaring the distribution complete is dishonest:
+  // the two inputs may be the same debt, but if they differ we cannot reconcile them.
+  if (isTaxDeedForeclosure && foreclosingAmount > 0 && delinquentTaxes > 0 && foreclosingAmount !== delinquentTaxes) {
+    unknownReasons.push("The foreclosing tax-deed balance does not match the supplied delinquent-tax figure; the two cannot be reconciled, so the distribution is incomplete.");
+  }
   let criticalAlert: string | null = unknownReasons.length ? unknownReasons.join(" ") : null;
 
   if (delinquentTaxes > 0) {
@@ -1944,6 +1973,9 @@ export interface StatutoryRedemptionYield {
   statute: string;
   redemptionPeriodLabel: string;
   instrumentBadge: string;
+  /** True when the state is not specifically modeled and the generic 8%/365-day
+   *  baseline was used; present as a buyer-side assumption, never a statutory fact. */
+  isGenericBaseline: boolean;
 }
 
 /**
@@ -2178,6 +2210,10 @@ export function computeRedemptionYield(params: {
     statute: statutoryCitation,
     redemptionPeriodLabel,
     instrumentBadge,
+    // True when the state is not specifically modeled and the generic 8% / 365-day
+    // baseline was used. Callers must present this as a buyer-side assumption, never
+    // as the state's actual statutory yield (zero-fabrication).
+    isGenericBaseline: statutoryCitation === "Generic 8% statutory interest rate baseline.",
   };
 }
 

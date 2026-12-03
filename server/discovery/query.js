@@ -8,6 +8,7 @@ const { resolveStateQuery } = require("../db/us-state-query");
 const { mapDistressStage } = require("../scrapers/normalization");
 const { resolveCountyKey, COUNTY_ARCGIS_REGISTRY } = require("../enrichment/arcgis-parcels");
 const { MARKET_CONVERSION, interpretAssessorParcel } = require("../enrichment/assessor-reading");
+const { notNominalBidSql } = require("../intelligence/nominal-bid");
 
 const ENROLLED_STATEWIDE_PREFIXES = ["FL-", "CO-", "NC-", "NY-", "WI-", "AR-", "CT-", "NJ-"];
 function normalizeCountyForEnrollment(county) {
@@ -953,8 +954,9 @@ function pgSort(f, options = {}) {
   // not about the query.
   const derivedEquity = "CASE WHEN opening_bid > 0 AND est_low > 0 AND est_high >= est_low "
     + "THEN GREATEST(0, ((est_low + est_high) / 2.0) - opening_bid) ELSE NULL END";
-  const derivedScore = "CASE WHEN opening_bid > 0 AND est_low > 0 AND est_high >= est_low "
-    + "THEN deal_score ELSE NULL END";
+  const derivedScore = "CASE WHEN est_low > 0 AND est_high >= est_low AND "
+    + notNominalBidSql({ bid: "opening_bid", valuation: "((est_low + est_high) / 2.0)", assessed: "assessed_value" })
+    + " THEN deal_score ELSE NULL END";
   // -1 sorts last for both, matching compare()'s value-before-null: a real
   // equity spread is >= 0 (GREATEST(0, ...)) and deal_score is constrained to
   // 1..99, so nothing real collides with the sentinel.

@@ -244,6 +244,27 @@ test('Phase 1: federal active status, ServiceLink structured flags, Null Island 
   assert.match(serverSrc, /if\s*\(req\.headers\.origin\)\s*res\.setHeader\('Vary',\s*'Origin'\)/);
 });
 
+test('Regression: nominal teaser opening bids never produce a dealScore on persistence (shared nominal-bid rule)', () => {
+  const { prepareListingForPersistence } = require('../../server/db/client');
+  const { NOMINAL_BID_MAX, NOMINAL_VALUATION_FLOOR, isNominalStartingBid } = require('../../server/intelligence/nominal-bid');
+  const range = { estLow: 90000, estHigh: 110000 };
+
+  // A small teaser bid against a real range would round to "Elite" 99; it must be withheld.
+  assert.equal(prepareListingForPersistence({ openingBid: 500, ...range }).dealScore, null);
+  // Boundary: exactly NOMINAL_BID_MAX against a range above the valuation floor is still nominal.
+  assert.equal(prepareListingForPersistence({ openingBid: NOMINAL_BID_MAX, ...range }).dealScore, null);
+  assert.ok(isNominalStartingBid(NOMINAL_BID_MAX, 100000, null));
+  // A small bid on a cheap property (below the valuation floor) is a real bid, not a teaser.
+  assert.equal(isNominalStartingBid(2000, 12000, null), false);
+  assert.notEqual(prepareListingForPersistence({ openingBid: 2000, estLow: 10000, estHigh: 14000 }).dealScore, null);
+  // A real bid above the ceiling produces a bounded score (mid=100k, ratio=0.5 => 65).
+  const scored = prepareListingForPersistence({ openingBid: 50000, ...range });
+  assert.equal(scored.dealScore, 65);
+  // No supported estimate range => no score regardless of bid size.
+  assert.equal(prepareListingForPersistence({ openingBid: 50000 }).dealScore, null);
+  assert.ok(NOMINAL_VALUATION_FLOOR === 15000);
+});
+
 test('Phase 1: cross-source dedupe keeps distinct apartment units separate and query.js excludes supersededBy unless includeSuperseded=true', async () => {
   process.env.PROPERTY_INVENTORY_BACKEND = 'memory';
   const db = require('../../server/db/client');

@@ -340,7 +340,7 @@ test('DecisionPacketView and case-action.tsx: wire readUnderwriteScenario and un
   assert.match(viewSrc, /data-testid="hud-safmr-card"/);
   assert.match(viewSrc, /data-testid="statutory-deadlines-carry"/);
   assert.match(viewSrc, /data-testid="underwriting-assumptions-section"/);
-  assert.match(viewSrc, /Underwriting Assumptions &amp; Strategy/);
+  assert.match(viewSrc, /dpAssumptionsHeading/);
   assert.match(viewSrc, /Max Allowable Offer \(MAO\)/);
   assert.match(viewSrc, /Estimated Rehab Budget/);
   assert.match(viewSrc, /Target Profit Margin/);

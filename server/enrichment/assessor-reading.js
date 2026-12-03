@@ -1,6 +1,7 @@
 'use strict';
 
 const { COUNTY_ARCGIS_REGISTRY, STATEWIDE_ARCGIS_REGISTRY } = require('./arcgis-parcels');
+const { isNominalStartingBid } = require('../intelligence/nominal-bid');
 
 const FL_JUST_VALUE = Object.freeze({
   mode: 'market-figure',
@@ -293,7 +294,7 @@ function interpretAssessorParcel({ countyKey, parcel, openingBid } = {}) {
   }
 
   const bid = Number(openingBid);
-  const isNominalBid = Number.isFinite(bid) && bid > 0 && bid <= 1000 && marketComparison !== null && marketComparison >= 10000;
+  const isNominalBid = isNominalStartingBid(bid, marketComparison, null);
   const bidOk = Number.isFinite(bid) && bid > 0 && !isNominalBid;
   const ratio = marketComparison && bidOk ? bid / marketComparison : null;
   const dealScore = ratio !== null ? dealScoreFromRatio(ratio) : null;

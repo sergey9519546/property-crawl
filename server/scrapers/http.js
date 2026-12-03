@@ -4,6 +4,10 @@ const {
 } = require('./circuit-breaker');
 const { autoThrottle, noteRetryAfter, recordHostLatency } = require('./auto-throttle');
 const { isBlockedSsrfHost } = require('./zyte-client');
+const net = require('node:net');
+const dnsPromises = require('node:dns').promises;
+
+const MAX_REDIRECTS = 5;
 
 // SSRF guard for the native scraper fetch tier. zyte-client validates its own
 // egress; this path (BaseScraper.requestText / waterfallFetch native tier)
@@ -19,6 +23,31 @@ function assertFetchableUrl(url) {
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return { ok: false, reason: 'SSRF_UNSUPPORTED_PROTOCOL' };
   if (parsed.username || parsed.password) return { ok: false, reason: 'SSRF_CREDENTIALS_IN_URL' };
   if (isBlockedSsrfHost(parsed.hostname)) return { ok: false, reason: 'SSRF_BLOCKED_HOST' };
+  return { ok: true };
+}
+
+/**
+ * DNS-rebinding guard: a public hostname can resolve to a private/loopback/
+ * link-local address. The text-only assertFetchableUrl() cannot see that, so
+ * resolve the host and reject if ANY resolved address is non-public. IP literals
+ * are already covered by the text check. Fails closed on DNS error.
+ * `lookup` is injectable so tests can stub resolution without real sockets.
+ */
+async function assertPublicResolvedUrl(url, lookup) {
+  const textCheck = assertFetchableUrl(url);
+  if (!textCheck.ok) return textCheck;
+  const hostname = new URL(String(url)).hostname.replace(/^\[|\]$/g, '');
+  if (net.isIP(hostname)) return { ok: true };
+  let records;
+  try {
+    records = await lookup(hostname, { all: true, verbatim: true });
+  } catch {
+    return { ok: false, reason: 'SSRF_DNS_FAILED' };
+  }
+  if (!Array.isArray(records) || records.length === 0) return { ok: false, reason: 'SSRF_DNS_FAILED' };
+  for (const record of records) {
+    if (isBlockedSsrfHost(record.address)) return { ok: false, reason: 'SSRF_BLOCKED_HOST' };
+  }
   return { ok: true };
 }
 
@@ -176,14 +205,54 @@ async function fetchTextWithPolicy(url, options = {}) {
     if (options.autoThrottle !== false) {
       await autoThrottle(url, { minIntervalMs: options.minIntervalMs });
     }
-    const requestStart = Date.now();
-    const response = await raceAbort(
-      fetchImpl(url, { ...requestOptions, signal: controller.signal }),
-      controller.signal
-    );
-    recordHostLatency(url, Date.now() - requestStart);
-    // Redirects were followed transparently; re-validate the final host
-    // before any body bytes are read.
+    // Only the real transport (or a test that injects a DNS lookup) performs DNS
+    // resolution + manual per-hop redirect validation. Mock fetchImpl tests keep
+    // the original single-fetch path so no real sockets/DNS are touched.
+    const validateDns = options.fetchImpl === undefined || typeof options.lookup === 'function';
+    const lookup = options.lookup || dnsPromises.lookup;
+    let response;
+    if (validateDns) {
+      let currentUrl = url;
+      for (let hop = 0; ; hop++) {
+        const hopCheck = await assertPublicResolvedUrl(currentUrl, lookup);
+        if (!hopCheck.ok) {
+          throw new ScraperResponseError(`${hopCheck.reason} for ${currentUrl}`, {
+            code: hopCheck.reason,
+            haltScraper: false,
+            circuitRecorded: false
+          });
+        }
+        const requestStart = Date.now();
+        response = await raceAbort(
+          fetchImpl(currentUrl, { ...requestOptions, redirect: 'manual', signal: controller.signal }),
+          controller.signal
+        );
+        recordHostLatency(currentUrl, Date.now() - requestStart);
+        const location = response.headers?.get?.('location');
+        if (response.status >= 300 && response.status < 400 && location) {
+          if (hop >= MAX_REDIRECTS) {
+            cancelResponseBody(response, 'SSRF_TOO_MANY_REDIRECTS');
+            throw new ScraperResponseError(`too many redirects for ${url}`, {
+              code: 'SSRF_TOO_MANY_REDIRECTS',
+              haltScraper: false,
+              circuitRecorded: false
+            });
+          }
+          cancelResponseBody(response, 'redirect');
+          currentUrl = new URL(location, currentUrl).href;
+          continue;
+        }
+        break;
+      }
+    } else {
+      const requestStart = Date.now();
+      response = await raceAbort(
+        fetchImpl(url, { ...requestOptions, signal: controller.signal }),
+        controller.signal
+      );
+      recordHostLatency(url, Date.now() - requestStart);
+    }
+    // Re-validate the final host before any body bytes are read.
     const finalCheck = assertFetchableUrl(response.url || url);
     if (!finalCheck.ok) {
       cancelResponseBody(response, finalCheck.reason);

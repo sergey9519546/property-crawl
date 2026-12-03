@@ -2,6 +2,7 @@
 
 const { US_STATE_NAMES } = require('../db/us-state-query');
 const { resolveListingSafmrRentFloor } = require('../enrichment/hud-safmr');
+const { isNominalStartingBid } = require('./nominal-bid');
 
 /**
  * Deterministic "Here's the Catch" one-liner — computed from fields the record
@@ -151,11 +152,13 @@ function computeCatchSummary(listing = {}, titleWarnings = [], riskLevel = null)
   }
 
   const hasPublishedRange = estLow !== null && estHigh !== null && estLow > 0 && estHigh >= estLow;
-  const isNominalBid = bid > 0 && bid <= 500 && !hasPublishedRange;
+  const publishedMid = hasPublishedRange ? (estLow + estHigh) / 2 : null;
+  const assessed = optNum(record.assessed);
+  const isNominalBid = bid !== null && isNominalStartingBid(bid, publishedMid, assessed);
   const bidLead = isNominalBid ? `Nominal ${money(bid)} starting bid (reserve undisclosed)` : `Opening bid ${money(bid)}`;
 
   // 4b. Negative DSCR rental cash-flow check vs HUD SAFMR rent ceiling (when valuation band is absent)
-  if (!hasPublishedRange && bid > 1000) {
+  if (!hasPublishedRange && !isNominalStartingBid(bid, null, assessed)) {
     const safmrInfo = resolveListingSafmrRentFloor(record);
     if (safmrInfo && safmrInfo.rentFloor > 0 && bid > safmrInfo.rentFloor * 1.15) {
       const lead = isFederalReo ? `Asking ${money(bid)}` : `Opening ${money(bid)}`;

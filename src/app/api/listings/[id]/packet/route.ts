@@ -37,7 +37,7 @@ export async function GET(request: Request) {
   const remoteBase = process.env.PROPERTY_API_URL ? process.env.PROPERTY_API_URL.replace(/\/$/, "") : null;
   const base = remoteBase || "http://localhost:3000";
   const isEdgeRuntime = process.env.NEXT_RUNTIME === "edge";
-  let listing: any = null;
+  let listing: (import("@/data/listings").Listing & { observations?: unknown[] }) | null = null;
   try {
     const res = await fetch(`${base}/api/listings/${encodeURIComponent(id)}`, {
       cache: "no-store",

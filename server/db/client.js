@@ -6,6 +6,7 @@ const { loadLiveRecords } = require('./live-record-store');
 const { createAiCacheStore } = require('./ai-cache-store');
 const { buildParcelKey, extractRawApn, extractCountyFips } = require('../scrapers/normalization');
 const { computeCatchSummary } = require('../intelligence/catch-summary');
+const { notNominalBidSql } = require('../intelligence/nominal-bid');
 const { resolveStateQuery } = require('./us-state-query');
 // Listing-admission gate (server/sources/catalog.js): a DISCOVERY_ONLY
 // catalog source is discovery evidence, never an actionable sale listing.
@@ -1246,6 +1247,11 @@ class DatabaseClient {
       const resolvedOpeningBidSql = 'COALESCE(EXCLUDED.opening_bid, listings.opening_bid)';
       const resolvedEstLowSql = 'CASE WHEN EXCLUDED.est_low IS NOT NULL AND EXCLUDED.est_high IS NOT NULL THEN EXCLUDED.est_low ELSE listings.est_low END';
       const resolvedEstHighSql = 'CASE WHEN EXCLUDED.est_low IS NOT NULL AND EXCLUDED.est_high IS NOT NULL THEN EXCLUDED.est_high ELSE listings.est_high END';
+      const resolvedNotNominalBidSql = notNominalBidSql({
+        bid: resolvedOpeningBidSql,
+        valuation: `((${resolvedEstLowSql} + ${resolvedEstHighSql}) / 2.0)`,
+        assessed: 'COALESCE(EXCLUDED.assessed_value, listings.assessed_value)',
+      });
       const sql = `INSERT INTO listings (
         id, source_key, state, county, city, zip, address, latitude, longitude, geog,
         beds, baths, sqft, year_built, prop_type, opening_bid, est_low, est_high,
@@ -1285,9 +1291,9 @@ class DatabaseClient {
         est_high = CASE WHEN EXCLUDED.est_low IS NOT NULL AND EXCLUDED.est_high IS NOT NULL THEN EXCLUDED.est_high ELSE listings.est_high END,
         assessed_value = COALESCE(EXCLUDED.assessed_value, listings.assessed_value),
         deal_score = CASE
-          WHEN ${resolvedOpeningBidSql} > 0
-            AND ${resolvedEstLowSql} > 0
+          WHEN ${resolvedEstLowSql} > 0
             AND ${resolvedEstHighSql} >= ${resolvedEstLowSql}
+            AND ${resolvedNotNominalBidSql}
           THEN GREATEST(1, LEAST(99, ROUND(
             (1 - (${resolvedOpeningBidSql} / ((${resolvedEstLowSql} + ${resolvedEstHighSql}) / 2))) * 130
           )))::int
@@ -1442,6 +1448,11 @@ class DatabaseClient {
       const resolvedOpeningBidSql = 'COALESCE(EXCLUDED.opening_bid, listings.opening_bid)';
       const resolvedEstLowSql = 'CASE WHEN EXCLUDED.est_low IS NOT NULL AND EXCLUDED.est_high IS NOT NULL THEN EXCLUDED.est_low ELSE listings.est_low END';
       const resolvedEstHighSql = 'CASE WHEN EXCLUDED.est_low IS NOT NULL AND EXCLUDED.est_high IS NOT NULL THEN EXCLUDED.est_high ELSE listings.est_high END';
+      const resolvedNotNominalBidSql = notNominalBidSql({
+        bid: resolvedOpeningBidSql,
+        valuation: `((${resolvedEstLowSql} + ${resolvedEstHighSql}) / 2.0)`,
+        assessed: 'COALESCE(EXCLUDED.assessed_value, listings.assessed_value)',
+      });
       const sql = `INSERT INTO listings (
         id, source_key, state, county, city, zip, address, latitude, longitude, geog,
         beds, baths, sqft, year_built, prop_type, opening_bid, est_low, est_high,
@@ -1475,9 +1486,9 @@ class DatabaseClient {
         est_high = ${resolvedEstHighSql},
         assessed_value = COALESCE(EXCLUDED.assessed_value, listings.assessed_value),
         deal_score = CASE
-          WHEN ${resolvedOpeningBidSql} > 0
-            AND ${resolvedEstLowSql} > 0
+          WHEN ${resolvedEstLowSql} > 0
             AND ${resolvedEstHighSql} >= ${resolvedEstLowSql}
+            AND ${resolvedNotNominalBidSql}
           THEN GREATEST(1, LEAST(99, ROUND(
             (1 - (${resolvedOpeningBidSql} / ((${resolvedEstLowSql} + ${resolvedEstHighSql}) / 2))) * 130
           )))::int

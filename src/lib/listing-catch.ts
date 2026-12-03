@@ -2,12 +2,17 @@
 // record actually carries. Every sentence names its source field; nothing is
 // imputed. ponytail: deterministic rules, swap in a cached LLM paragraph later.
 
+// Relative path (not @server/*): this file is also exercised by raw `node --test`,
+// which does not resolve Next.js/webpack aliases.
+import { isNominalStartingBid } from "../../server/intelligence/nominal-bid.js";
+
 type CatchInput = {
   source?: string | null;
   state?: string | null;
   openingBid?: unknown;
   estLow?: unknown;
   estHigh?: unknown;
+  assessed?: unknown;
   dealScore?: unknown;
   occupancy?: string | null;
   deposit?: string | null;
@@ -73,11 +78,15 @@ export function listingCatch(listing: CatchInput, titleWarnings: string[] = []):
   const hasFederalTaxLien = /internal revenue|federal tax lien/i.test(`${listing.seniorLienRisk || ""} ${titleWarnings.join(" ")}`);
   const isFederalReo = ["hud", "gsa", "usda", "fannie", "freddie", "fdic", "va"].includes(sourceKey) && !hasFederalTaxLien;
 
-  if (bid !== null && bid > 0 && low !== null && high !== null && high >= low && low > 0) {
-    const mid = (low + high) / 2;
+  const hasRange = low !== null && high !== null && high >= low && low > 0;
+  const mid = hasRange ? (low + high) / 2 : null;
+  const assessed = num(listing.assessed);
+  if (bid !== null && bid > 0 && isNominalStartingBid(bid, mid, assessed)) {
+    flags.push(hasRange
+      ? `Opens at a nominal ${money(bid)} starting bid (lender reserve is undisclosed), so it is not read as a discount against the published ${money(low)}–${money(high)} range.`
+      : `Opens at a nominal ${money(bid)} starting bid (lender reserve is undisclosed, and no value range was published, so the listing alone can't tell you whether that is a discount).`);
+  } else if (bid !== null && bid > 0 && hasRange && mid !== null) {
     notes.push(`Opens at ${money(bid)}, ${Math.round((bid / mid) * 100)}% of the stored ${money(low)}–${money(high)} value range.`);
-  } else if (bid !== null && bid > 0 && bid <= 500) {
-    flags.push(`Opens at a nominal ${money(bid)} starting bid (lender reserve is undisclosed, and no value range was published, so the listing alone can't tell you whether that is a discount).`);
   } else if (bid !== null && bid > 0) {
     flags.push(`Opens at ${money(bid)}, but no value range was published, so the listing alone can't tell you whether that is a discount.`);
   } else {

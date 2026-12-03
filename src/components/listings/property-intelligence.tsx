@@ -334,8 +334,10 @@ export function PropertyIntelligence({ listingId, documentsShown = false, lat, l
             <div className="rounded-control border border-line bg-card p-2.5">
               <span className="text-label font-bold uppercase text-ink-3">{d.taxImpliedValueTile}</span>
               <p className="mt-1 text-sm font-bold text-ink">
-                {(dossier.publicBenchmarks?.assessedTrajectory?.hpiAdjustedAssessedValue ?? dossier.publicBenchmarks?.assessorRoll?.assessedValue) != null
-                  ? fmtUsdVal((dossier.publicBenchmarks?.assessedTrajectory?.hpiAdjustedAssessedValue ?? dossier.publicBenchmarks?.assessorRoll?.assessedValue) as number)
+                {/* County tax tile shows the OBSERVED assessor roll value only. The
+                    HPI-adjusted figure is a modeled estimate, not a county value. */}
+                {(dossier.publicBenchmarks?.assessorRoll?.assessedValue) != null
+                  ? fmtUsdVal(dossier.publicBenchmarks.assessorRoll.assessedValue as number)
                   : t.notObserved}
               </p>
             </div>
@@ -356,7 +358,11 @@ export function PropertyIntelligence({ listingId, documentsShown = false, lat, l
             <div className="rounded-control border border-line bg-card p-2.5">
               <span className="text-label font-bold uppercase text-ink-3">{d.floodSafetyTile}</span>
               <p className="mt-1 text-sm font-bold text-ink capitalize">
-                {hazards?.layers?.femaFlood?.floodRisk?.zone || t.zoneXLabel} · {hazards?.layers?.epaHazard?.environmentalLiability?.liabilityTier || t.cleanLabel}
+                {/* Never present a safe-looking flood/environmental conclusion while
+                    hazard evidence is loading or unavailable — missing stays Unknown. */}
+                {hazards
+                  ? `${hazards?.layers?.femaFlood?.floodRisk?.zone || t.zoneXLabel} · ${hazards?.layers?.epaHazard?.environmentalLiability?.liabilityTier || t.cleanLabel}`
+                  : t.notObserved}
               </p>
             </div>
           </div>

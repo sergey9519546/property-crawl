@@ -142,7 +142,7 @@ test('workspace shell nav exposes the Reviews entry pointing at the queue', () =
   const shellPath = path.resolve(__dirname, '..', 'src/components/workspace/workspace-shell.tsx');
   const source = fs.readFileSync(shellPath, 'utf8');
   assert.match(source, /\/workspace\/documents-review/);
-  assert.match(source, /label: "Reviews"/);
+  assert.match(source, /label: nav\.reviews/);
   assert.match(source, /FileWarning/);
   // The nav is a horizontally scrollable row, not a fixed six-column grid.
   // It used to be `grid-cols-6`, which got cramped at narrow widths once
@@ -150,7 +150,7 @@ test('workspace shell nav exposes the Reviews entry pointing at the queue', () =
   // entry stays reachable and the links refuse to compress -- rather than the
   // Tailwind class that happens to achieve it, so the next layout change does
   // not read as a regression.
-  assert.match(source, /aria-label="Research workspace"/);
+  assert.match(source, /aria-label=\{messages\.workspace\.navAria\}/);
   assert.match(source, /overflow-x-auto/, 'the nav must remain scrollable rather than clipped');
   assert.match(source, /shrink-0/, 'nav links must not compress below their content width');
 });

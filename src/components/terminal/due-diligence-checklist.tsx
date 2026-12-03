@@ -447,7 +447,13 @@ export function DueDiligenceChecklist({ listing, className = "" }: DueDiligenceC
                     : dd.unlockToSyncBtn}
             </button>
             <button
-              onClick={() => window.print()}
+              onClick={() => {
+                // In Simple mode the binder body is collapsed/unmounted, so expand it
+                // before printing or the printout would omit the checklist + assumptions.
+                setBinderExpanded(true);
+                setShowWaterfallDetails(true);
+                setTimeout(() => window.print(), 0);
+              }}
               type="button"
               className="inline-flex items-center gap-1.5 rounded-control border border-line-strong bg-card px-3 py-2 text-xs font-semibold text-ink-2 shadow-sm transition hover:bg-paper hover:text-ink"
             >
@@ -483,7 +489,7 @@ export function DueDiligenceChecklist({ listing, className = "" }: DueDiligenceC
             aria-expanded={showBinderBody}
             className="inline-flex items-center gap-1.5 rounded-control border border-line-strong bg-card px-3 py-1.5 text-xs font-semibold text-ink shadow-sm transition hover:bg-paper"
           >
-            {binderExpanded ? dd.collapseControlsBtn : "Adjust Lien Assumptions"}
+            {binderExpanded ? dd.collapseControlsBtn : dd.adjustLienAssumptions}
             {binderExpanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
           </button>
         </div>

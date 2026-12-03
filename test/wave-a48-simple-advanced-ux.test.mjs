@@ -14,18 +14,21 @@ test('experience-mode defaults safely to simple on SSR and syncs via localStorag
   assert.match(src, /data-testid="experience-mode-toggle"/);
 });
 
-test('nominal $1,001 teaser bids trigger isNominalStartingBid in BiddingSimulator', () => {
+test('teaser bids route through the shared isNominalStartingBid rule (single source of truth)', () => {
   const src = read('src/components/terminal/bidding-simulator.tsx');
-  assert.match(src, /rawPublishedOpeningBid <= 5000/);
+  assert.match(src, /isNominalStartingBidShared\(rawPublishedOpeningBid, publisherValuation, assessedVal\)/);
+  const shared = read('server/intelligence/nominal-bid.js');
+  assert.match(shared, /NOMINAL_BID_MAX = 5000/);
+  assert.match(shared, /NOMINAL_VALUATION_FLOOR = 15000/);
   assert.match(src, /data-testid="simple-cost-estimator"/);
   assert.match(src, /data-testid="advanced-simulator-drawer"/);
 });
 
-test('DueDiligenceChecklist keeps #due-diligence-binder collapsed by default in simple mode with Adjust Lien Assumptions toggle', () => {
+test('DueDiligenceChecklist collapses the binder by default in simple mode and localizes the adjust-lien toggle', () => {
   const src = read('src/components/terminal/due-diligence-checklist.tsx');
-  assert.match(src, /useState\(false\)/);
+  assert.match(src, /const \[binderExpanded, setBinderExpanded\] = useState\(false\)/);
   assert.match(src, /const showBinderBody = isAdvanced \|\| binderExpanded/);
-  assert.match(src, /Adjust Lien Assumptions/);
+  assert.match(src, /dd\.adjustLienAssumptions/);
 });
 
 test('DiscoveryWorkbench fixes mobile header stacking and promotes consumer budget/sale-type filters', () => {

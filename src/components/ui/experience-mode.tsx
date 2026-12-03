@@ -27,14 +27,20 @@ export function useExperienceMode(): {
 
   React.useEffect(() => {
     setModeState(readStoredMode());
-    const sync = () => setModeState(readStoredMode());
-    const onStorage = (event: StorageEvent) => {
-      if (event.key === null || event.key === STORAGE_KEY) sync();
+    // Same-tab sync must use the event's detail, not re-read storage: if the
+    // localStorage write failed (quota/private mode), storage still holds the old
+    // value and every consumer would desync from the toggle.
+    const onChange = (event: Event) => {
+      const detail = (event as CustomEvent<ExperienceMode>).detail;
+      setModeState(detail === "advanced" ? "advanced" : "simple");
     };
-    window.addEventListener(CHANGE_EVENT, sync);
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === null || event.key === STORAGE_KEY) setModeState(readStoredMode());
+    };
+    window.addEventListener(CHANGE_EVENT, onChange);
     window.addEventListener("storage", onStorage);
     return () => {
-      window.removeEventListener(CHANGE_EVENT, sync);
+      window.removeEventListener(CHANGE_EVENT, onChange);
       window.removeEventListener("storage", onStorage);
     };
   }, []);

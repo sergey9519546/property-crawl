@@ -192,33 +192,17 @@ test('Cloudflare edge worker scheduled() maps cron expressions to actions, abort
     assert.equal(calls[0].headers['x-edge-secret'], 'edge-sec');
 
     const ctxPrune = createCtx();
-    await worker.scheduled({ cron: '17 */6 * * *' }, env, ctxPrune);
+    await worker.scheduled({ cron: '45 3 * * *' }, env, ctxPrune);
     await ctxPrune.flush();
     assert.equal(calls[1].body.action, 'prune');
 
     const ctxEnrich = createCtx();
-    await worker.scheduled({ cron: '29 * * * *' }, env, ctxEnrich);
+    await worker.scheduled({ cron: '15 4 * * *' }, env, ctxEnrich);
     await ctxEnrich.flush();
     assert.equal(calls[2].body.action, 'repair-enrichment');
     assert.equal(calls[3].url, 'https://hooks.example.test/alert');
     assert.equal(calls[3].body.event, 'edge_cron_failure');
     assert.equal(calls[3].body.action, 'repair-enrichment');
-
-    const ctxSecondLook = createCtx();
-    await worker.scheduled({ cron: '41 */6 * * *' }, env, ctxSecondLook);
-    await ctxSecondLook.flush();
-    assert.equal(calls[4].body.action, 'second-look');
-    assert.equal(calls[5].body.action, 'dispatch-digests');
-
-    const ctxPrewarm = createCtx();
-    await worker.scheduled({ cron: '11 */2 * * *' }, env, ctxPrewarm);
-    await ctxPrewarm.flush();
-    assert.deepEqual(calls[6].body, {
-      action: 'ai-prewarm',
-      limit: 3,
-      freeOnly: true,
-      maxDurationMs: 38000,
-    });
 
     const wranglerToml = fs.readFileSync(path.resolve('cloudflare/property-crawl-edge/wrangler.toml'), 'utf8');
     const cronsLine = wranglerToml.split(/\r?\n/).find((line) => line.startsWith('crons ='));
@@ -402,7 +386,7 @@ test('OperationsAgent dispatches crons, queues 502 failures for alarm backoff re
     // 502 failure queues into op_retry_queue and schedules an alarm
     upstreamMode = 'fail-502';
     const failCtx = createCtx();
-    await worker.scheduled({ cron: '29 * * * *' }, env, failCtx);
+    await worker.scheduled({ cron: '15 4 * * *' }, env, failCtx);
     await failCtx.flush();
     assert.equal(doCtx.alarms.length, 1);
 
@@ -426,7 +410,7 @@ test('OperationsAgent dispatches crons, queues 502 failures for alarm backoff re
     // Repeated 502s exhaust max_attempts=3 and fire operator alert
     upstreamMode = 'fail-502';
     const exhaustCtx = createCtx();
-    await worker.scheduled({ cron: '17 */6 * * *' }, env, exhaustCtx);
+    await worker.scheduled({ cron: '45 3 * * *' }, env, exhaustCtx);
     await exhaustCtx.flush();
     doCtx.db.exec('UPDATE op_retry_queue SET next_run_at = 1');
     await opsAgent.alarm(); // attempt 2

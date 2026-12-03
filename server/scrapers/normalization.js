@@ -4,6 +4,7 @@ const { inspectSourceRecordUrl } = require('./source-policy');
 const { getRedemptionRule, detectSeniorLienSurvival } = require('../ai/legal-rules');
 const { COUNTY_ARCGIS_REGISTRY, resolveCountyKey } = require('../enrichment/arcgis-parcels');
 const { isCoordInStateBounds } = require('../geo/state-bounds');
+const { isNominalStartingBid } = require('../intelligence/nominal-bid');
 
 function cleanText(value, placeholders = []) {
   if (value === null || value === undefined) return null;
@@ -376,7 +377,7 @@ function standardizeListingRecord(raw = {}, options = {}) {
   const mid = validEstimateRange ? (estLow + estHigh) / 2 : null;
   const ratio = openingBid !== null && mid !== null && mid > 0 ? openingBid / mid : null;
   const bidSpread = openingBid !== null && mid !== null ? Math.max(0, mid - openingBid) : null;
-  const dealScore = ratio !== null && openingBid > 1000
+  const dealScore = ratio !== null && !isNominalStartingBid(openingBid, mid, input.assessed)
     ? Math.max(1, Math.min(99, Math.round((1 - ratio) * 130)))
     : null;
 

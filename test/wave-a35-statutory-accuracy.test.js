@@ -317,7 +317,7 @@ test('signals: priorPostponements uses Math.max(docketPriorPostponements, histor
 // 6. normalization.js
 // ============================================================================
 
-test('normalization: dealScore is null for nominal placeholder bids (openingBid <= 1000)', () => {
+test('normalization: dealScore is null for nominal placeholder bids (shared isNominalStartingBid rule)', () => {
   const nominal100 = standardizeListingRecord({
     id: 'NOMINAL-100',
     source: 'sheriff',
@@ -344,7 +344,7 @@ test('normalization: dealScore is null for nominal placeholder bids (openingBid 
   });
   assert.equal(nominal1000.dealScore, null);
 
-  // Positive control: real bid > 1000 still computes dealScore
+  // Positive control: a real bid above the nominal ceiling still computes dealScore
   const realBid = standardizeListingRecord({
     id: 'REAL-BID-1',
     source: 'sheriff',

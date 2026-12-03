@@ -16,6 +16,7 @@ const { analyzeMunicipalViolations } = require('./municipal-liens');
 const { buildDocumentEvidence } = require('./document-evidence');
 const { classifyStatusActivity } = require('../sources/observations');
 const { resolveListingSafmrRentFloor } = require('../enrichment/hud-safmr');
+const { isNominalStartingBid } = require('./nominal-bid');
 
 const SIGNAL_WEIGHTS = Object.freeze({
   bidToValueRatio: 0.30,
@@ -333,7 +334,7 @@ function evaluateOpportunitySignals(listing = {}, options = {}) {
       estHigh = Math.round(mid * 1.08);
       valuationProvenance = 'enrolled_assessor_registry';
       valuationLabel = assessorRes.citation || 'Enrolled county assessor market conversion (±8% band)';
-    } else if (bid > 1000 && !/commercial|industrial|warehouse|office|vacant\s*land|\bland\b|agricultural|special\s*purpose/i.test(String(listing.propType || ''))) {
+    } else if (!isNominalStartingBid(bid, null, listing.assessed) && !/commercial|industrial|warehouse|office|vacant\s*land|\bland\b|agricultural|special\s*purpose/i.test(String(listing.propType || ''))) {
       // 2. Fallback to HUD FY2025 SAFMR 1.20x DSCR ceiling when zip/hudSafmr exists (no estLow/estHigh mutation)
       const safmrInfo = resolveListingSafmrRentFloor(listing);
       if (safmrInfo && safmrInfo.rentFloor > 0) {
@@ -356,8 +357,8 @@ function evaluateOpportunitySignals(listing = {}, options = {}) {
     ? ` [Market caveat: Discount measured against a declining market (${macroTrends.trendLabel || `${macroTrends.yoyPriceChangePct}% YoY`})].`
     : '';
 
-  const isNominalStartingBid = publisherObserved && bid > 0 && bid <= 1000 && mid >= 10000;
-  if (isNominalStartingBid) {
+  const nominalStartingBid = publisherObserved && isNominalStartingBid(bid, mid, listing.assessed);
+  if (nominalStartingBid) {
     signals.push({
       key: 'bid_to_value_ratio',
       label: 'Nominal starting bid placeholder (reserve undisclosed)',

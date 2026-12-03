@@ -929,10 +929,10 @@ export function DiscoveryWorkbench({ initialPayload = null }: { initialPayload?:
             <select aria-label={lUi.photosLabel} value={filters.hasPhoto || "all"} onChange={(event) => selectValue("hasPhoto", event.target.value)} className="min-h-10 rounded-lg border border-line-strong bg-card px-3 text-sm">
               <option value="all">{lUi.anyPhotoStatus}</option><option value="true">{lUi.hasPublisherPhoto}</option><option value="false">{lUi.noPublisherPhoto}</option>
             </select>
-            <select aria-label="Senior lien risk" value={filters.seniorLien || "all"} onChange={(event) => selectValue("seniorLien", event.target.value)} className="min-h-10 rounded-lg border border-line-strong bg-card px-3 text-sm">
+            <select aria-label={lUi.seniorLienRiskAria} value={filters.seniorLien || "all"} onChange={(event) => selectValue("seniorLien", event.target.value)} className="min-h-10 rounded-lg border border-line-strong bg-card px-3 text-sm">
               <option value="all">{lUi.anySeniorLienStatus}</option><option value="clean">{lUi.noSeniorLienFlag}</option><option value="risk">{lUi.highSeniorLienRisk}</option>
             </select>
-            <select aria-label="Redemption period" value={filters.redemption || "all"} onChange={(event) => selectValue("redemption", event.target.value)} className="min-h-10 rounded-lg border border-line-strong bg-card px-3 text-sm">
+            <select aria-label={lUi.redemptionPeriodAria} value={filters.redemption || "all"} onChange={(event) => selectValue("redemption", event.target.value)} className="min-h-10 rounded-lg border border-line-strong bg-card px-3 text-sm">
               <option value="all">{lUi.anyRedemptionTimeline}</option><option value="immediate">{lUi.immediateDeed}</option><option value="redemption_active">{lUi.activeRedemption}</option>
             </select>
           </div>

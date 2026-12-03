@@ -9,6 +9,7 @@ const {
   collectVerifiedImages,
 } = require('../scrapers/normalization');
 const { computeCatchSummary } = require('../intelligence/catch-summary');
+const { isNominalStartingBid } = require('../intelligence/nominal-bid');
 
 // GET /api/alerts/matches pagination bounds (shared by Postgres + in-memory paths).
 const ALERT_MATCHES_DEFAULT_LIMIT = 50;
@@ -164,7 +165,11 @@ function prepareListingForPersistence(listing = {}) {
   const mid = hasValidEstimateRange ? (estLow + estHigh) / 2 : null;
   const ratio = openingBid !== null && mid !== null && mid > 0 ? openingBid / mid : null;
   const equity = openingBid !== null && mid !== null ? Math.max(0, mid - openingBid) : null;
-  const dealScore = ratio !== null
+  // Suppress scores for nominal/teaser opening bids: a tiny published bid against
+  // a real valuation would otherwise round to an "Elite" 99. Single source of truth:
+  // server/intelligence/nominal-bid.js (also used by the scraper-side guard in
+  // server/scrapers/normalization.js and the SQL persistence/sort paths).
+  const dealScore = ratio !== null && !isNominalStartingBid(openingBid, mid, listing.assessed)
     ? Math.max(1, Math.min(99, Math.round((1 - ratio) * 130)))
     : null;
   const geocode = normalizeGeocode(listing.lat, listing.lng);

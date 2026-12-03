@@ -19,6 +19,7 @@ import {
   computeMaxAllowableOffer,
   computeSafmrRentFloor,
   publishedRedemptionDays,
+  computeRedemptionYield,
 } from '../src/lib/underwriting.ts';
 
 test('cash requirements stay unresolved until every cost is explicit', () => {
@@ -691,5 +692,59 @@ test('BiddingSimulator shares AssessorReading cache, unlocks MAO without opening
   assert.match(simSrc, /Walk-Away Max Bid \(MAO\)/);
   assert.match(simSrc, /Use Court Judgment \([\s\S]*?\) as Upset Estimate/);
   assert.match(simSrc, /Use 1\.20× DSCR Rent-Floor \(/);
+});
+
+test('Regression: tax-deed waterfall flags an unreconciled foreclosing balance instead of declaring complete', () => {
+  const flagged = computeLienWaterfall({
+    winningBid: 100000,
+    foreclosingLienType: 'tax_deed',
+    foreclosingLienAmount: 50000,
+    delinquentTaxesAmount: 10000,
+    seniorMortgageAmount: 0,
+    state: 'FL',
+  });
+  // $50k foreclosing balance != $10k delinquent-tax figure -> cannot reconcile -> incomplete.
+  assert.equal(flagged.complete, false);
+  assert.equal(flagged.distributionComplete, false);
+  assert.equal(flagged.surplusProceedsToBorrower, null);
+  assert.ok(flagged.unknownReasons.some((r) => /foreclosing tax-deed balance/i.test(r)));
+
+  // Matching figures represent the same debt -> no spurious incompleteness reason.
+  const reconciled = computeLienWaterfall({
+    winningBid: 100000,
+    foreclosingLienType: 'tax_deed',
+    foreclosingLienAmount: 10000,
+    delinquentTaxesAmount: 10000,
+    seniorMortgageAmount: 0,
+    state: 'FL',
+  });
+  assert.equal(reconciled.unknownReasons.some((r) => /foreclosing tax-deed balance/i.test(r)), false);
+});
+
+test('Regression: unsupported states are flagged generic-baseline, modeled states are not', () => {
+  const generic = computeRedemptionYield({ purchasePrice: 100000, state: 'ZZ' });
+  assert.equal(generic.isGenericBaseline, true);
+  const modeled = computeRedemptionYield({ purchasePrice: 100000, state: 'AL' });
+  assert.equal(modeled.isGenericBaseline, false);
+});
+
+test('Regression: NC statutory minimum deposit floor ($750) applies only to small purchase prices', () => {
+  const small = computeStatutoryFeePreset({ purchasePrice: 10000, state: 'NC' });
+  assert.equal(small.registrationFunds, 750); // 5% of 10k = 500 -> floored to 750
+  assert.equal(small.creditedDeposit, 750);
+  const large = computeStatutoryFeePreset({ purchasePrice: 200000, state: 'NC' });
+  assert.equal(large.registrationFunds, 10000); // 5% of 200k, floor not triggered
+});
+
+test('Regression: unmodeled redemption windows are flagged, never presented as confirmed-zero', () => {
+  // MI has a real post-sale redemption but is not in the sale-type-aware override list.
+  const mi = computeStatutoryDeadlinesAndCarry({ state: 'MI', purchasePrice: 100000 });
+  assert.equal(mi.redemptionWindowUnmodeled, true);
+  // TX is explicitly modeled.
+  const tx = computeStatutoryDeadlinesAndCarry({ saleDate: '2026-10-01', state: 'TX', distressType: 'tax_sale', purchasePrice: 100000 });
+  assert.equal(tx.redemptionWindowUnmodeled, false);
+  // A published redemptionDays is modeled regardless of state.
+  const published = computeStatutoryDeadlinesAndCarry({ state: 'MI', redemptionDays: 180, purchasePrice: 100000 });
+  assert.equal(published.redemptionWindowUnmodeled, false);
 });
 

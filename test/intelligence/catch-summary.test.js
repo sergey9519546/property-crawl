@@ -222,7 +222,7 @@ describe('computeCatchSummary — deterministic "Here\'s the Catch" one-liner', 
     assert.ok(out.includes('no published valuation range'));
     assert.ok(!out.includes('$250,000'));
   });
-  test('labels <= $500 opening bids without valuation bands as nominal starting bids', () => {
+  test('labels nominal starting bids (shared rule) without valuation bands as nominal', () => {
     const out = computeCatchSummary({ openingBid: 100, saleDate: '2027-01-15' }, [], null);
     assert.match(out, /Nominal \$100 starting bid \(reserve undisclosed\)/);
     assert.ok(out.length < 160);

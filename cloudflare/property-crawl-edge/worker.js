@@ -722,13 +722,12 @@ export default {
     }
     const apiOrigin = String(env?.API_ORIGIN || 'https://property-crawl-api.vercel.app').replace(/\/+$/, '');
     const cron = controller?.cron;
-    const actions = (cron === '45 3 * * *' || cron === '17 */6 * * *')
+    // Only the cron expressions actually declared in wrangler.toml are mapped
+    // (0 */6 * * * -> next-slice, 45 3 * * * -> prune, 15 4 * * * -> repair-enrichment).
+    // Any other fire falls through to the default next-slice slice.
+    const actions = cron === '45 3 * * *'
       ? ['prune']
-      : ((cron === '15 4 * * *' || cron === '15 */6 * * *' || cron === '29 * * * *')
-          ? ['repair-enrichment']
-          : ((cron === '30 */12 * * *' || cron === '11 */2 * * *')
-              ? ['ai-prewarm']
-              : ((cron === '41 */12 * * *' || cron === '41 */6 * * *') ? ['second-look', 'dispatch-digests'] : ['next-slice'])));
+      : (cron === '15 4 * * *' ? ['repair-enrichment'] : ['next-slice']);
     const edgeSecret = String(env?.EDGE_SHARED_SECRET || '').trim();
     const task = (async () => {
       const opsStub = env?.OPS_AGENT && typeof env.OPS_AGENT.get === 'function'

@@ -17,6 +17,7 @@ import { useLocale } from "@/components/i18n/locale-provider";
 import { useExperienceMode } from "@/components/ui/experience-mode";
 import { localizeDisplayDate, localizeNumberText } from "@/lib/i18n/domain";
 import { formatUsd } from "@/lib/i18n/translator";
+import { isNominalStartingBid, publisherValuationOf } from "@server/intelligence/nominal-bid";
 
 const DISTRESS_STAGE_BADGE: Record<string, { label: string; className: string }> = {
   reo: { label: "REO", className: "bg-paper text-ink-2" },
@@ -203,7 +204,7 @@ export const DiscoveryCard = React.memo(function DiscoveryCard({ listing, href, 
               ) : null;
             })()}
           </dd>
-          {knownNumber(listing.openingBid) !== null && Number(listing.openingBid) > 0 && Number(listing.openingBid) <= 5000 ? (
+          {isNominalStartingBid(listing.openingBid, publisherValuationOf(listing), knownNumber(listing.assessed)) ? (
             <p className="mt-1 text-xs font-medium text-catch-ink">{m.listingsUi.teaserStartingBidNote}</p>
           ) : null}
           {knownNumber(listing.openingBid) === null && knownNumber(listing.judgment) !== null ? (
