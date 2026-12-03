@@ -5,9 +5,14 @@ const {
 const { autoThrottle, noteRetryAfter, recordHostLatency } = require('./auto-throttle');
 const { isBlockedSsrfHost } = require('./zyte-client');
 const net = require('node:net');
+const http = require('node:http');
+const https = require('node:https');
+const zlib = require('node:zlib');
+const { pipeline } = require('node:stream');
 const dnsPromises = require('node:dns').promises;
 
 const MAX_REDIRECTS = 5;
+const MAX_DECODED_BYTES = 25 * 1024 * 1024;
 
 // SSRF guard for the native scraper fetch tier. zyte-client validates its own
 // egress; this path (BaseScraper.requestText / waterfallFetch native tier)
@@ -37,7 +42,7 @@ async function assertPublicResolvedUrl(url, lookup) {
   const textCheck = assertFetchableUrl(url);
   if (!textCheck.ok) return textCheck;
   const hostname = new URL(String(url)).hostname.replace(/^\[|\]$/g, '');
-  if (net.isIP(hostname)) return { ok: true };
+  if (net.isIP(hostname)) return { ok: true, records: null };
   let records;
   try {
     records = await lookup(hostname, { all: true, verbatim: true });
@@ -48,7 +53,7 @@ async function assertPublicResolvedUrl(url, lookup) {
   for (const record of records) {
     if (isBlockedSsrfHost(record.address)) return { ok: false, reason: 'SSRF_BLOCKED_HOST' };
   }
-  return { ok: true };
+  return { ok: true, records };
 }
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
@@ -86,6 +91,221 @@ async function crawlJitter(options = {}) {
     : (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   await sleep(delayMs);
   return delayMs;
+}
+
+function normalizeHeaders(headers) {
+  const out = {};
+  if (!headers) return out;
+  if (typeof headers.forEach === 'function') {
+    headers.forEach((value, key) => {
+      out[key] = value;
+    });
+    return out;
+  }
+  if (Array.isArray(headers)) {
+    for (const entry of headers) {
+      if (Array.isArray(entry) && entry.length >= 2) {
+        out[String(entry[0])] = String(entry[1]);
+      }
+    }
+    return out;
+  }
+  if (typeof headers === 'object') {
+    for (const [key, value] of Object.entries(headers)) {
+      if (value !== undefined) out[key] = value;
+    }
+  }
+  return out;
+}
+
+function stripHeaders(headers, namesToStrip) {
+  const normalized = normalizeHeaders(headers);
+  const out = {};
+  for (const [key, value] of Object.entries(normalized)) {
+    if (!namesToStrip.has(key.toLowerCase())) {
+      out[key] = value;
+    }
+  }
+  return out;
+}
+
+function pinnedNativeFetch(targetUrl, records, { method = 'GET', headers, body, signal } = {}) {
+  if (signal && signal.aborted) {
+    return Promise.reject(abortError());
+  }
+  const parsed = new URL(String(targetUrl));
+  const isHttps = parsed.protocol === 'https:';
+  const rawHost = parsed.hostname.replace(/^\[|\]$/g, '');
+  const reqHeaders = normalizeHeaders(headers);
+  if (!Object.keys(reqHeaders).some((k) => k.toLowerCase() === 'host')) {
+    reqHeaders.host = parsed.host;
+  }
+
+  const reqOpts = {
+    protocol: parsed.protocol,
+    hostname: rawHost,
+    port: parsed.port ? Number(parsed.port) : undefined,
+    path: `${parsed.pathname}${parsed.search}`,
+    method,
+    headers: reqHeaders,
+    agent: false,
+    servername: !net.isIP(rawHost) ? rawHost : undefined,
+  };
+  if (Array.isArray(records) && records.length > 0) {
+    reqOpts.lookup = (_host, opts, cb) => {
+      const mapped = records.map((r) => ({
+        address: r.address,
+        family: r.family || (net.isIPv6(r.address) ? 6 : 4),
+      }));
+      if (opts && opts.all) return cb(null, mapped);
+      return cb(null, mapped[0].address, mapped[0].family);
+    };
+  }
+
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    let activeRes = null;
+
+    const cleanupSignal = () => {
+      if (signal && onAbort) signal.removeEventListener('abort', onAbort);
+    };
+
+    const onAbort = () => {
+      const err = abortError();
+      if (activeRes) activeRes.destroy(err);
+      req.destroy(err);
+      if (!settled) {
+        settled = true;
+        cleanupSignal();
+        reject(err);
+      }
+    };
+
+    if (signal) {
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
+
+    const transport = isHttps ? https : http;
+    const req = transport.request(reqOpts, (res) => {
+      activeRes = res;
+      if (settled) {
+        res.destroy();
+        return;
+      }
+      settled = true;
+
+      const resHeaders = new Headers();
+      for (const [key, value] of Object.entries(res.headers || {})) {
+        if (Array.isArray(value)) {
+          for (const item of value) resHeaders.append(key, String(item));
+        } else if (value !== undefined) {
+          resHeaders.set(key, String(value));
+        }
+      }
+
+      const status = res.statusCode ?? 0;
+      let textPromise = null;
+
+      const readText = () => {
+        if (textPromise) return textPromise;
+        textPromise = new Promise((resText, rejText) => {
+          if (signal && signal.aborted) {
+            if (signal && onTextAbort) signal.removeEventListener('abort', onTextAbort);
+            cleanupSignal();
+            res.destroy();
+            req.destroy();
+            return rejText(abortError());
+          }
+
+          const encoding = String(res.headers?.['content-encoding'] || '').trim().toLowerCase();
+          let stream = res;
+          let decompressor = null;
+          if (encoding === 'gzip' || encoding === 'x-gzip') {
+            decompressor = zlib.createGunzip();
+          } else if (encoding === 'deflate') {
+            decompressor = zlib.createInflate();
+          } else if (encoding === 'br') {
+            decompressor = zlib.createBrotliDecompress();
+          }
+
+          const chunks = [];
+          let totalBytes = 0;
+          let done = false;
+
+          let onTextAbort;
+          const finishErr = (err) => {
+            if (done) return;
+            done = true;
+            if (signal && onTextAbort) signal.removeEventListener('abort', onTextAbort);
+            cleanupSignal();
+            if (decompressor) decompressor.destroy();
+            res.destroy();
+            rejText(err);
+          };
+
+          onTextAbort = () => finishErr(abortError());
+          if (signal) signal.addEventListener('abort', onTextAbort, { once: true });
+
+          const sourceStream = decompressor ? pipeline(res, decompressor, (err) => {
+            if (err && !done) finishErr(err);
+          }) : stream;
+
+          sourceStream.on('data', (chunk) => {
+            const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+            totalBytes += buf.length;
+            if (totalBytes > MAX_DECODED_BYTES) {
+              finishErr(new Error(`Response body exceeded ${MAX_DECODED_BYTES} byte limit`));
+              return;
+            }
+            chunks.push(buf);
+          });
+
+          sourceStream.on('end', () => {
+            if (done) return;
+            done = true;
+            if (signal) signal.removeEventListener('abort', onTextAbort);
+            if (signal && onTextAbort) signal.removeEventListener('abort', onTextAbort);
+            cleanupSignal();
+            resText(Buffer.concat(chunks).toString('utf8'));
+          });
+
+          sourceStream.on('error', (err) => finishErr(err));
+        });
+        return textPromise;
+      };
+
+      resolve({
+        status,
+        ok: status >= 200 && status < 300,
+        url: parsed.href,
+        headers: resHeaders,
+        body: {
+          cancel: () => {
+            if (signal && onTextAbort) signal.removeEventListener('abort', onTextAbort);
+            cleanupSignal();
+            res.destroy();
+            req.destroy();
+            return Promise.resolve();
+          },
+        },
+        text: readText,
+      });
+    });
+
+    req.on('error', (err) => {
+      if (!settled) {
+        settled = true;
+        cleanupSignal();
+        reject(err);
+      }
+    });
+
+    if (body !== undefined && body !== null) {
+      const payload = body instanceof URLSearchParams ? body.toString() : body;
+      req.write(payload);
+    }
+    req.end();
+  });
 }
 
 function abortError() {
@@ -208,11 +428,13 @@ async function fetchTextWithPolicy(url, options = {}) {
     // Only the real transport (or a test that injects a DNS lookup) performs DNS
     // resolution + manual per-hop redirect validation. Mock fetchImpl tests keep
     // the original single-fetch path so no real sockets/DNS are touched.
-    const validateDns = options.fetchImpl === undefined || typeof options.lookup === 'function';
+    const usePinnedNative = options.fetchImpl === undefined;
+    const validateDns = usePinnedNative || typeof options.lookup === 'function';
     const lookup = options.lookup || dnsPromises.lookup;
     let response;
     if (validateDns) {
       let currentUrl = url;
+      const hopInit = { ...requestOptions, signal: controller.signal };
       for (let hop = 0; ; hop++) {
         const hopCheck = await assertPublicResolvedUrl(currentUrl, lookup);
         if (!hopCheck.ok) {
@@ -224,7 +446,9 @@ async function fetchTextWithPolicy(url, options = {}) {
         }
         const requestStart = Date.now();
         response = await raceAbort(
-          fetchImpl(currentUrl, { ...requestOptions, redirect: 'manual', signal: controller.signal }),
+          usePinnedNative
+            ? pinnedNativeFetch(currentUrl, hopCheck.records, hopInit)
+            : fetchImpl(currentUrl, { ...hopInit, redirect: 'manual' }),
           controller.signal
         );
         recordHostLatency(currentUrl, Date.now() - requestStart);
@@ -239,7 +463,36 @@ async function fetchTextWithPolicy(url, options = {}) {
             });
           }
           cancelResponseBody(response, 'redirect');
-          currentUrl = new URL(location, currentUrl).href;
+          let nextUrl;
+          try {
+            nextUrl = new URL(location, currentUrl).href;
+          } catch {
+            throw new ScraperResponseError(`SSRF_INVALID_URL redirect location for ${currentUrl}`, {
+              code: 'SSRF_INVALID_URL',
+              haltScraper: false,
+              circuitRecorded: false
+            });
+          }
+          if (new URL(nextUrl).origin !== new URL(currentUrl).origin && hopInit.headers) {
+            hopInit.headers = stripHeaders(
+              hopInit.headers,
+              new Set(['authorization', 'cookie', 'proxy-authorization', 'host'])
+            );
+          }
+          if (
+            (response.status === 301 || response.status === 302 || response.status === 303)
+            && String(hopInit.method || 'GET').toUpperCase() === 'POST'
+          ) {
+            hopInit.method = 'GET';
+            delete hopInit.body;
+            if (hopInit.headers) {
+              hopInit.headers = stripHeaders(
+                hopInit.headers,
+                new Set(['content-length', 'content-type'])
+              );
+            }
+          }
+          currentUrl = nextUrl;
           continue;
         }
         break;
@@ -319,6 +572,8 @@ async function fetchJsonWithPolicy(url, options = {}) {
 
 module.exports = {
   assertFetchableUrl,
+  assertPublicResolvedUrl,
+  pinnedNativeFetch,
   DEFAULT_JITTER_MAX_MS,
   DEFAULT_JITTER_MIN_MS,
   DEFAULT_REQUEST_TIMEOUT_MS,

@@ -10,10 +10,13 @@
  * on one rule. This module is pure and dependency-free so both `server/` (CJS)
  * and `src/` (via the `@server/*` alias) can import it.
  *
- * Rule: a positive bid at or below NOMINAL_BID_MAX is nominal when every known
- * value reference (publisher valuation midpoint, assessed value) is at or above
- * NOMINAL_VALUATION_FLOOR. On a cheap property (< floor) a small bid can be a
- * real opening price, so it is NOT treated as a placeholder.
+ * Rule: a positive bid at or below NOMINAL_BID_MAX is nominal when the authoritative
+ * valuation reference is at or above NOMINAL_VALUATION_FLOOR (or unknown). When a
+ * positive publisher valuation is present, it is authoritative and assessed value
+ * is ignored (avoiding fractional-assessment bypasses); assessed value is only used
+ * as a fallback when no positive publisher valuation is available. On a cheap
+ * property (< floor) a small bid can be a real opening price, so it is NOT treated
+ * as a placeholder.
  */
 
 const NOMINAL_BID_MAX = 5000;
@@ -35,7 +38,7 @@ function isNominalStartingBid(bid, valuation = null, assessed = null) {
   const b = finitePositive(bid);
   if (b === null || b > NOMINAL_BID_MAX) return false;
   const v = finitePositive(valuation);
-  if (v !== null && v < NOMINAL_VALUATION_FLOOR) return false;
+  if (v !== null) return v >= NOMINAL_VALUATION_FLOOR;
   const a = finitePositive(assessed);
   if (a !== null && a < NOMINAL_VALUATION_FLOOR) return false;
   return true;
@@ -63,10 +66,16 @@ function publisherValuationOf(listing) {
  * @returns {string} SQL boolean expression
  */
 function notNominalBidSql({ bid, valuation = null, assessed = null }) {
-  const parts = [`(${bid}) > ${NOMINAL_BID_MAX}`];
-  if (valuation) parts.push(`((${valuation}) IS NOT NULL AND (${valuation}) < ${NOMINAL_VALUATION_FLOOR})`);
-  if (assessed) parts.push(`((${assessed}) IS NOT NULL AND (${assessed}) > 0 AND (${assessed}) < ${NOMINAL_VALUATION_FLOOR})`);
-  return `(${parts.join(' OR ')})`;
+  const innerParts = [`(${bid}) > ${NOMINAL_BID_MAX}`];
+  if (valuation && assessed) {
+    innerParts.push(`((${valuation}) IS NOT NULL AND (${valuation}) > 0 AND (${valuation}) < ${NOMINAL_VALUATION_FLOOR})`);
+    innerParts.push(`(((${valuation}) IS NULL OR (${valuation}) <= 0) AND (${assessed}) IS NOT NULL AND (${assessed}) > 0 AND (${assessed}) < ${NOMINAL_VALUATION_FLOOR})`);
+  } else if (valuation) {
+    innerParts.push(`((${valuation}) IS NOT NULL AND (${valuation}) > 0 AND (${valuation}) < ${NOMINAL_VALUATION_FLOOR})`);
+  } else if (assessed) {
+    innerParts.push(`((${assessed}) IS NOT NULL AND (${assessed}) > 0 AND (${assessed}) < ${NOMINAL_VALUATION_FLOOR})`);
+  }
+  return `((${bid}) IS NOT NULL AND (${bid}) > 0 AND (${innerParts.join(' OR ')}))`;
 }
 
 module.exports = {

@@ -954,8 +954,8 @@ function pgSort(f, options = {}) {
   // not about the query.
   const derivedEquity = "CASE WHEN opening_bid > 0 AND est_low > 0 AND est_high >= est_low "
     + "THEN GREATEST(0, ((est_low + est_high) / 2.0) - opening_bid) ELSE NULL END";
-  const derivedScore = "CASE WHEN est_low > 0 AND est_high >= est_low AND "
-    + notNominalBidSql({ bid: "opening_bid", valuation: "((est_low + est_high) / 2.0)", assessed: "assessed_value" })
+  const derivedScore = "CASE WHEN opening_bid > 0 AND est_low > 0 AND est_high >= est_low AND "
+    + notNominalBidSql({ bid: "opening_bid", valuation: "((est_low + est_high) / 2.0)" })
     + " THEN deal_score ELSE NULL END";
   // -1 sorts last for both, matching compare()'s value-before-null: a real
   // equity spread is >= 0 (GREATEST(0, ...)) and deal_score is constrained to

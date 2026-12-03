@@ -28,7 +28,7 @@ test('DueDiligenceChecklist collapses the binder by default in simple mode and l
   const src = read('src/components/terminal/due-diligence-checklist.tsx');
   assert.match(src, /const \[binderExpanded, setBinderExpanded\] = useState\(false\)/);
   assert.match(src, /const showBinderBody = isAdvanced \|\| binderExpanded/);
-  assert.match(src, /dd\.adjustLienAssumptions/);
+  assert.match(src, /dd\.adjustAssumptionsBtn/);
 });
 
 test('DiscoveryWorkbench fixes mobile header stacking and promotes consumer budget/sale-type filters', () => {
@@ -57,4 +57,32 @@ test('DiscoveryCard, AiBriefingCard, PropertyIntelligence, and listing detail pa
   assert.match(detail, /DetailAdvancedTitleCheck/);
   assert.match(detail, /nonAuctionReoNotice/);
   assert.match(detail, /teaserBidBannerTitle/);
+});
+
+test('AiBriefingCard syncs showAnalysis with isAdvanced via userToggledRef without resetting to false', () => {
+  const ai = read('src/components/listings/ai-briefing-card.tsx');
+  assert.match(ai, /userToggledRef\s*=\s*React\.useRef\(false\)/);
+  assert.doesNotMatch(ai, /setShowAnalysis\(false\)/);
+  assert.match(ai, /if\s*\(!userToggledRef\.current\)\s*\{\s*setShowAnalysis\(isAdvanced\);\s*\}/);
+});
+
+test('BiddingSimulator computes maxSafeFeePreset at rawMaxSafeBid and renders genericRedemptionYieldNotice', () => {
+  const src = read('src/components/terminal/bidding-simulator.tsx');
+  assert.match(src, /maxSafeFeePreset\s*=\s*rawMaxSafeBid\s*!=\s*null\s*&&\s*rawMaxSafeBid\s*>\s*0[\s\S]*?purchasePrice:\s*rawMaxSafeBid/);
+  assert.match(src, /simpleMaxSafeBid\s*=\s*rawMaxSafeBid\s*!=\s*null[\s\S]*?rawMaxSafeBid\s*-\s*maxSafeEstFees/);
+  assert.match(src, /data-testid="generic-redemption-yield-notice"/);
+  assert.match(src, /m\.detailUi\.genericRedemptionYieldNotice/);
+});
+
+test('StatutoryDeadlinesTimeline and DecisionPacketView surface redemptionWindowUnmodeled', () => {
+  const timeline = read('src/components/terminal/statutory-deadlines-timeline.tsx');
+  assert.match(timeline, /redemptionWindowUnmodeled/);
+  assert.match(timeline, /data-testid="redemption-unmodeled-warning"/);
+  assert.match(timeline, /t\.sdtUnmodeledBadge/);
+  assert.match(timeline, /t\.sdtUnmodeledTitle/);
+
+  const packet = read('src/components/research/decision-packet-view.tsx');
+  assert.match(packet, /deadlines\.redemptionWindowUnmodeled/);
+  assert.match(packet, /data-testid="packet-redemption-unmodeled"/);
+  assert.match(packet, /msg\.dpUnmodeledRedemption/);
 });

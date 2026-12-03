@@ -191,8 +191,19 @@ export function BiddingSimulator({ listing, publishedUpsetEstimate }: BiddingSim
   // does not exceed the buyer's target budget (weakest-link derivation). Both the
   // reverse scenario and standalone MAO omit these statutory fees.
   const rawMaxSafeBid = reverseScenario?.maxPurchasePrice ?? standaloneMao;
+  const maxSafeFeePreset = rawMaxSafeBid != null && rawMaxSafeBid > 0
+    ? computeStatutoryFeePreset({
+        purchasePrice: rawMaxSafeBid,
+        state: listing.state,
+        source: listing.source,
+        depositText: typeof listing.deposit === "string" ? listing.deposit : null,
+      })
+    : null;
+  const maxSafeEstFees = maxSafeFeePreset
+    ? maxSafeFeePreset.buyersPremium + maxSafeFeePreset.sheriffPoundage + maxSafeFeePreset.transferTax
+    : 0;
   const simpleMaxSafeBid = rawMaxSafeBid != null
-    ? Math.max(0, Math.round(rawMaxSafeBid - simpleEstFees))
+    ? Math.max(0, Math.round(rawMaxSafeBid - maxSafeEstFees))
     : null;
 
   const calculateMao = (rehab: number, margin: number, customVal: string | null, customBid: string | null, scenarioMap: Record<ScenarioField, string>) => {
@@ -980,6 +991,14 @@ export function BiddingSimulator({ listing, publishedUpsetEstimate }: BiddingSim
                 <span className="font-medium text-ink">{redemptionYield.redemptionPeriodLabel}</span>
               </div>
               <p className="text-xs text-ink-3 leading-relaxed">{redemptionYield.statute}</p>
+              {redemptionYield.isGenericBaseline && (
+                <div
+                  data-testid="generic-redemption-yield-notice"
+                  className="rounded-control border border-catch/30 bg-catch-wash px-3 py-2 text-xs font-medium text-catch-ink"
+                >
+                  {interpolate(m.detailUi.genericRedemptionYieldNotice, { state: (listing.state || "").toUpperCase() || "—" })}
+                </div>
+              )}
               {redemptionYield.regime === "redeemable_deed_flat_penalty" && (
                 <p className="text-xs text-ink-2 font-medium leading-relaxed">
                   Flat statutory penalty does not prorate per-diem; full penalty is owed upon redemption regardless of exact day.

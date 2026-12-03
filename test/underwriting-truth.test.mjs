@@ -737,9 +737,22 @@ test('Regression: NC statutory minimum deposit floor ($750) applies only to smal
 });
 
 test('Regression: unmodeled redemption windows are flagged, never presented as confirmed-zero', () => {
-  // MI has a real post-sale redemption but is not in the sale-type-aware override list.
+  // MI non-tax foreclosure now models the 180-day statutory baseline (MCL § 600.3240).
   const mi = computeStatutoryDeadlinesAndCarry({ state: 'MI', purchasePrice: 100000 });
-  assert.equal(mi.redemptionWindowUnmodeled, true);
+  assert.equal(mi.stateRedemptionDays, 180);
+  assert.equal(mi.effectiveLockupDays, 180);
+  assert.equal(mi.stateRedemptionBasis, 'statutory_baseline');
+  assert.equal(mi.redemptionWindowUnmodeled, false);
+  assert.ok(mi.estimatedCarryCost !== null && mi.estimatedCarryCost > 0);
+  // KY and unknown state 'ZZ' remain unmodeled and are flagged, never confirmed-zero.
+  const ky = computeStatutoryDeadlinesAndCarry({ state: 'KY', purchasePrice: 100000 });
+  assert.equal(ky.stateRedemptionDays, 0);
+  assert.equal(ky.stateRedemptionBasis, 'unmodeled');
+  assert.equal(ky.redemptionWindowUnmodeled, true);
+  assert.match(ky.stateRedemptionLabel, /KRS § 426\.530/);
+  const zz = computeStatutoryDeadlinesAndCarry({ state: 'ZZ', purchasePrice: 100000 });
+  assert.equal(zz.redemptionWindowUnmodeled, true);
+  assert.equal(zz.stateRedemptionBasis, 'unmodeled');
   // TX is explicitly modeled.
   const tx = computeStatutoryDeadlinesAndCarry({ saleDate: '2026-10-01', state: 'TX', distressType: 'tax_sale', purchasePrice: 100000 });
   assert.equal(tx.redemptionWindowUnmodeled, false);

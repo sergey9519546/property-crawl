@@ -46,7 +46,7 @@ const LISTING_SELECT = `
        THEN GREATEST(0, ((est_low + est_high) / 2.0) - opening_bid)::float8
        ELSE NULL END    AS "equity",
   equity_spread::float8 AS "bidSpread",
-  CASE WHEN est_low > 0 AND est_high >= est_low AND ${NOT_NOMINAL_BID_DEALSCORE_SQL}
+  CASE WHEN opening_bid > 0 AND est_low > 0 AND est_high >= est_low AND ${NOT_NOMINAL_BID_DEALSCORE_SQL}
        THEN deal_score
        ELSE NULL END    AS "dealScore",
   sale_date::text     AS "saleDate",
@@ -106,7 +106,7 @@ const SUMMARY_LISTING_SELECT = `
        THEN GREATEST(0, ((est_low + est_high) / 2.0) - opening_bid)::float8
        ELSE NULL END    AS "equity",
   equity_spread::float8 AS "bidSpread",
-  CASE WHEN est_low > 0 AND est_high >= est_low AND ${NOT_NOMINAL_BID_DEALSCORE_SQL}
+  CASE WHEN opening_bid > 0 AND est_low > 0 AND est_high >= est_low AND ${NOT_NOMINAL_BID_DEALSCORE_SQL}
        THEN deal_score
        ELSE NULL END    AS "dealScore",
   sale_date::text     AS "saleDate",

@@ -22,6 +22,7 @@ const {
 } = require('../server/intelligence/auction-microstructure');
 const { evaluateOpportunitySignals } = require('../server/intelligence/signals');
 const { standardizeListingRecord } = require('../server/scrapers/normalization');
+const { isNominalStartingBid, notNominalBidSql } = require('../server/intelligence/nominal-bid');
 
 // ============================================================================
 // 1. title-risk-engine.js
@@ -357,4 +358,131 @@ test('normalization: dealScore is null for nominal placeholder bids (shared isNo
     provenance: { origin: 'live', observed: true, publisher: 'CivilView', recordId: '150' },
   });
   assert.equal(realBid.dealScore, 65);
+});
+
+test('nominal-bid: fractional assessment does not bypass nominal detection when publisher valuation is >= $15,000', () => {
+  assert.equal(isNominalStartingBid(100, 100000, 6700), true);
+
+  const fractionalNominal = standardizeListingRecord({
+    id: 'FRACTIONAL-NOMINAL-1',
+    source: 'sheriff',
+    state: 'OH',
+    address: '100 Fractional Way',
+    openingBid: 100,
+    estLow: 90000,
+    estHigh: 110000,
+    assessed: 6700,
+    sourceUrl: 'https://salesweb.civilview.com/Sales/SaleDetails?PropertyId=101',
+    provenance: { origin: 'live', observed: true, publisher: 'Sheriff', recordId: '101' },
+  });
+  assert.equal(fractionalNominal.dealScore, null);
+});
+
+test('nominal-bid: genuinely cheap property (< $15,000 valuation) is NOT nominal even when assessed >= $15,000', () => {
+  assert.equal(isNominalStartingBid(1000, 7000, 20000), false);
+
+  const cheapReal = standardizeListingRecord({
+    id: 'CHEAP-REAL-1',
+    source: 'sheriff',
+    state: 'OH',
+    address: '1000 Cheap Lot Way',
+    openingBid: 1000,
+    estLow: 6000,
+    estHigh: 8000,
+    assessed: 20000,
+    sourceUrl: 'https://salesweb.civilview.com/Sales/SaleDetails?PropertyId=102',
+    provenance: { origin: 'live', observed: true, publisher: 'Sheriff', recordId: '102' },
+  });
+  assert.ok(Number.isInteger(cheapReal.dealScore) && cheapReal.dealScore > 0);
+});
+
+test('nominal-bid: notNominalBidSql enforces bid > 0 / IS NOT NULL and valuation-over-assessed precedence', () => {
+  const sql = notNominalBidSql({ bid: 'b', valuation: 'v', assessed: 'a' });
+  assert.match(sql, /\(b\)\s+IS\s+NOT\s+NULL\s+AND\s+\(b\)\s*>\s*0/i);
+
+  // Evaluate generated SQL expression using SQL three-valued logic for NULLs.
+  const evalSql = (expr, env) => {
+    const gt = (x, y) => (x === null || x === undefined || y === null || y === undefined ? null : x > y);
+    const lt = (x, y) => (x === null || x === undefined || y === null || y === undefined ? null : x < y);
+    const le = (x, y) => (x === null || x === undefined || y === null || y === undefined ? null : x <= y);
+    const sqlAnd = (x, y) => (x === false || y === false ? false : x === true && y === true ? true : null);
+    const sqlOr = (x, y) => (x === true || y === true ? true : x === false && y === false ? false : null);
+
+    // Tokenize & recursive-descent parse the generated SQL predicate
+    const tokens = expr
+      .replace(/([()])/g, ' $1 ')
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean);
+    let pos = 0;
+    const peek = () => tokens[pos];
+    const next = () => tokens[pos++];
+
+    const parsePrimary = () => {
+      if (peek() === '(') {
+        next();
+        const val = parseOr();
+        assert.equal(next(), ')');
+        return val;
+      }
+      const tok = next();
+      if (tok in env) return env[tok];
+      if (/^-?\d+(\.\d+)?$/.test(tok)) return Number(tok);
+      throw new Error(`Unexpected token: ${tok}`);
+    };
+
+    const parseComparison = () => {
+      const left = parsePrimary();
+      if (peek() === 'IS') {
+        next();
+        if (peek() === 'NOT') {
+          next();
+          assert.equal(next(), 'NULL');
+          return left !== null && left !== undefined;
+        }
+        assert.equal(next(), 'NULL');
+        return left === null || left === undefined;
+      }
+      if (peek() === '>') { next(); return gt(left, parsePrimary()); }
+      if (peek() === '<') { next(); return lt(left, parsePrimary()); }
+      if (peek() === '<=') { next(); return le(left, parsePrimary()); }
+      return left;
+    };
+
+    const parseAnd = () => {
+      let val = parseComparison();
+      while (peek() === 'AND') {
+        next();
+        val = sqlAnd(val, parseComparison());
+      }
+      return val;
+    };
+
+    const parseOr = () => {
+      let val = parseAnd();
+      while (peek() === 'OR') {
+        next();
+        val = sqlOr(val, parseAnd());
+      }
+      return val;
+    };
+
+    return parseOr() === true;
+  };
+
+  // bid = 0 or NULL must NEVER evaluate to TRUE, even with low valuation or low assessed
+  assert.equal(evalSql(sql, { b: 0, v: 6500, a: 5000 }), false);
+  assert.equal(evalSql(sql, { b: null, v: 6500, a: 5000 }), false);
+  assert.equal(evalSql(sql, { b: 0, v: 100000, a: 20000 }), false);
+  assert.equal(evalSql(sql, { b: null, v: 100000, a: 20000 }), false);
+
+  // Fractional assessment with high publisher valuation must be FALSE (is nominal)
+  assert.equal(evalSql(sql, { b: 100, v: 100000, a: 6700 }), false);
+
+  // Low publisher valuation with high assessed must be TRUE (not nominal)
+  assert.equal(evalSql(sql, { b: 1000, v: 7000, a: 20000 }), true);
+
+  // Missing valuation falls back to assessed
+  assert.equal(evalSql(sql, { b: 1000, v: null, a: 6700 }), true);
+  assert.equal(evalSql(sql, { b: 100, v: null, a: 50000 }), false);
 });

@@ -168,12 +168,14 @@ export function AiBriefingCard({ listingId }: { listingId: string }) {
   // Simple mode collapses the detailed evidence analysis by default; Advanced
   // expands it. The narrative/plain-English summary stays visible in both.
   const [showAnalysis, setShowAnalysis] = React.useState(isAdvanced);
+  const userToggledRef = React.useRef(false);
 
   React.useEffect(() => {
     const controller = new AbortController();
     setStatus("loading");
     setData(null);
-    setShowAnalysis(false);
+    userToggledRef.current = false;
+    setShowAnalysis(isAdvanced);
 
     void fetch(`/api/enrich?listingId=${encodeURIComponent(listingId)}`, {
       method: "GET",
@@ -201,6 +203,12 @@ export function AiBriefingCard({ listingId }: { listingId: string }) {
       controller.abort();
     };
   }, [listingId]);
+
+  React.useEffect(() => {
+    if (!userToggledRef.current) {
+      setShowAnalysis(isAdvanced);
+    }
+  }, [isAdvanced, listingId]);
 
   const hasAiNarrative = Boolean(data?.aiNarrative && data.aiNarrative.trim());
   const modelLabel = data?.model && data.model.trim() ? data.model.trim() : labels.deterministicBadge;
@@ -273,7 +281,10 @@ export function AiBriefingCard({ listingId }: { listingId: string }) {
                     type="button"
                     aria-expanded={showAnalysis}
                     aria-controls={analysisPanelId}
-                    onClick={() => setShowAnalysis((prev) => !prev)}
+                    onClick={() => {
+                      userToggledRef.current = true;
+                      setShowAnalysis((prev) => !prev);
+                    }}
                     className="inline-flex items-center gap-1.5 rounded-control border border-line bg-paper px-3 py-1.5 text-xs font-semibold text-ink transition hover:bg-line"
                   >
                     {showAnalysis ? labels.inspectEvidenceHide : labels.inspectEvidenceShow}
@@ -304,7 +315,10 @@ export function AiBriefingCard({ listingId }: { listingId: string }) {
                     type="button"
                     aria-expanded={showAnalysis}
                     aria-controls={analysisPanelId}
-                    onClick={() => setShowAnalysis((prev) => !prev)}
+                    onClick={() => {
+                      userToggledRef.current = true;
+                      setShowAnalysis((prev) => !prev);
+                    }}
                     className="inline-flex items-center gap-1.5 rounded-control border border-line bg-paper px-3 py-1.5 text-xs font-semibold text-ink transition hover:bg-line"
                   >
                     {showAnalysis ? labels.inspectEvidenceHide : labels.inspectEvidenceShow}

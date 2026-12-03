@@ -85,6 +85,8 @@ export function StatutoryDeadlinesTimeline({
   const stateRedemptionExpired = stateRedemptionDays > 0 && daysElapsed !== null && daysElapsed >= stateRedemptionDays;
 
   const totalLockupDays = deadlinesAndCarry.effectiveLockupDays;
+  const redemptionUnmodeled = Boolean(deadlinesAndCarry.redemptionWindowUnmodeled);
+  const stateRedemptionLabel = (deadlinesAndCarry as { stateRedemptionLabel?: string | null }).stateRedemptionLabel ?? null;
   const progressPct = totalLockupDays > 0
     ? (daysElapsed === null
       ? 0
@@ -101,7 +103,7 @@ export function StatutoryDeadlinesTimeline({
   // Alabama Redemption Details (Ala. Code § 6-5-248 & § 40-10-122)
   const isAlabama = st === "AL";
 
-  if (totalLockupDays <= 0 && !isNorthCarolina && !isAlabama) {
+  if (totalLockupDays <= 0 && !redemptionUnmodeled && !isNorthCarolina && !isAlabama) {
     return null;
   }
 
@@ -115,7 +117,7 @@ export function StatutoryDeadlinesTimeline({
             {t.sdtTitle}
           </span>
           <span className="rounded-md bg-card px-2 py-0.5 text-xs font-semibold text-ink-2 border border-line">
-            {interpolate(t.sdtTotalLockup, { days: totalLockupDays })}
+            {redemptionUnmodeled && totalLockupDays === 0 ? t.sdtUnmodeledBadge : interpolate(t.sdtTotalLockup, { days: totalLockupDays })}
           </span>
         </div>
         {deadlinesAndCarry.estimatedCarryCost !== null && (
@@ -209,6 +211,16 @@ export function StatutoryDeadlinesTimeline({
         </div>
       )}
 
+      {redemptionUnmodeled && (
+        <div
+          data-testid="redemption-unmodeled-warning"
+          className="rounded-control border border-catch/30 bg-catch-wash p-3 text-xs text-catch-ink space-y-1"
+        >
+          <p className="font-bold">{t.sdtUnmodeledTitle}</p>
+          <p className="leading-relaxed">{stateRedemptionLabel || t.sdtUnmodeledBody}</p>
+        </div>
+      )}
+
       {/* Statutory Windows Grid */}
       <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 text-xs">
         {/* 1. Objection / Confirmation Window */}
@@ -264,18 +276,18 @@ export function StatutoryDeadlinesTimeline({
           <div className="flex items-center justify-between">
             <span className="font-bold text-ink">{t.sdtStateRedeemTitle}</span>
             <span className={`px-1.5 py-0.5 rounded text-xs font-bold ${
-              stateRedemptionDays === 0 ? "bg-paper text-ink-2 border border-line" :
+              stateRedemptionDays === 0 && redemptionUnmodeled ? "bg-catch-wash text-catch-ink border border-catch/30" :
               stateRedemptionExpired ? "bg-paper text-ink-2 border border-line" :
               stateRedemptionActive ? "bg-catch-wash text-catch-ink border border-catch/30" :
               "bg-paper text-ink-3 border border-line"
             }`}>
-              {stateRedemptionDays === 0 ? t.sdtZeroDays : stateRedemptionExpired ? t.sdtExpired : stateRedemptionActive ? interpolate(t.sdtDaysLeft, { days: stateRedemptionRemaining }) : t.sdtPending}
+              {stateRedemptionDays === 0 ? (redemptionUnmodeled ? t.sdtUnmodeledBadge : t.sdtZeroDays) : stateRedemptionExpired ? t.sdtExpired : stateRedemptionActive ? interpolate(t.sdtDaysLeft, { days: stateRedemptionRemaining }) : t.sdtPending}
             </span>
           </div>
           <p className="text-xs text-ink-3 leading-tight">
             {stateRedemptionDays > 0
               ? interpolate(t.sdtStateRedeemActive, { days: stateRedemptionDays, state: st })
-              : t.sdtStateRedeemZero}
+              : (redemptionUnmodeled ? (stateRedemptionLabel || t.sdtUnmodeledBody) : t.sdtStateRedeemZero)}
           </p>
           {deadlinesAndCarry.stateRedemptionDeadline && (
             <p className="text-xs font-medium text-ink-2">{interpolate(t.sdtDeadline, { date: fmtDate(deadlinesAndCarry.stateRedemptionDeadline) })}</p>

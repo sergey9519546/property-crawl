@@ -1291,7 +1291,8 @@ class DatabaseClient {
         est_high = CASE WHEN EXCLUDED.est_low IS NOT NULL AND EXCLUDED.est_high IS NOT NULL THEN EXCLUDED.est_high ELSE listings.est_high END,
         assessed_value = COALESCE(EXCLUDED.assessed_value, listings.assessed_value),
         deal_score = CASE
-          WHEN ${resolvedEstLowSql} > 0
+          WHEN ${resolvedOpeningBidSql} > 0
+            AND ${resolvedEstLowSql} > 0
             AND ${resolvedEstHighSql} >= ${resolvedEstLowSql}
             AND ${resolvedNotNominalBidSql}
           THEN GREATEST(1, LEAST(99, ROUND(
@@ -1486,7 +1487,8 @@ class DatabaseClient {
         est_high = ${resolvedEstHighSql},
         assessed_value = COALESCE(EXCLUDED.assessed_value, listings.assessed_value),
         deal_score = CASE
-          WHEN ${resolvedEstLowSql} > 0
+          WHEN ${resolvedOpeningBidSql} > 0
+            AND ${resolvedEstLowSql} > 0
             AND ${resolvedEstHighSql} >= ${resolvedEstLowSql}
             AND ${resolvedNotNominalBidSql}
           THEN GREATEST(1, LEAST(99, ROUND(

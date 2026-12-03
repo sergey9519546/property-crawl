@@ -489,7 +489,7 @@ export function DueDiligenceChecklist({ listing, className = "" }: DueDiligenceC
             aria-expanded={showBinderBody}
             className="inline-flex items-center gap-1.5 rounded-control border border-line-strong bg-card px-3 py-1.5 text-xs font-semibold text-ink shadow-sm transition hover:bg-paper"
           >
-            {binderExpanded ? dd.collapseControlsBtn : dd.adjustLienAssumptions}
+            {binderExpanded ? dd.collapseControlsBtn : dd.adjustAssumptionsBtn}
             {binderExpanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
           </button>
         </div>

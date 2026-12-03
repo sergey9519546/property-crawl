@@ -114,7 +114,7 @@ test('computeStatutoryDeadlinesAndCarry: correctly identifies expanded 13+ state
     { state: 'PA', expectedDays: 30, citationPattern: /Pa\.\s*R\.C\.P\.\s*3136/i },
     { state: 'GA', expectedDays: 30, citationPattern: /O\.C\.G\.A\.\s*§?\s*44-14-161/i },
     { state: 'TX', expectedDays: 20, citationPattern: /Tex\.\s*Prop\.\s*Code\s*§?\s*51\.002/i },
-    { state: 'MI', expectedDays: 21, citationPattern: /MCL\s*§?\s*600\.3240/i },
+    { state: 'MI', expectedDays: 21, expectedLockupDays: 180, citationPattern: /MCL\s*§?\s*600\.3240/i },
     { state: 'SC', expectedDays: 30, citationPattern: /S\.C\.\s*Code\s*§?\s*15-39-720/i },
     { state: 'TN', expectedDays: 30, citationPattern: /T\.C\.A\.\s*§?\s*67-5-2501/i },
     { state: 'MD', expectedDays: 30, citationPattern: /Md\.\s*Rule\s*14-215/i },
@@ -131,7 +131,7 @@ test('computeStatutoryDeadlinesAndCarry: correctly identifies expanded 13+ state
     { state: 'NY', expectedDays: 30, citationPattern: /RPAPL\s*§?\s*1354/i }
   ];
 
-  for (const { state, expectedDays, citationPattern } of testCases) {
+  for (const { state, expectedDays, expectedLockupDays, citationPattern } of testCases) {
     const res = computeStatutoryDeadlinesAndCarry({
       saleDate: baseDate,
       state,
@@ -139,7 +139,7 @@ test('computeStatutoryDeadlinesAndCarry: correctly identifies expanded 13+ state
     });
 
     assert.equal(res.objectionOrConfirmationDays, expectedDays, `State ${state} should have ${expectedDays} objection/confirmation days`);
-    assert.equal(res.effectiveLockupDays, expectedDays, `State ${state} should have ${expectedDays} effective lockup days`);
+    assert.equal(res.effectiveLockupDays, expectedLockupDays ?? expectedDays, `State ${state} should have ${expectedLockupDays ?? expectedDays} effective lockup days`);
     assert.match(res.objectionLabel, citationPattern, `State ${state} objectionLabel should match citation ${citationPattern}`);
     assert.equal(typeof res.estimatedCarryCost, 'number', `State ${state} should compute estimatedCarryCost`);
     assert.ok(res.estimatedCarryCost > 0, `State ${state} carry cost should be positive`);

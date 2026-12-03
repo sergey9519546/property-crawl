@@ -32,6 +32,10 @@ const workbench = fs.readFileSync(
   path.join(ROOT, "src/components/listings/discovery-workbench.tsx"),
   "utf8",
 );
+const enMessagesSrc = fs.readFileSync(
+  path.join(ROOT, "src/lib/i18n/messages/en.ts"),
+  "utf8",
+);
 
 const UNKNOWN_SALE_DATE = "Date not published";
 
@@ -107,7 +111,12 @@ test("the page-scoped empty state offers the way out, not a location the search 
 test("the shown-of-page counter agrees with the page-scoped empty state", () => {
   assert.match(
     workbench,
-    /\} shown on this page/,
+    /format\(lUi\.shownOnPageSummary,\s*\{\s*shown:/,
+    "the counter must render through the localized shownOnPageSummary key",
+  );
+  assert.match(
+    enMessagesSrc,
+    /shownOnPageSummary:\s*"\{shown\} of \{total\} shown on this page"/,
     "a bare '0 of 48 shown' next to a whole-search claim is how the page "
       + "contradicts itself on screen",
   );
@@ -173,7 +182,7 @@ test("the empty state never spends a capped count as a search total", () => {
   const branch = emptyStateBranch(workbenchCode);
   assert.match(
     branch,
-    /totalIsPageScoped\s*\?\s*`This page loaded/,
+    /totalIsPageScoped\s*\?\s*plural\(evaluated,[\s\S]*?This page loaded \{formatted\} listing/,
     "with a page-scoped count the empty state must report what was examined, "
       + "not assert a whole-search total the server never computed",
   );
@@ -185,17 +194,24 @@ test("the empty state never spends a capped count as a search total", () => {
   );
   assert.match(
     branch,
-    /: `This search returns \$\{payload\.total/,
+    /:\s*`\$\{plural\(payload\.total,[\s\S]*?This search returns \{formatted\} matching listing/,
     "the unqualified whole-search sentence stays, but only on the branch where "
       + "the server really did count the search",
   );
 });
 
 test("a capped count is qualified on screen", () => {
-  assert.match(workbench, /match this search/);
+  assert.match(
+    enMessagesSrc,
+    /matchThisSearchSuffix:\s*" · \{count\} match this search"/,
+  );
+  assert.match(
+    enMessagesSrc,
+    /countedOnPageOnly:\s*", counted on this page only"/,
+  );
   assert.match(
     workbench,
-    /totalIsPageScoped \? ", counted on this page only" : ""/,
+    /format\(lUi\.matchThisSearchSuffix,[\s\S]*?totalIsPageScoped \? lUi\.countedOnPageOnly : ""/,
     '"12 match this search" on a search returning thousands is the defect; the '
       + "copy must say the count covers this page only",
   );

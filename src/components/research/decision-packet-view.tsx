@@ -656,7 +656,9 @@ export function DecisionPacketView({ packet }: DecisionPacketViewProps) {
                 <span className="font-semibold">
                   {deadlines.stateRedemptionDays > 0
                     ? `${interpolate(msg.dpDaysValue, { days: deadlines.stateRedemptionDays })} (${fmtDeadlineDate(deadlines.stateRedemptionDeadline)})`
-                    : (t.statutoryRedemptionDays === null ? msg.dpNotPublished : msg.dpZeroDays)}
+                    : deadlines.redemptionWindowUnmodeled
+                      ? <span className="text-catch-ink">{msg.dpUnmodeledRedemption}</span>
+                      : (t.statutoryRedemptionDays === null ? msg.dpNotPublished : msg.dpZeroDays)}
                 </span>
               </div>
               <div className="flex justify-between py-1 border-b border-line">
@@ -687,6 +689,11 @@ export function DecisionPacketView({ packet }: DecisionPacketViewProps) {
               </div>
             </div>
           </div>
+          {deadlines.redemptionWindowUnmodeled && (
+            <div data-testid="packet-redemption-unmodeled" className="rounded-control border border-catch/30 bg-catch-wash px-3 py-2 text-xs text-catch-ink">
+              {(deadlines as { stateRedemptionLabel?: string | null }).stateRedemptionLabel || msg.dpUnmodeledRedemptionNote}
+            </div>
+          )}
         </div>
       )}
 

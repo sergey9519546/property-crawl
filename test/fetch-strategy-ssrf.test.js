@@ -154,3 +154,139 @@ test('native fetch tier fails closed when DNS resolution fails', async () => {
   );
   assert.equal(fetchCalls, 0, 'an unresolvable host must fail closed before connecting');
 });
+
+test('native fetch tier pins resolved IP on real socket so DNS-rebinding TOCTOU cannot hit 127.0.0.1', async () => {
+  const http = require('node:http');
+  const { fetchTextWithPolicy } = require('../server/scrapers/http');
+
+  let localServerHits = 0;
+  const server = http.createServer((req, res) => {
+    localServerHits++;
+    res.writeHead(200, { 'content-type': 'text/plain' });
+    res.end('INTERNAL_SECRET');
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+
+  try {
+    let lookupCalls = 0;
+    const lookup = async () => {
+      lookupCalls++;
+      if (lookupCalls === 1) return [{ address: '93.184.216.34', family: 4 }];
+      return [{ address: '127.0.0.1', family: 4 }];
+    };
+
+    const controller = new AbortController();
+    // Abort quickly in case TCP connect to TEST-NET-2 (198.51.100.1) hangs rather than failing fast
+    const abortTimer = setTimeout(() => controller.abort(), 350);
+    try {
+      await assert.rejects(
+        fetchTextWithPolicy(`http://rebind.example:${port}/secret`, {
+          lookup,
+          signal: controller.signal,
+          timeoutMs: 350,
+          autoThrottle: false,
+        }),
+        (err) => err && err.code !== 'SSRF_BLOCKED_HOST'
+      );
+    } finally {
+      clearTimeout(abortTimer);
+    }
+    assert.equal(lookupCalls, 1, 'DNS lookup must be called at most once per hop (pinned on socket)');
+    assert.equal(localServerHits, 0, 'local 127.0.0.1 server must NEVER receive a connection via DNS rebinding');
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('pinnedNativeFetch decompresses gzip responses cleanly', async () => {
+  const http = require('node:http');
+  const zlib = require('node:zlib');
+  const { pinnedNativeFetch } = require('../server/scrapers/http');
+
+  const payload = '<html><body>Gzipped Public Auction</body></html>';
+  const server = http.createServer((req, res) => {
+    res.writeHead(200, {
+      'content-type': 'text/html; charset=utf-8',
+      'content-encoding': 'gzip',
+    });
+    res.end(zlib.gzipSync(Buffer.from(payload, 'utf8')));
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+
+  try {
+    const res = await pinnedNativeFetch(
+      `http://public.example:${port}/auction`,
+      [{ address: '127.0.0.1', family: 4 }],
+      { method: 'GET', headers: { 'x-test': '1' } }
+    );
+    assert.equal(res.status, 200);
+    assert.equal(res.ok, true);
+    const text = await res.text();
+    assert.equal(text, payload);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('native fetch tier rejects malformed redirect Location with SSRF_INVALID_URL', async () => {
+  const { fetchTextWithPolicy } = require('../server/scrapers/http');
+  await assert.rejects(
+    fetchTextWithPolicy('https://publisher.example/start', {
+      fetchImpl: async (u) => ({
+        url: u,
+        status: 302,
+        headers: new Headers({ location: 'http://[::1' }),
+        text: async () => 'redirect',
+        body: { cancel: async () => {} },
+      }),
+      lookup: async () => [{ address: '93.184.216.34', family: 4 }],
+      autoThrottle: false,
+    }),
+    (error) => error.code === 'SSRF_INVALID_URL'
+  );
+});
+
+test('native fetch tier strips Authorization, Cookie, and Proxy-Authorization on cross-origin redirects', async () => {
+  const { fetchTextWithPolicy } = require('../server/scrapers/http');
+  const seenHeaders = [];
+  const body = await fetchTextWithPolicy('https://origin-a.example/start', {
+    headers: {
+      Authorization: 'Bearer secret-token',
+      Cookie: 'session=abc',
+      'Proxy-Authorization': 'Basic xyz',
+      'X-Custom-Header': 'keep-me',
+    },
+    fetchImpl: async (u, init) => {
+      seenHeaders.push({ url: u, headers: new Headers(init.headers) });
+      if (u === 'https://origin-a.example/start') {
+        return {
+          url: u,
+          status: 302,
+          headers: new Headers({ location: 'https://origin-b.example/dest' }),
+          text: async () => '',
+          body: { cancel: async () => {} },
+        };
+      }
+      return {
+        url: u,
+        status: 200,
+        headers: new Headers(),
+        text: async () => 'ok',
+        body: { cancel: async () => {} },
+      };
+    },
+    lookup: async () => [{ address: '93.184.216.34', family: 4 }],
+    autoThrottle: false,
+  });
+  assert.equal(body, 'ok');
+  assert.equal(seenHeaders.length, 2);
+  assert.equal(seenHeaders[0].headers.get('authorization'), 'Bearer secret-token');
+  assert.equal(seenHeaders[0].headers.get('cookie'), 'session=abc');
+  assert.equal(seenHeaders[0].headers.get('proxy-authorization'), 'Basic xyz');
+  assert.equal(seenHeaders[1].headers.get('authorization'), null);
+  assert.equal(seenHeaders[1].headers.get('cookie'), null);
+  assert.equal(seenHeaders[1].headers.get('proxy-authorization'), null);
+  assert.equal(seenHeaders[1].headers.get('x-custom-header'), 'keep-me');
+});
