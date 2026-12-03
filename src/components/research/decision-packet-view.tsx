@@ -3,18 +3,87 @@
 import { useEffect, useState } from 'react';
 import { Download, Printer, ShieldAlert, CheckCircle2, DollarSign, Scale, FileText, Clock, Building, Gavel, ShieldCheck } from 'lucide-react';
 import { computeCashToClose, computeLienWaterfall, computeStatutoryDeadlinesAndCarry } from '@/lib/underwriting';
+import type { StatutoryDeadlinesAndCarry } from '@/lib/underwriting';
 import { readUnderwriteScenario, scenarioCashInput } from '@/lib/underwrite-scenario';
 import { evaluateAdversarialDocket } from '@/lib/adversarial-docket';
+import type { DocketListingInput } from '@/lib/adversarial-docket';
 import { useLocale } from '@/components/i18n/locale-provider';
 import { localizePropType } from '@/lib/i18n/domain';
 import { formatLocaleDate, formatUsd, interpolate } from '@/lib/i18n/translator';
 import { cn } from '@/lib/utils';
 
-interface DecisionPacketViewProps {
-  packet: any;
+// Decision-packet schema: leaf values are typed so they work both in JSX
+// (ReactNode-compatible) and in arithmetic (narrowed by typeof/Number.isFinite).
+interface DecisionPacket {
+  packetId?: string;
+  createdAt?: string;
+  integrityChecksum?: string;
+  property?: {
+    id?: string;
+    state?: string;
+    county?: string;
+    source?: string;
+    address?: string;
+    city?: string;
+    zip?: string;
+    caseNumber?: string;
+    propType?: string;
+    openingBid?: number;
+    saleDate?: string | null;
+    distressType?: string;
+    auctionProgram?: string;
+    isTaxSale?: boolean;
+    estHigh?: number;
+    estLow?: number;
+    assessed?: number;
+  };
+  underwriting?: {
+    titleRisk?: {
+      plaintiffType?: string;
+      firstMortgageSurvives?: boolean;
+      hasIrsTaxLien?: boolean;
+      irsRedemptionDays?: number;
+      statutoryRedemptionDays?: number | null;
+      titleWarnings?: string[];
+      titleActionAdvice?: string;
+      instrumentPriority?: { priorityVerified?: boolean };
+    };
+    cashToClose?: Record<string, unknown>;
+    statutoryDeadlinesAndCarry?: StatutoryDeadlinesAndCarry;
+    macroValuation?: { estLow: number; estHigh: number; disclaimer?: string };
+    municipalSurvivability?: { activeViolationsCount?: number; criticalAlerts?: string[] };
+  };
+  underwritingAssumptions?: {
+    maxAllowableOffer?: number | null;
+    rehabBudget?: number;
+    targetMarginPct?: number;
+    customValuation?: string | number;
+    customOpeningBid?: string | number;
+    holdingMonths?: number;
+    isHomestead?: boolean;
+    disposition?: string;
+  };
+  dispositionSignOff?: {
+    decision?: string;
+    maxAllowableOffer?: number | null;
+    operatorNotes?: string;
+    operatorId?: string;
+    signedAt?: string;
+  };
+  provenance?: { sourceId?: string };
+  hudSafmr?: {
+    zip?: string;
+    rents?: Record<string, number>;
+    paymentStandard90?: Record<string, number>;
+    paymentStandard110?: Record<string, number>;
+  };
 }
 
-function applyOperatorScenario(packet: any): { packet: any; diverged: boolean; overriddenFields: string[] } {
+interface DecisionPacketViewProps {
+  packet: DecisionPacket;
+}
+
+function applyOperatorScenario(packet: DecisionPacket): { packet: DecisionPacket; diverged: boolean; overriddenFields: string[] } {
   const listingId = packet?.property?.id;
   const scenario = typeof listingId === 'string' ? readUnderwriteScenario(listingId) : null;
   if (!scenario) return { packet, diverged: false, overriddenFields: [] };
@@ -127,7 +196,7 @@ function applyOperatorScenario(packet: any): { packet: any; diverged: boolean; o
   };
 }
 
-function withOperatorScenario(packet: any) {
+function withOperatorScenario(packet: DecisionPacket) {
   return applyOperatorScenario(packet).packet;
 }
 
@@ -171,7 +240,8 @@ export function DecisionPacketView({ packet }: DecisionPacketViewProps) {
   const a = livePacket.underwritingAssumptions || {};
   const m = u.macroValuation;
   const municipal = u.municipalSurvivability || {};
-  const municipalCount = Number.isFinite(municipal.activeViolationsCount) ? municipal.activeViolationsCount : null;
+  const hudSafmr = livePacket.hudSafmr;
+  const municipalCount = typeof municipal.activeViolationsCount === 'number' && Number.isFinite(municipal.activeViolationsCount) ? municipal.activeViolationsCount : null;
   const priorityKnown = t.plaintiffType && t.plaintiffType !== 'UNKNOWN';
   const decisionRecorded = d.decision === 'BID' || d.decision === 'PASS' || d.decision === 'UNDERWRITE';
   const bidAmount = typeof p.openingBid === 'number' && p.openingBid > 0 ? p.openingBid : 0;
@@ -388,7 +458,7 @@ export function DecisionPacketView({ packet }: DecisionPacketViewProps) {
 
       {/* Adversarial Trial Docket Audit */}
       {(() => {
-        const docket = p ? evaluateAdversarialDocket(p) : null;
+        const docket = p ? evaluateAdversarialDocket(p as DocketListingInput) : null;
         if (!docket) return null;
         return (
           <div data-testid="packet-trial-docket-section" className="bg-card border border-line rounded-control p-5 shadow-sm space-y-3">
@@ -495,7 +565,7 @@ export function DecisionPacketView({ packet }: DecisionPacketViewProps) {
           </div>
           <p className="text-xs leading-relaxed text-ink-3">{msg.dpCashReqNote}</p>
           <div className="space-y-2 text-xs">
-            {[
+            {([
               [msg.dpFeeBuyerPremium, c.buyersPremium],
               [msg.dpFeeSheriff, c.sheriffPoundage],
               [msg.dpFeeTransferTax, c.transferTax],
@@ -503,7 +573,7 @@ export function DecisionPacketView({ packet }: DecisionPacketViewProps) {
               [msg.dpFeeSettlement, c.settlementCosts],
               [msg.dpFeeRegistration, c.registrationFunds],
               [msg.dpFeeCreditedDeposit, c.creditedDeposit],
-            ].map(([label, value]) => (
+            ] as [string, unknown][]).map(([label, value]) => (
               <div key={String(label)} className="flex justify-between gap-3 py-1 border-b border-line">
                 <span className="text-ink-3">{label}:</span>
                 <span className="font-semibold">{moneyOrBlank(value)}</span>
@@ -694,7 +764,7 @@ export function DecisionPacketView({ packet }: DecisionPacketViewProps) {
       )}
 
       {/* HUD Small Area FMR & Section 8 Voucher Floor */}
-      {livePacket.hudSafmr && (
+      {hudSafmr && (
         <div className="bg-card border border-line rounded-control p-5 shadow-sm space-y-3" data-testid="hud-safmr-card">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2">
             <div className="flex items-center gap-2">
@@ -702,7 +772,7 @@ export function DecisionPacketView({ packet }: DecisionPacketViewProps) {
               <h3 className="font-bold text-sm text-ink">{locale === 'en' ? 'HUD Fair Market Rent (SAFMR) Benchmark' : msg.dpSafmrHeading}</h3>
             </div>
             <span className="text-label font-bold uppercase tracking-wider text-ink-2 bg-paper px-2 py-0.5 rounded border border-line">
-              {interpolate(msg.dpSafmrBadge, { zip: livePacket.hudSafmr.zip })}
+              {interpolate(msg.dpSafmrBadge, { zip: hudSafmr.zip })}
             </span>
           </div>
           <p className="text-xs text-ink-3 leading-snug">
@@ -726,9 +796,9 @@ export function DecisionPacketView({ packet }: DecisionPacketViewProps) {
                   { label: msg.dpBr3, key: '3br' },
                   { label: msg.dpBr4, key: '4br' },
                 ].map(({ label, key }) => {
-                  const base = livePacket.hudSafmr.rents?.[key];
-                  const floor90 = livePacket.hudSafmr.paymentStandard90?.[key];
-                  const ceil110 = livePacket.hudSafmr.paymentStandard110?.[key];
+                  const base = hudSafmr.rents?.[key];
+                  const floor90 = hudSafmr.paymentStandard90?.[key];
+                  const ceil110 = hudSafmr.paymentStandard110?.[key];
                   return (
                     <tr key={key}>
                       <td className="py-1.5 pr-2 font-semibold text-ink">{label}</td>
