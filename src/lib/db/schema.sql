@@ -42,7 +42,8 @@ INSERT INTO sources (key, label, tier, color, note, website_url) VALUES
   -- they have produced observed records, but neither has been promoted out of
   -- DISCOVERY_ONLY, so the note says so rather than implying a live listing feed.
   ('fl-dor-cadastral', 'FL DOR Statewide Cadastral', 'B', '#047857', 'Florida DOR statewide cadastral parcels (ArcGIS REST); DISCOVERY_ONLY - parcel screening evidence, not a sale listing or a survey', 'https://services9.arcgis.com/Gh9awoU677aKree0/arcgis/rest/services/Florida_Statewide_Cadastral/FeatureServer/0'),
-  ('courtlistener', 'CourtListener / RECAP', 'B', '#4338ca', 'courtlistener.com / RECAP docket archive; DISCOVERY_ONLY - a filing is not a sale', 'https://www.courtlistener.com')
+  ('courtlistener', 'CourtListener / RECAP', 'B', '#4338ca', 'courtlistener.com / RECAP docket archive; DISCOVERY_ONLY - a filing is not a sale', 'https://www.courtlistener.com'),
+  ('detroit-dlba', 'Detroit Land Bank', 'B', '#059669', 'Official Detroit Land Bank Authority ArcGIS Open Data (actively for-sale properties)', 'https://buildingdetroit.org')
 ON CONFLICT (key) DO NOTHING;
 
 -- 2. Property Listings Table

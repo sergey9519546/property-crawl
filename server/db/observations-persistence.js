@@ -84,6 +84,12 @@ async function persistSourceObservations(pool, sourceId, snapshots) {
   // source_observations.source_key REFERENCES sources(key). A single unknown
   // source aborts the whole INSERT batch on the foreign-key violation, losing
   // every snapshot in it. Check first and skip the mirror instead.
+  if (sourceId === 'detroit-dlba') {
+    await pool.query(
+      'INSERT INTO sources (key, label, tier, color, note, website_url) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (key) DO NOTHING',
+      ['detroit-dlba', 'Detroit Land Bank', 'B', '#059669', 'Official Detroit Land Bank Authority ArcGIS Open Data (actively for-sale properties)', 'https://buildingdetroit.org']
+    ).catch(() => {});
+  }
   const known = await pool.query('SELECT 1 FROM sources WHERE key = $1', [sourceId]);
   if (!known.rows.length) return { persisted: 0, skipped: 'unknown_source' };
   const rows = [];
@@ -285,6 +291,12 @@ async function recordSourceRun(pool, sourceId, run, options = {}) {
   const nowIso = options.now ? new Date(options.now).toISOString() : new Date().toISOString();
   // source_observation_runs.source_key REFERENCES sources(key). An unknown
   // source skips its writes instead of aborting on the foreign key.
+  if (sourceId === 'detroit-dlba') {
+    await pool.query(
+      'INSERT INTO sources (key, label, tier, color, note, website_url) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (key) DO NOTHING',
+      ['detroit-dlba', 'Detroit Land Bank', 'B', '#059669', 'Official Detroit Land Bank Authority ArcGIS Open Data (actively for-sale properties)', 'https://buildingdetroit.org']
+    ).catch(() => {});
+  }
   const known = await pool.query('SELECT 1 FROM sources WHERE key = $1', [sourceId]);
   if (!known.rows.length) return { accepted: 0, newSignals: 0, snapshots: [], skipped: 'unknown_source' };
 
@@ -717,6 +729,12 @@ async function recomputeTriageForListings(pool, listings, options = {}) {
 // skipped instead of aborting on the foreign key.
 async function importObservationRun(pool, sourceId, runMeta) {
   if (!pool || !sourceId || !runMeta || typeof runMeta !== 'object') return { imported: false };
+  if (sourceId === 'detroit-dlba') {
+    await pool.query(
+      'INSERT INTO sources (key, label, tier, color, note, website_url) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (key) DO NOTHING',
+      ['detroit-dlba', 'Detroit Land Bank', 'B', '#059669', 'Official Detroit Land Bank Authority ArcGIS Open Data (actively for-sale properties)', 'https://buildingdetroit.org']
+    ).catch(() => {});
+  }
   const known = await pool.query('SELECT 1 FROM sources WHERE key = $1', [sourceId]);
   if (!known.rows.length) return { imported: false, skipped: 'unknown_source' };
   await pool.query(

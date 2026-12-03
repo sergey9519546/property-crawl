@@ -134,3 +134,54 @@ test('SheriffSaleScraper defaults to all DEFAULT_FL_COUNTIES unless opted out', 
     if (prev !== undefined) process.env.SHERIFF_INCLUDE_FL = prev;
   }
 });
+
+test('detroit-dlba persists to embedded Postgres without sources(key) FK violations', async () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { startEmbeddedPostgres } = require('../../server/db/pglite-pool');
+  const { migrate } = require('../../scripts/discovery-migrate');
+  const { DatabaseClient } = require('../../server/db/client');
+  const { recordSourceRun } = require('../../server/db/observations-persistence');
+
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dlba-pg-fk-'));
+  try {
+    const started = await startEmbeddedPostgres({ dataDir, log: () => {} });
+    try {
+      await migrate(started.pool);
+      const srcRes = await started.pool.query("SELECT key FROM sources WHERE key = 'detroit-dlba'");
+      assert.equal(srcRes.rows.length, 1, 'migration 047 must seed detroit-dlba in sources');
+
+      // Also verify self-healing auto-registration if a pre-047 DB lacks the row
+      await started.pool.query("DELETE FROM sources WHERE key = 'detroit-dlba'");
+
+      const scraper = new DetroitDlbaScraper({ maxRecords: 1, sleep: async () => {} });
+      scraper.requestText = async () => JSON.stringify({
+        exceededTransferLimit: false,
+        features: [makeFeature({ parcel_id: '16027929.' })],
+      });
+      const listings = await scraper.scrapeFeed();
+      assert.equal(listings.length, 1);
+
+      const db = new DatabaseClient({ pool: started.pool, isPg: true });
+      const count = await db.createListingsBulk(listings);
+      assert.equal(count, 1);
+
+      const obsRes = await recordSourceRun(started.pool, 'detroit-dlba', {
+        listings,
+        accepted: 1,
+        rejected: 0,
+      });
+      assert.equal(obsRes.skipped, undefined);
+      assert.equal(obsRes.accepted, 1);
+
+      const saved = await started.pool.query("SELECT id, source_key FROM listings WHERE id = 'detroit-dlba-16027929'");
+      assert.equal(saved.rows.length, 1);
+      assert.equal(saved.rows[0].source_key, 'detroit-dlba');
+    } finally {
+      await started.pool.end();
+    }
+  } finally {
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
+});

@@ -230,6 +230,23 @@ function hasValidUsCoordinates(lat: number | null | undefined, lng: number | nul
   );
 }
 
+interface FederalHazardsAssessment {
+  status?: string;
+  compositeScore?: number | null;
+  overallTier?: string;
+  flags?: Array<{ layer?: string; severity?: string; label?: string; detail?: string }>;
+  layers?: {
+    femaFlood?: { status?: string; floodRisk?: { zone?: string | null; isSpecialFloodHazardArea?: boolean } };
+    epaHazard?: { status?: string; environmentalLiability?: { liabilityTier?: string | null } };
+    usgsTerrain?: { status?: string; slopeAnalysis?: { slopePct?: number | null } };
+  };
+  underwritingImpact?: {
+    nfipAnnualReserve?: number | null;
+    phaseOneEsaRequired?: boolean | null;
+    gradingContingencyRequired?: boolean | null;
+  };
+}
+
 export function PropertyIntelligence({ listingId, documentsShown = false, lat, lng }: { listingId: string; documentsShown?: boolean; lat?: number | null; lng?: number | null }) {
   const { locale, messages, plural } = useLocale();
   const t = messages.intelUi;
@@ -241,7 +258,7 @@ export function PropertyIntelligence({ listingId, documentsShown = false, lat, l
   const session = useWorkspaceSession();
   const { isAdvanced } = useExperienceMode();
   const [dossier, setDossier] = useState<Dossier | null>(null);
-  const [hazards, setHazards] = useState<any | null>(null);
+  const [hazards, setHazards] = useState<FederalHazardsAssessment | null>(null);
   const [busy, setBusy] = useState(false);
   const [showAllSignals, setShowAllSignals] = useState(false);
   const [showAllFactors, setShowAllFactors] = useState(false);

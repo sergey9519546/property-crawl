@@ -13,6 +13,38 @@ const { resolveStateQuery } = require('./us-state-query');
 // The catalog is the single source of truth; import the gate, never re-derive it.
 const { servesListings, listingServingSourceSqlList } = require('../sources/catalog');
 const { resolveDatabaseTarget } = require('./database-target');
+
+const KNOWN_EXTENSION_SOURCES = Object.freeze({
+  'detroit-dlba': Object.freeze({
+    label: 'Detroit Land Bank',
+    tier: 'B',
+    color: '#059669',
+    note: 'Official Detroit Land Bank Authority ArcGIS Open Data (actively for-sale properties)',
+    websiteUrl: 'https://buildingdetroit.org',
+  }),
+});
+const ensuredSourcesByPool = new WeakMap();
+
+async function ensureExtensionSourceRow(queryClient, sourceKey) {
+  const key = typeof sourceKey === 'string' ? sourceKey.trim().toLowerCase() : '';
+  const meta = KNOWN_EXTENSION_SOURCES[key];
+  if (!meta || !queryClient || typeof queryClient.query !== 'function') return;
+  let seen = ensuredSourcesByPool.get(queryClient);
+  if (seen && seen.has(key)) return;
+  try {
+    await queryClient.query(
+      'INSERT INTO sources (key, label, tier, color, note, website_url) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (key) DO NOTHING',
+      [key, meta.label, meta.tier, meta.color, meta.note, meta.websiteUrl]
+    );
+    if (!seen) {
+      seen = new Set();
+      ensuredSourcesByPool.set(queryClient, seen);
+    }
+    seen.add(key);
+  } catch {
+    // Non-fatal if caller uses a minimal test schema without sources table
+  }
+}
 const { queryWithStatementTimeout } = require('./observations-persistence');
 const {
   LISTING_SELECT,
@@ -1244,6 +1276,7 @@ class DatabaseClient {
     let enriched = prepareListingForPersistence(listing);
 
     if (this.isPg) {
+      await ensureExtensionSourceRow(options.client || this.pool, enriched.source);
       const resolvedOpeningBidSql = 'COALESCE(EXCLUDED.opening_bid, listings.opening_bid)';
       const resolvedEstLowSql = 'CASE WHEN EXCLUDED.est_low IS NOT NULL AND EXCLUDED.est_high IS NOT NULL THEN EXCLUDED.est_low ELSE listings.est_low END';
       const resolvedEstHighSql = 'CASE WHEN EXCLUDED.est_low IS NOT NULL AND EXCLUDED.est_high IS NOT NULL THEN EXCLUDED.est_high ELSE listings.est_high END';
@@ -1353,6 +1386,14 @@ class DatabaseClient {
         enriched.catchSummary ?? null,
       ];
       const queryClient = options.client || this.pool;
+    const seenChunkSources = new Set();
+    for (const l of listings) {
+      const sk = typeof l?.source === 'string' ? l.source.trim().toLowerCase() : '';
+      if (sk && !seenChunkSources.has(sk)) {
+        seenChunkSources.add(sk);
+        await ensureExtensionSourceRow(queryClient, sk);
+      }
+    }
       const result = await queryClient.query(sql, params);
       if (result.rows[0]) return mapPgListingRow(result.rows[0]);
       // UPSERT WHERE can reject a stale partial refresh (e.g. null observedAt
@@ -1403,6 +1444,14 @@ class DatabaseClient {
     const CHUNK = Math.min(100, Math.max(1, Math.trunc(Number(options.chunkSize) || 50)));
     const YIELD_EVERY = Math.max(1, Math.trunc(Number(options.yieldEveryChunks) || 5));
     const queryClient = options.client || this.pool;
+    const seenChunkSources = new Set();
+    for (const l of listings) {
+      const sk = typeof l?.source === 'string' ? l.source.trim().toLowerCase() : '';
+      if (sk && !seenChunkSources.has(sk)) {
+        seenChunkSources.add(sk);
+        await ensureExtensionSourceRow(queryClient, sk);
+      }
+    }
     const persistedById = returnPersisted ? new Map() : null;
     let total = 0;
 

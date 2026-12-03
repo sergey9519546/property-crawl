@@ -86,6 +86,7 @@ function parseDlbaFeature(feature, scraper = null) {
   const propType = resolvePropType(status);
   const distressType = /auction/i.test(status) ? 'foreclosure_auction' : 'reo';
   const notes = `${PUBLISHER} — ${status}${neighborhood ? ` (${neighborhood})` : ''}.`;
+  const raw = `${PUBLISHER} — ${status} at ${address}, Detroit, MI (Parcel ${cleanParcelId})${neighborhood ? `, ${neighborhood}` : ''}.`;
 
   const preNormalized = {
     id,
@@ -108,6 +109,7 @@ function parseDlbaFeature(feature, scraper = null) {
     sourceUrl,
     url: sourceUrl,
     notes,
+    raw,
     provenance: {
       origin: 'live',
       observed: true,
