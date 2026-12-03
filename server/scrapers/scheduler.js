@@ -26,6 +26,8 @@ const governmentLand = require('./government-land');
 const localSurplus = require('./local-surplus');
 const trustee = require('./trustee');
 const detroitDlba = require('./detroit-dlba');
+const cuyahogaLandbank = require('./cuyahoga-landbank');
+const mecklenburgTax = require('./mecklenburg-tax');
 const db = require('../db/client');
 const { telemetryInstance } = require('./telemetry');
 const { validateListingForIngestion } = require('./validation');
@@ -363,6 +365,8 @@ class IngestionScheduler {
       sheriff,
       trustee,
       detroitDlba,
+      cuyahogaLandbank,
+      mecklenburgTax,
       hud,
       fannie,
       freddie,

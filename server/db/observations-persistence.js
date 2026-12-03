@@ -33,6 +33,21 @@ const { acceptedLiveListings, compareSnapshots, snapshot } = require('../sources
 const MAX_ROWS_PER_STATEMENT = 200;
 const EVENT_NEXT_STEP = 'Open the current publisher record and confirm the sale terms before acting.';
 
+const KNOWN_EXTENSION_SOURCES = Object.freeze({
+  'detroit-dlba': ['Detroit Land Bank', 'B', '#059669', 'Official Detroit Land Bank Authority ArcGIS Open Data (actively for-sale properties)', 'https://buildingdetroit.org'],
+  'mecklenburg-tax': ['Mecklenburg Tax', 'B', '#0284c7', 'Official Mecklenburg County, NC Tax Foreclosure ArcGIS MapServer', 'https://tax.mecknc.gov/tax-foreclosure-properties'],
+  'cuyahoga-landbank': ['Cuyahoga Land Bank', 'B', '#0d9488', 'Official Cuyahoga County Land Bank available property inventory (OH)', 'https://cuyahogalandbank.org/all-available-properties/'],
+});
+
+async function ensureKnownExtensionSource(pool, sourceId) {
+  const row = KNOWN_EXTENSION_SOURCES[sourceId];
+  if (!row || !pool || typeof pool.query !== 'function') return;
+  await pool.query(
+    'INSERT INTO sources (key, label, tier, color, note, website_url) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (key) DO NOTHING',
+    [sourceId, ...row]
+  ).catch(() => {});
+}
+
 function observationRowId(sourceId, recordId, observedAt) {
   return crypto.createHash('sha256').update(`${sourceId}\n${recordId}\n${observedAt}`).digest('hex');
 }
@@ -84,12 +99,7 @@ async function persistSourceObservations(pool, sourceId, snapshots) {
   // source_observations.source_key REFERENCES sources(key). A single unknown
   // source aborts the whole INSERT batch on the foreign-key violation, losing
   // every snapshot in it. Check first and skip the mirror instead.
-  if (sourceId === 'detroit-dlba') {
-    await pool.query(
-      'INSERT INTO sources (key, label, tier, color, note, website_url) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (key) DO NOTHING',
-      ['detroit-dlba', 'Detroit Land Bank', 'B', '#059669', 'Official Detroit Land Bank Authority ArcGIS Open Data (actively for-sale properties)', 'https://buildingdetroit.org']
-    ).catch(() => {});
-  }
+  await ensureKnownExtensionSource(pool, sourceId);
   const known = await pool.query('SELECT 1 FROM sources WHERE key = $1', [sourceId]);
   if (!known.rows.length) return { persisted: 0, skipped: 'unknown_source' };
   const rows = [];
@@ -291,12 +301,7 @@ async function recordSourceRun(pool, sourceId, run, options = {}) {
   const nowIso = options.now ? new Date(options.now).toISOString() : new Date().toISOString();
   // source_observation_runs.source_key REFERENCES sources(key). An unknown
   // source skips its writes instead of aborting on the foreign key.
-  if (sourceId === 'detroit-dlba') {
-    await pool.query(
-      'INSERT INTO sources (key, label, tier, color, note, website_url) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (key) DO NOTHING',
-      ['detroit-dlba', 'Detroit Land Bank', 'B', '#059669', 'Official Detroit Land Bank Authority ArcGIS Open Data (actively for-sale properties)', 'https://buildingdetroit.org']
-    ).catch(() => {});
-  }
+  await ensureKnownExtensionSource(pool, sourceId);
   const known = await pool.query('SELECT 1 FROM sources WHERE key = $1', [sourceId]);
   if (!known.rows.length) return { accepted: 0, newSignals: 0, snapshots: [], skipped: 'unknown_source' };
 
@@ -729,12 +734,7 @@ async function recomputeTriageForListings(pool, listings, options = {}) {
 // skipped instead of aborting on the foreign key.
 async function importObservationRun(pool, sourceId, runMeta) {
   if (!pool || !sourceId || !runMeta || typeof runMeta !== 'object') return { imported: false };
-  if (sourceId === 'detroit-dlba') {
-    await pool.query(
-      'INSERT INTO sources (key, label, tier, color, note, website_url) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (key) DO NOTHING',
-      ['detroit-dlba', 'Detroit Land Bank', 'B', '#059669', 'Official Detroit Land Bank Authority ArcGIS Open Data (actively for-sale properties)', 'https://buildingdetroit.org']
-    ).catch(() => {});
-  }
+  await ensureKnownExtensionSource(pool, sourceId);
   const known = await pool.query('SELECT 1 FROM sources WHERE key = $1', [sourceId]);
   if (!known.rows.length) return { imported: false, skipped: 'unknown_source' };
   await pool.query(

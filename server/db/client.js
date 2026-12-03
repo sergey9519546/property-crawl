@@ -22,6 +22,20 @@ const KNOWN_EXTENSION_SOURCES = Object.freeze({
     note: 'Official Detroit Land Bank Authority ArcGIS Open Data (actively for-sale properties)',
     websiteUrl: 'https://buildingdetroit.org',
   }),
+  'mecklenburg-tax': Object.freeze({
+    label: 'Mecklenburg Tax',
+    tier: 'B',
+    color: '#0284c7',
+    note: 'Official Mecklenburg County, NC Tax Foreclosure ArcGIS MapServer',
+    websiteUrl: 'https://tax.mecknc.gov/tax-foreclosure-properties',
+  }),
+  'cuyahoga-landbank': Object.freeze({
+    label: 'Cuyahoga Land Bank',
+    tier: 'B',
+    color: '#0d9488',
+    note: 'Official Cuyahoga County Land Bank available property inventory (OH)',
+    websiteUrl: 'https://cuyahogalandbank.org/all-available-properties/',
+  }),
 });
 const ensuredSourcesByPool = new WeakMap();
 

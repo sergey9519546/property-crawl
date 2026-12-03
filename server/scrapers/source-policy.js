@@ -35,6 +35,7 @@ const RECORD_QUERY_KEYS = new Set([
   'listingid',
   'p',
   'parcel',
+  'parcel_id',
   'property_id',
   'propertyid',
   'saleid',
@@ -45,6 +46,7 @@ const SOURCE_HOSTS = Object.freeze({
   'ca-controller-tax-sale': ['sco.ca.gov'],
   civilview: ['salesweb.civilview.com'],
   courtlistener: ['www.courtlistener.com'],
+  'cuyahoga-landbank': ['cuyahogalandbank.org'],
   'detroit-dlba': ['buildingdetroit.org', 'data.detroitmi.gov', 'services2.arcgis.com'],
   'email-notices': [
     'floridapublicnotices.com',
@@ -92,6 +94,7 @@ const SOURCE_HOSTS = Object.freeze({
   irs: ['irsauctions.gov'],
   landbank: ['landbanksearch.com'],
   marshals: ['usmarshals.gov', 'reallook.com'],
+  'mecklenburg-tax': ['meckags.mecklenburgcountync.gov', 'gis.mecklenburgcountync.gov', 'tax.mecknc.gov'],
   sheriff: [
     'sheriffsaleauction.ohio.gov',
     'realforeclose.com',
@@ -203,6 +206,8 @@ function hasSourceRecordShape(source, url) {
     case 'courtlistener':
       // Exact docket URL: /docket/{numeric_id}/ or /docket/{numeric_id}/{slug}/
       return /^\/docket\/\d{3,}(?:\/[^/]+)?\/?$/.test(path);
+    case 'cuyahoga-landbank':
+      return path === '/property-detail' && Boolean(url.searchParams.get('parcel_id'));
     case 'detroit-dlba':
       return /^\/properties\/[^/]+$/.test(path) && !url.search && !url.hash;
     case 'fannie':
@@ -299,6 +304,8 @@ function hasSourceRecordShape(source, url) {
     case 'marshals':
       return (/^\/usms-inventory\/[^/]+$/.test(path) && hasStablePathToken(url))
         || (/^\/what-we-do\/asset-forfeiture\/real-property\/.+/.test(path) && hasStablePathToken(url));
+    case 'mecklenburg-tax':
+      return /^\/server\/rest\/services\/taxforeclosures\/mapserver\/0\/\d+$/.test(path) && !url.search;
     case 'sheriff':
       if (path === '/' && TEXAS_TAX_SALE_ROOT_HOSTS.has(url.hostname) && hasRecordQuery(url)) return true;
       return path !== '/' && path !== '/search' && (hasRecordQuery(url) || hasStablePathToken(url) || /tax[-_]?sales?|resale/i.test(path) || url.pathname.split('/').some((seg) => /^\d{3,}$/.test(seg)));

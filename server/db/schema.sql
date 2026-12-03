@@ -43,7 +43,9 @@ INSERT INTO sources (key, label, tier, color, note, website_url) VALUES
   -- DISCOVERY_ONLY, so the note says so rather than implying a live listing feed.
   ('fl-dor-cadastral', 'FL DOR Statewide Cadastral', 'B', '#047857', 'Florida DOR statewide cadastral parcels (ArcGIS REST); DISCOVERY_ONLY - parcel screening evidence, not a sale listing or a survey', 'https://services9.arcgis.com/Gh9awoU677aKree0/arcgis/rest/services/Florida_Statewide_Cadastral/FeatureServer/0'),
   ('courtlistener', 'CourtListener / RECAP', 'B', '#4338ca', 'courtlistener.com / RECAP docket archive; DISCOVERY_ONLY - a filing is not a sale', 'https://www.courtlistener.com'),
-  ('detroit-dlba', 'Detroit Land Bank', 'B', '#059669', 'Official Detroit Land Bank Authority ArcGIS Open Data (actively for-sale properties)', 'https://buildingdetroit.org')
+  ('detroit-dlba', 'Detroit Land Bank', 'B', '#059669', 'Official Detroit Land Bank Authority ArcGIS Open Data (actively for-sale properties)', 'https://buildingdetroit.org'),
+  ('mecklenburg-tax', 'Mecklenburg Tax', 'B', '#0284c7', 'Official Mecklenburg County, NC Tax Foreclosure ArcGIS MapServer', 'https://tax.mecknc.gov/tax-foreclosure-properties'),
+  ('cuyahoga-landbank', 'Cuyahoga Land Bank', 'B', '#0d9488', 'Official Cuyahoga County Land Bank available property inventory (OH)', 'https://cuyahogalandbank.org/all-available-properties/')
 ON CONFLICT (key) DO NOTHING;
 
 -- 2. Property Listings Table

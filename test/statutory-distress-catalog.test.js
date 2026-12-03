@@ -51,7 +51,7 @@ test('statutory distress catalog contains high-trust official distress sources s
 
     // Ingestion constraints: linked platform adapter or null
     if (entry.adapterKey !== null) {
-      assert.ok(['sheriff', 'civilview', 'ca-controller-tax-sale'].includes(entry.adapterKey), `${entry.id}: adapterKey must be sheriff, civilview, ca-controller-tax-sale, or null`);
+      assert.ok(['sheriff', 'civilview', 'ca-controller-tax-sale', 'detroit-dlba', 'cuyahoga-landbank', 'mecklenburg-tax'].includes(entry.adapterKey), `${entry.id}: adapterKey must be a registered catalog adapter or null`);
     }
 
     // Workflow specification
@@ -148,10 +148,27 @@ test('Florida RealTaxDeed county sources are mapped to sheriff adapter and have 
   }
 });
 
+test('promoted statutory distress sources map to live adapters with SCOPE_LIMITED status', () => {
+  const promoted = [
+    ['landbank-detroit-dlba', 'detroit-dlba'],
+    ['landbank-detroit-opendata-dataset', 'detroit-dlba'],
+    ['landbank-cuyahoga-available-properties', 'cuyahoga-landbank'],
+    ['landbank-cuyahoga-sideyard-properties', 'cuyahoga-landbank'],
+    ['landbank-cuyahoga-homes', 'cuyahoga-landbank'],
+    ['tax-mecklenburg-nc-foreclosure', 'mecklenburg-tax'],
+    ['tax-mecklenburg-nc-delinquent', 'mecklenburg-tax'],
+  ];
+  for (const [id, expectedAdapter] of promoted) {
+    const entry = getSource(id);
+    assert.ok(entry, `Source ${id} must exist in catalog`);
+    assert.equal(entry.adapterKey, expectedAdapter, `${id} must map to ${expectedAdapter}`);
+    assert.equal(entry.status, 'SCOPE_LIMITED', `${id} must have status SCOPE_LIMITED`);
+  }
+});
+
 test('unadapted statutory distress sources have adapterKey null and status DISCOVERY_ONLY', () => {
   const unadaptedSampleIds = [
-    'landbank-detroit-dlba', 'landbank-detroit-sidelots', 'landbank-detroit-opendata-dataset',
-    'landbank-cuyahoga-available-properties', 'landbank-cuyahoga-sideyard-properties', 'landbank-cuyahoga-homes',
+    'landbank-detroit-sidelots',
     'landbank-cook-county-inventory', 'landbank-cook-county-government', 'landbank-cleveland-program',
     'landbank-community-progress-national-map',
     'sheriff-union-nj-sales-info', 'sheriff-middlesex-nj-foreclosures', 'sheriff-philadelphia-pa-foreclosures',
@@ -159,7 +176,7 @@ test('unadapted statutory distress sources have adapterKey null and status DISCO
     'probate-nyc-websurrogates-case-search', 'probate-cook-il-probate-division',
     'probate-harris-tx-court-search', 'probate-losangeles-ca-superior-court',
     'probate-fulton-ga-court-search', 'probate-miamidade-fl-civil-probate',
-    'tax-mecklenburg-nc-foreclosure', 'tax-durham-nc-foreclosure', 'tax-wake-nc-foreclosure',
+    'tax-durham-nc-foreclosure', 'tax-wake-nc-foreclosure',
     'tax-shelby-tn-county-sale', 'tax-shelby-tn-trustee-sale', 'tax-knox-tn-trustee-sale', 'tax-nashville-davidson-chancery-clerk',
     'tax-king-wa-treasury-foreclosure', 'tax-pierce-wa-foreclosure-purchase', 'tax-snohomish-wa-foreclosure-details',
     'tax-cook-il-scavenger-sale', 'sheriff-cook-il-civil-services', 'sheriff-cook-il-foreclosure-portal',

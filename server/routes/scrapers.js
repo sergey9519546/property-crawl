@@ -1101,12 +1101,27 @@ function createScrapersHandler(dependencies = {}) {
         : undefined;
 
       const isSlice = body.slice === true || url.searchParams.get('slice') === 'true';
+      const explicitSliceFalse = body.slice === false || url.searchParams.get('slice') === 'false';
+      const serverlessSourceSlice = Boolean(isServerlessOrigin && sourceIds && !explicitSliceFalse);
+      const effectiveSlice = explicitSliceFalse ? false : (isSlice || serverlessSourceSlice);
+      const sliceDeadlineAt = Number.isFinite(Number(body.sliceDeadlineAt))
+        ? Number(body.sliceDeadlineAt)
+        : (serverlessSourceSlice ? Date.now() + 18_000 : undefined);
+      const enableAssessorHarvest = serverlessSourceSlice
+        ? body.enableAssessorHarvest === true
+        : (body.enableAssessorHarvest !== undefined ? Boolean(body.enableAssessorHarvest) : undefined);
+      const enableAssessorBackfill = serverlessSourceSlice
+        ? body.enableAssessorBackfill === true
+        : (body.enableAssessorBackfill !== undefined ? Boolean(body.enableAssessorBackfill) : undefined);
       const runOptions = {
         ...(sourceIds ? { sourceIds } : {}),
         ...(wave ? { wave } : {}),
         ...(allowNetwork !== undefined ? { allowNetwork } : {}),
         ...(scraperTimeoutMs !== undefined ? { scraperTimeoutMs } : {}),
-        ...(isSlice ? { slice: true } : {}),
+        ...(effectiveSlice ? { slice: true } : {}),
+        ...(sliceDeadlineAt !== undefined ? { sliceDeadlineAt } : {}),
+        ...(enableAssessorHarvest !== undefined ? { enableAssessorHarvest } : {}),
+        ...(enableAssessorBackfill !== undefined ? { enableAssessorBackfill } : {}),
         trigger
       };
 

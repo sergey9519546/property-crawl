@@ -177,6 +177,8 @@ export const SOURCES: Record<string, SourceInfo> = {
   civilview:  { key: 'civilview',  label: 'CivilView Sheriff',    tier: 'B', color: '#0f766e', note: 'salesweb.civilview.com — Tyler Technologies docket',       websiteUrl: 'https://salesweb.civilview.com' },
   bid4assets: { key: 'bid4assets', label: 'Bid4Assets',           tier: 'B', color: '#7c3aed', note: 'bid4assets.com — County sheriff & tax auctions',          websiteUrl: 'https://www.bid4assets.com' },
   'detroit-dlba': { key: 'detroit-dlba', label: 'Detroit Land Bank', tier: 'B', color: '#059669', note: 'buildingdetroit.org — official Detroit Land Bank Authority for-sale inventory', websiteUrl: 'https://buildingdetroit.org' },
+  'mecklenburg-tax': { key: 'mecklenburg-tax', label: 'Mecklenburg Tax', tier: 'B', color: '#0284C7', note: 'Official Mecklenburg County, NC Tax Foreclosure ArcGIS MapServer', websiteUrl: 'https://tax.mecknc.gov/tax-foreclosure-properties' },
+  'cuyahoga-landbank': { key: 'cuyahoga-landbank', label: 'Cuyahoga Land Bank', tier: 'B', color: '#0D9488', note: 'Official Cuyahoga County Land Bank available property inventory (OH)', websiteUrl: 'https://cuyahogalandbank.org/all-available-properties/' },
 };
 
 export const INITIAL_LISTINGS: PropertyListing[] = [

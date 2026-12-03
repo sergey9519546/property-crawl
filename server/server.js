@@ -141,6 +141,7 @@ function schedulePeriodicPgReconnect({
 
 let lastHealthCache = { timestamp: 0, freshness: null, observationStore: null };
 const HEALTH_CACHE_TTL_MS = 120000;
+const HEALTH_ERROR_RETRY_MS = 10_000;
 
 /** Each source's declared refresh cadence, keyed by the adapter key records carry. */
 function sourceCadences() {
@@ -456,13 +457,30 @@ async function handleRequest(req, res) {
       // Freshness and observation store facts are secondary diagnostics, not preconditions.
       // Cache with stale-while-revalidate so health checks respond in <1ms without DB lock contention or WAN delay.
       const now = Date.now();
+      const isServerlessRuntime = Boolean(
+        process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME || process.env.SERVERLESS
+      );
       const hasFreshness = Boolean(lastHealthCache.freshness && !lastHealthCache.freshness.error);
-      const isFresh = (now - lastHealthCache.timestamp < HEALTH_CACHE_TTL_MS);
+      const hasObs = Boolean(lastHealthCache.observationStore && !lastHealthCache.observationStore.error);
+      const cacheAgeMs = now - lastHealthCache.timestamp;
+      const cacheValid = Boolean(lastHealthCache.timestamp) && (
+        (hasFreshness && hasObs && cacheAgeMs < HEALTH_CACHE_TTL_MS)
+        || (!hasFreshness && cacheAgeMs < HEALTH_ERROR_RETRY_MS)
+      );
       let freshness = null;
       let observationStore = null;
 
       if (url.searchParams.get('refresh') === '1') {
         await refreshHealthDiagnostics({ force: true });
+        freshness = lastHealthCache.freshness;
+        observationStore = lastHealthCache.observationStore;
+      } else if (isServerlessRuntime) {
+        if (db.isPg && !cacheValid) {
+          await Promise.race([
+            refreshHealthDiagnostics().catch(() => {}),
+            new Promise((resolve) => setTimeout(resolve, 4000)),
+          ]);
+        }
         freshness = lastHealthCache.freshness;
         observationStore = lastHealthCache.observationStore;
       } else {
@@ -471,7 +489,7 @@ async function handleRequest(req, res) {
             refreshHealthDiagnostics().catch(() => {}),
             new Promise((resolve) => setTimeout(resolve, 2500)),
           ]);
-        } else if (!lastHealthCache.timestamp || !isFresh) {
+        } else if (!cacheValid) {
           refreshHealthDiagnostics().catch(() => {});
         }
         freshness = lastHealthCache.freshness;
