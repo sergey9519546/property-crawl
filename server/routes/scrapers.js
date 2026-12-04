@@ -725,6 +725,76 @@ function createScrapersHandler(dependencies = {}) {
         }
       }
 
+      if (action === 'ingest-batch') {
+        const startedAt = Date.now();
+        const source = typeof body.source === 'string' ? body.source.trim().toLowerCase() : '';
+        const { servesListings } = require('../sources/catalog');
+        if (!source || !servesListings(source)) {
+          return res.status(400).json({ error: 'Valid listing-serving source is required' });
+        }
+        if (!Array.isArray(body.listings)) {
+          return res.status(400).json({ error: 'listings array is required' });
+        }
+        if (body.listings.length > 500) {
+          return res.status(413).json({ error: 'Batch exceeds maximum of 500 listings' });
+        }
+        const database = resolveDatabase();
+        const { standardizeListingRecord } = require('../scrapers/normalization');
+        const acceptedItems = [];
+        let rejected = 0;
+        for (const rawItem of body.listings) {
+          if (!rawItem || typeof rawItem !== 'object' || Array.isArray(rawItem)) {
+            rejected += 1;
+            continue;
+          }
+          const normalized = standardizeListingRecord({ ...rawItem, source }, { source });
+          if (normalized && normalized.id && normalized.address && normalized.state) {
+            acceptedItems.push(normalized);
+          } else {
+            rejected += 1;
+          }
+        }
+        if (acceptedItems.length > 0) {
+          if (typeof database.createListingsBulk === 'function') {
+            await database.createListingsBulk(acceptedItems);
+          } else if (typeof database.createListing === 'function') {
+            for (const item of acceptedItems) {
+              await database.createListing(item);
+            }
+          }
+        }
+        const nowIso = new Date().toISOString();
+        if (typeof database.recordSourceObservationRun === 'function') {
+          try {
+            await database.recordSourceObservationRun({
+              sourceKey: source,
+              runId: `edge-${Date.now()}`,
+              startedAt: nowIso,
+              finishedAt: nowIso,
+              status: 'completed',
+              recordsSeen: body.listings.length,
+              recordsAccepted: acceptedItems.length,
+              recordsRejected: rejected,
+              trigger: 'edge_ingest_batch',
+            });
+          } catch (_) {}
+        }
+        if (database?.isPg && database?.pool) {
+          try {
+            const { setDurableCache } = require('../enrichment/durable-cache');
+            await setDurableCache('scraper_slice_attempt', source, { at: Date.now(), reason: 'edge_ingest_batch' }, { db: database, ttlMs: 2 * 3600 * 1000 });
+          } catch (_) {}
+        }
+        return res.json({
+          status: 'completed',
+          action: 'ingest-batch',
+          source,
+          accepted: acceptedItems.length,
+          rejected,
+          durationMs: Date.now() - startedAt,
+        });
+      }
+
       if (action === 'next-slice') {
         const SLICE_PRIORITY = ['servicelink', 'hud', 'sheriff', 'civilview', 'gsa', 'usda', 'treasury', 'irs', 'trustee', 'detroit-dlba', 'cuyahoga-landbank', 'mecklenburg-tax'];
         const database = resolveDatabase();

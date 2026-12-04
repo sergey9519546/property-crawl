@@ -96,6 +96,7 @@ export function DocumentReviewQueue() {
   const [reviewerDraft, setReviewerDraft] = React.useState("");
   const [viewMode, setViewMode] = React.useState<"cards" | "split">("cards");
   const [page, setPage] = React.useState(1);
+  const reviewToolbarRef = React.useRef<HTMLDivElement>(null);
 
   const refresh = React.useCallback(async (quiet = false) => {
     if (!session.authenticated) {
@@ -231,6 +232,11 @@ export function DocumentReviewQueue() {
     if (page !== reviewPage.page) setPage(reviewPage.page);
   }, [page, reviewPage.page]);
 
+  function changeReviewPage(nextPage: number) {
+    setPage(nextPage);
+    requestAnimationFrame(() => reviewToolbarRef.current?.scrollIntoView({ block: "start" }));
+  }
+
   return (
     <div className="mx-auto max-w-[1380px] px-5 py-10 sm:px-8">
       <div className="flex flex-wrap items-end justify-between gap-5">
@@ -271,7 +277,7 @@ export function DocumentReviewQueue() {
         {error && <p role="alert" className="mt-4 rounded-control bg-catch-wash p-4 text-sm text-catch-ink">{error}</p>}
         {statusMessage && <p role="status" className="mt-4 rounded-control border border-go/30 bg-go-wash p-4 text-sm text-ink">{statusMessage}</p>}
 
-        <div className="mt-8 flex flex-wrap items-center justify-between gap-4 rounded-card border border-line bg-card p-5 shadow-sm">
+        <div ref={reviewToolbarRef} className="mt-8 flex flex-wrap items-center justify-between gap-4 rounded-card border border-line bg-card p-5 shadow-sm">
           <div className="flex flex-1 flex-wrap items-center gap-3">
             <ShieldQuestion size={16} className="text-ink-3" />
             <label htmlFor="document-review-reviewer" className="text-xs font-semibold text-ink-2">{t.reviewerLabel || "Reviewer identifier"}</label>
@@ -482,7 +488,7 @@ export function DocumentReviewQueue() {
             <button
               type="button"
               disabled={reviewPage.page === 1}
-              onClick={() => setPage(reviewPage.page - 1)}
+              onClick={() => changeReviewPage(reviewPage.page - 1)}
               className="inline-flex min-h-11 items-center rounded-control border border-line-strong px-4 text-sm font-semibold disabled:opacity-40"
             >
               {messages.listingsUi.previousBtn}
@@ -493,7 +499,7 @@ export function DocumentReviewQueue() {
             <button
               type="button"
               disabled={reviewPage.page === reviewPage.pageCount}
-              onClick={() => setPage(reviewPage.page + 1)}
+              onClick={() => changeReviewPage(reviewPage.page + 1)}
               className="inline-flex min-h-11 items-center rounded-control border border-line-strong px-4 text-sm font-semibold disabled:opacity-40"
             >
               {messages.listingsUi.nextBtn}

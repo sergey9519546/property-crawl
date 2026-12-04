@@ -252,3 +252,79 @@ test('POST /api/scrapers/run action=ai-prewarm respects auth, limit, ai_cache, a
   assert.equal(rsStatus, 200);
   assert.deepEqual(capturedRunOptions.sourceIds, ['treasury']);
 });
+
+test('action=ingest-batch validates auth, serving source, and normalizes bulk listings', async () => {
+  const { createScrapersHandler } = scrapersRoute;
+  let bulkInserted = null;
+  const handler = createScrapersHandler({
+    env: { SCRAPER_ADMIN_TOKEN: 'batch-secret' },
+    database: {
+      async createListingsBulk(items) {
+        bulkInserted = items;
+        return { inserted: items.length };
+      },
+      async recordSourceObservationRun() {},
+    },
+  });
+
+  let unauthStatus = null;
+  await handler(
+    {
+      method: 'POST',
+      url: '/api/scrapers/run',
+      headers: {},
+      body: { action: 'ingest-batch', source: 'detroit-dlba', listings: [] },
+    },
+    { status(c) { unauthStatus = c; return this; }, json() {} }
+  );
+  assert.equal(unauthStatus, 401);
+
+  let badSourceStatus = null;
+  await handler(
+    {
+      method: 'POST',
+      url: '/api/scrapers/run',
+      headers: { authorization: 'Bearer batch-secret' },
+      body: { action: 'ingest-batch', source: 'fannie', listings: [{ address: '123 Main St', state: 'MI' }] },
+    },
+    { status(c) { badSourceStatus = c; return this; }, json() {} }
+  );
+  assert.equal(badSourceStatus, 400);
+
+  let okStatus = 200;
+  let okJson = null;
+  await handler(
+    {
+      method: 'POST',
+      url: '/api/scrapers/run',
+      headers: { authorization: 'Bearer batch-secret' },
+      body: {
+        action: 'ingest-batch',
+        source: 'detroit-dlba',
+        listings: [
+          {
+            id: 'detroit-dlba-01001234',
+            address: '1234 Main St',
+            city: 'Detroit',
+            county: 'Wayne',
+            state: 'MI',
+            propType: 'Single Family',
+            distressType: 'reo',
+            status: 'active',
+            sourceUrl: 'https://buildingdetroit.org/properties/01001234',
+          },
+        ],
+      },
+    },
+    { status(c) { okStatus = c; return this; }, json(p) { okJson = p; } }
+  );
+  assert.equal(okStatus, 200);
+  assert.equal(okJson?.status, 'completed');
+  assert.equal(okJson?.action, 'ingest-batch');
+  assert.equal(okJson?.source, 'detroit-dlba');
+  assert.equal(okJson?.accepted, 1);
+  assert.equal(okJson?.rejected, 0);
+  assert.equal(Array.isArray(bulkInserted), true);
+  assert.equal(bulkInserted.length, 1);
+  assert.equal(bulkInserted[0].source, 'detroit-dlba');
+});

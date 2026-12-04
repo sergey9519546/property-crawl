@@ -71,4 +71,6 @@ test('source-network bounds the rendered catalog and resets pages on filter chan
   assert.match(source, /sourcePage\.items\.map/);
   assert.match(source, /source-pagination/);
   assert.match(source, /\[query, category, role\]/);
+  assert.match(source, /changeSourcePage\(sourcePage\.page [+-] 1\)/);
+  assert.match(source, /collectionRef\.current\?\.scrollIntoView/);
 });

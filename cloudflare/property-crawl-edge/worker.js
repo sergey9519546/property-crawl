@@ -11,6 +11,7 @@ import {
   MAX_SINGLE_RENDER_MS,
 } from './browser-render.js';
 import { summarizeNoticeWithWorkersAi } from './workers-ai.js';
+import { runEdgeCollection } from './edge-collectors.js';
 
 export { OperationsAgent, EmailNoticeAgent };
 
@@ -303,6 +304,29 @@ export default {
           );
         }
         return handleMcpRequest(request, env, ctx);
+      }
+
+      if (url.pathname === '/edge/collect') {
+        if (request.method !== 'POST') {
+          return jsonResponse({ error: 'Method not allowed' }, 405, { Allow: 'POST' });
+        }
+        const auth = await authorizeEdgeOperator(request, env);
+        if (!auth.authorized) {
+          return jsonResponse({ error: auth.error }, auth.status);
+        }
+        let body = {};
+        try {
+          body = await request.json();
+        } catch {
+          return jsonResponse({ error: 'Invalid JSON body' }, 400);
+        }
+        const result = await runEdgeCollection({
+          source: typeof body?.source === 'string' && body.source.trim() ? body.source.trim() : 'all',
+          env,
+          maxRecords: body?.maxRecords ?? 200,
+          dryRun: Boolean(body?.dryRun),
+        });
+        return jsonResponse(result, result.status || 200);
       }
 
       if (url.pathname === '/agents/operations/status' || url.pathname === '/agents/email/status') {
@@ -770,6 +794,19 @@ export default {
     }
     const apiOrigin = String(env?.API_ORIGIN || 'https://property-crawl-api.vercel.app').replace(/\/+$/, '');
     const cron = controller?.cron;
+    if (String(env?.EDGE_NATIVE_COLLECT || '').trim() === '1' && cron === '0 0,12 * * *') {
+      const edgeTask = runEdgeCollection({ source: 'all', env, maxRecords: 200 })
+        .then((res) => {
+          console.log(JSON.stringify({ event: 'edge_native_collect_cron', cron, ok: res.ok, collected: res.collected, ingested: res.ingested }));
+        })
+        .catch(async (err) => {
+          const msg = err instanceof Error ? err.message : String(err);
+          console.error(JSON.stringify({ event: 'edge_native_collect_error', cron, error: msg }));
+          await notifyOperatorFailure(env, 'edge-collect', { error: msg });
+        });
+      ctx.waitUntil(edgeTask);
+      return edgeTask;
+    }
     // Only the cron expressions actually declared in wrangler.toml are mapped
     // (0 0,12 * * * -> next-slice, 45 3 * * * -> prune, 15 4 * * * -> repair-enrichment, 41 5 * * * -> second-look + dispatch-digests).
     // Any other fire falls through to the default next-slice slice.

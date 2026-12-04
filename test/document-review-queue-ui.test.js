@@ -184,5 +184,7 @@ test('DocumentReviewQueue uses bounded pages for both card and split review mode
   assert.match(source, /items=\{reviewPage\.items\.map/);
   assert.match(source, /\{reviewPage\.items\.map\(\(entry\) =>/);
   assert.match(source, /data-testid="review-pagination"/);
+  assert.match(source, /changeReviewPage\(reviewPage\.page [+-] 1\)/);
+  assert.match(source, /reviewToolbarRef\.current\?\.scrollIntoView/);
   assert.doesNotMatch(source, /items=\{data\.reviews\.map/);
 });

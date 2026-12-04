@@ -969,3 +969,97 @@ test('Edge proxy never caches operator-token requests or upstream no-store respo
     globalThis.fetch = prevFetch;
   }
 });
+
+test('POST /edge/collect requires operator auth and forwards normalized batches to origin ingest-batch', async () => {
+  const kvStore = new Map();
+  const env = {
+    ORIGIN_URL: 'https://api.example.com',
+    API_ORIGIN: 'https://api.example.com',
+    EDGE_SHARED_SECRET: 'edge-sec',
+    SCRAPER_ADMIN_TOKEN: 'op-secret',
+    EDGE_CACHE: {
+      async get(key) { return kvStore.get(key) ?? null; },
+      async put(key, val) { kvStore.set(key, val); },
+    },
+  };
+
+  const unauthRes = await worker.fetch(
+    new Request('https://edge.perfectproperty.bid/edge/collect', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ source: 'detroit-dlba', maxRecords: 5 }),
+    }),
+    env,
+    createCtx(),
+  );
+  assert.equal(unauthRes.status, 401);
+
+  const prevFetch = globalThis.fetch;
+  let capturedIngest = null;
+  globalThis.fetch = async (input, init = {}) => {
+    const urlStr = typeof input === 'string' ? input : input.url;
+    if (urlStr.includes('services2.arcgis.com')) {
+      return Response.json({
+        features: [
+          {
+            attributes: {
+              OBJECTID: 1,
+              parcel_id: '01001234',
+              name: '1234 Main St',
+              inventory_status_socrata: 'Own It Now Structure For Sale',
+              latitude: 42.3314,
+              longitude: -83.0458,
+            },
+          },
+        ],
+        exceededTransferLimit: false,
+      });
+    }
+    if (urlStr === 'https://api.example.com/api/scrapers/run') {
+      const headers = new Headers(init.headers || {});
+      capturedIngest = {
+        edgeSecret: headers.get('x-edge-secret'),
+        auth: headers.get('authorization'),
+        body: JSON.parse(init.body),
+      };
+      return Response.json({
+        status: 'completed',
+        action: 'ingest-batch',
+        source: 'detroit-dlba',
+        accepted: capturedIngest.body.listings.length,
+        rejected: 0,
+      });
+    }
+    throw new Error(`Unexpected fetch URL in edge collect test: ${urlStr}`);
+  };
+
+  try {
+    const res = await worker.fetch(
+      new Request('https://edge.perfectproperty.bid/edge/collect', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer op-secret',
+        },
+        body: JSON.stringify({ source: 'detroit-dlba', maxRecords: 5 }),
+      }),
+      env,
+      createCtx(),
+    );
+    assert.equal(res.status, 200);
+    const json = await res.json();
+    assert.equal(json.ok, true);
+    assert.equal(json.source, 'detroit-dlba');
+    assert.equal(json.collected, 1);
+    assert.equal(json.ingested, 1);
+    assert.equal(json.originStatus, 200);
+    assert.equal(capturedIngest?.edgeSecret, 'edge-sec');
+    assert.equal(capturedIngest?.auth, 'Bearer op-secret');
+    assert.equal(capturedIngest?.body?.action, 'ingest-batch');
+    assert.equal(capturedIngest?.body?.source, 'detroit-dlba');
+    assert.equal(capturedIngest?.body?.listings?.length, 1);
+    assert.equal(capturedIngest?.body?.listings?.[0]?.id, 'detroit-dlba-01001234');
+  } finally {
+    globalThis.fetch = prevFetch;
+  }
+});

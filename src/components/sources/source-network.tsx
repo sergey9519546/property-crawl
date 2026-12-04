@@ -37,7 +37,7 @@
 // this stops. Closing it needs viewport-clipped geometry capture, not a bigger
 // skeleton and not another content hypothesis.
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { sourceDisplayText } from "@/lib/source-display";
 import { taxonomySummary, taxonomyBadge } from "@/lib/source-taxonomy";
@@ -551,6 +551,7 @@ export function SourceNetwork() {
   const [category, setCategory] = useState("all");
   const [role, setRole] = useState("all");
   const [page, setPage] = useState(1);
+  const collectionRef = useRef<HTMLElement>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showImport, setShowImport] = useState(false);
   const [sourceUrl, setSourceUrl] = useState("");
@@ -867,6 +868,11 @@ export function SourceNetwork() {
   useEffect(() => {
     if (page !== sourcePage.page) setPage(sourcePage.page);
   }, [page, sourcePage.page]);
+
+  function changeSourcePage(nextPage: number) {
+    setPage(nextPage);
+    requestAnimationFrame(() => collectionRef.current?.scrollIntoView({ block: "start" }));
+  }
 
   function openSource(source: Source) {
     setSelectedId(source.id);
@@ -1386,7 +1392,7 @@ export function SourceNetwork() {
           )}
         </section>
 
-        <section className="mt-9" aria-labelledby="network-heading">
+        <section ref={collectionRef} className="mt-9" aria-labelledby="network-heading">
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 id="network-heading" className="text-2xl font-semibold">
@@ -1972,7 +1978,7 @@ export function SourceNetwork() {
                   <button
                     type="button"
                     disabled={sourcePage.page === 1}
-                    onClick={() => setPage(sourcePage.page - 1)}
+                    onClick={() => changeSourcePage(sourcePage.page - 1)}
                     className="inline-flex min-h-11 items-center rounded-control border border-line-strong px-4 text-sm font-semibold disabled:opacity-40"
                   >
                     {m.listingsUi.previousBtn}
@@ -1983,7 +1989,7 @@ export function SourceNetwork() {
                   <button
                     type="button"
                     disabled={sourcePage.page === sourcePage.pageCount}
-                    onClick={() => setPage(sourcePage.page + 1)}
+                    onClick={() => changeSourcePage(sourcePage.page + 1)}
                     className="inline-flex min-h-11 items-center rounded-control border border-line-strong px-4 text-sm font-semibold disabled:opacity-40"
                   >
                     {m.listingsUi.nextBtn}
