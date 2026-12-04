@@ -165,9 +165,9 @@ export async function collectMecklenburgTax({ maxRecords = 200, offset = 0, fetc
 
   while (listings.length < target) {
     const url = new URL(MECKLENBURG_QUERY_URL);
-    url.searchParams.set('where', '1=1');
+    url.searchParams.set('where', 'situs IS NOT NULL AND parcel_id IS NOT NULL');
     url.searchParams.set('outFields', '*');
-    url.searchParams.set('orderByFields', 'objectid ASC');
+    url.searchParams.set('returnGeometry', 'false');
     url.searchParams.set('resultOffset', String(curOffset));
     url.searchParams.set('resultRecordCount', String(Math.min(pageSize, target - listings.length)));
     url.searchParams.set('f', 'json');
