@@ -191,11 +191,11 @@ const DISTRESS_STAGE_SQL =
   + `WHEN ${DISTRESS_STAGE_SOURCE_EXPR} IN ('trustee','county-trustee-sale','bid4assets') THEN 'scheduled' `
   + `WHEN ${DISTRESS_STAGE_SOURCE_EXPR} = 'tax_sale' OR ${DISTRESS_STAGE_SOURCE_EXPR} ~ 'tax[-_[:space:]]{0,1}sale|tax[-_[:space:]]{0,1}deed|tax[-_[:space:]]{0,1}lien' OR ${DISTRESS_STAGE_PROGRAM_EXPR} ~ 'tax[-_[:space:]]{0,1}sale|tax[-_[:space:]]{0,1}deed|tax[-_[:space:]]{0,1}lien' THEN 'tax_sale' `
   + `WHEN ${DISTRESS_STAGE_SOURCE_EXPR} IN ('sheriff','civilview','ohio-sheriff-sale') THEN `
-    + `(CASE WHEN sale_date IS NOT NULL AND (sale_date::timestamp AT TIME ZONE 'UTC') <= (NOW() + INTERVAL '30 days') THEN 'scheduled' ELSE 'pre_foreclosure' END) `
+  + `(CASE WHEN sale_date IS NOT NULL AND (sale_date::timestamp AT TIME ZONE 'UTC') <= (NOW() + INTERVAL '30 days') THEN 'scheduled' ELSE 'pre_foreclosure' END) `
   + `WHEN ${DISTRESS_STAGE_SOURCE_EXPR} = 'servicelink' AND ${DISTRESS_STAGE_PROGRAM_EXPR} IN ('traditional','reo','hud reo','bank owned') THEN 'reo' `
   + `WHEN ${DISTRESS_STAGE_SOURCE_EXPR} = 'servicelink' AND ${DISTRESS_STAGE_PROGRAM_EXPR} = 'short sale' THEN 'pre_foreclosure' `
   + `WHEN ${DISTRESS_STAGE_SOURCE_EXPR} = 'servicelink' AND (${DISTRESS_STAGE_PROGRAM_EXPR} IN ('tps','cwcot') OR ${DISTRESS_STAGE_PROGRAM_EXPR} ~ 'trustee|third[- ]party|foreclosure') THEN `
-    + `(CASE WHEN sale_date IS NOT NULL AND (sale_date::timestamp AT TIME ZONE 'UTC') <= (NOW() + INTERVAL '30 days') THEN 'scheduled' ELSE 'pre_foreclosure' END) `
+  + `(CASE WHEN sale_date IS NOT NULL AND (sale_date::timestamp AT TIME ZONE 'UTC') <= (NOW() + INTERVAL '30 days') THEN 'scheduled' ELSE 'pre_foreclosure' END) `
   + `ELSE 'unknown' END)`;
 function parseDate(v, name) {
   if (!v) return null;
@@ -385,7 +385,7 @@ function matches(row, f) {
   // shape (real ingestion requires source) and is judged on its filters
   // alone; the store-level gates exclude source-less rows from the feed.
   if (row && typeof row.source === 'string' && row.source !== ''
-      && !servesListings(row.source)) return false;
+    && !servesListings(row.source)) return false;
   if (!f.includeSuperseded && row?.provenance?.supersededBy) return false;
   const d = derived(row);
   if (
@@ -443,10 +443,10 @@ function matches(row, f) {
   // matched nothing at all here while the facet offered the bucket and the SQL
   // returned it - a filter value the caller could select and never get.
   if (f.program && f.program !== "all"
-      && (f.program === "unknown" ? text(d.program) !== "" : text(d.program) !== f.program))
+    && (f.program === "unknown" ? text(d.program) !== "" : text(d.program) !== f.program))
     return false;
   if (f.lifecycle && f.lifecycle !== "all"
-      && (f.lifecycle === "unknown" ? text(d.lifecycle) !== "" : text(d.lifecycle) !== f.lifecycle))
+    && (f.lifecycle === "unknown" ? text(d.lifecycle) !== "" : text(d.lifecycle) !== f.lifecycle))
     return false;
   if (f.freshness && f.freshness !== "all" && d.freshness !== f.freshness)
     return false;
@@ -972,7 +972,7 @@ function pgSort(f, options = {}) {
     : NON_ACCEL_TERMINAL_SQL;
   if (f.sort === "triage") {
     const photoBoostSql = accel
-      ? " + (CASE WHEN (coalesce(array_length(images, 1), 0) > 0 OR nullif(photo_url, '') IS NOT NULL) THEN 2e6 ELSE 0 END)"
+      ? " + (CASE WHEN (coalesce(array_length(images, 1), 0) > 0 OR nullif(photo_url, '') IS NOT NULL) THEN 35e8::float8 ELSE 0 END)"
       : "";
     return {
       expr: `((CASE `
@@ -1197,68 +1197,68 @@ async function pgSearch(database, f, options = {}) {
   const listings = rows.map(({ cursorValue, ...r }) => mapPgListingRow(r));
   let total;
   const allowed = {
-      state: "state",
-      county: "county",
-      source: "source_key",
-      // type and program get the same nullif blank-fold occupancy has: the
-      // filter's "unknown" sentinel is coalesce(col,'')='' (NULL or blank), so
-      // a facet that leaves '' as its own bucket advertises a chip the sentinel
-      // can never select. Real Postgres exposed this - the embedded engine
-      // never ran these {skip: !databaseUrl} parity tests.
-      type: "CASE WHEN lower(btrim(coalesce(prop_type,''))) IN ('', 'unknown', 'n/a', 'none', 'unspecified', '-') THEN NULL WHEN lower(btrim(prop_type)) IN ('single family', 'single-family', 'single family home', 'single family residence', 'single-family residence', 'single family residential', 'single-family residential', 'sfr') THEN 'Single Family' WHEN lower(btrim(prop_type)) IN ('manufactured', 'manufactured home', 'mobile', 'mobile home', 'modular', 'modular home') THEN 'Manufactured' WHEN lower(btrim(prop_type)) IN ('land', 'vacant land', 'vacant lot', 'lot', 'acreage', 'raw land') THEN 'Land' WHEN lower(btrim(prop_type)) IN ('condo', 'condominium', 'condo/townhouse') THEN 'Condo' WHEN lower(btrim(prop_type)) IN ('multi family', 'multi-family', 'multi family dwelling', 'multi-family dwelling') THEN 'Multi Family' WHEN lower(btrim(prop_type)) IN ('town house', 'townhouse', 'town home', 'townhome') THEN 'Town House' ELSE btrim(prop_type) END",
-      // Program is derived too - auction_program falling back to
-      // provenance.sourceFacts.auctionProgram, exactly as matches() reads it and
-      // exactly as pgWhere filters it. Grouping by the bare column put any
-      // record whose program lives only in provenance into the 'unknown' bucket,
-      // so the facet would count it as undetermined while the filter could still
-      // find it by its real program: the same lie the lifecycle facet was
-      // telling, on the other field with the same fallback.
-      program: "nullif(coalesce(auction_program, provenance->'sourceFacts'->>'auctionProgram'),'')",
-      // Lifecycle is derived - lifecycle_status falling back to status, exactly as
-      // matches() reads it and exactly as pgWhere filters it. Grouping the facet
-      // by the bare column put records whose derived value is present into the
-      // 'unknown' bucket, so the facet advertised 207 and selecting it returned
-      // none: a value the app offered and then could not deliver. Facet and
-      // filter have to bucket on the same expression or the count lies.
-      lifecycle: "coalesce(nullif(lifecycle_status,''), status)",
-      // The buckets here group by the stored string exactly as the publisher
-      // wrote it, while pgWhere matches case-insensitively - the same rule the
-      // in-memory matcher applies. So a facet count can be narrower than the
-      // filter it produces, and publishers that vary casing get several chips
-      // for one concept. Live: occupancy offers 'Occupied' (4,316),
-      // 'OCCUPIED' (16), 'OWNER OCCUPIED' (4) and 'TENANT OCCUPIED' (1), and
-      // filtering 'occupied' correctly returns all 4,332.
-      //
-      // The sentinel collision beside it is deliberate, not an oversight:
-      // 'unknown' is the documented token for "never determined", meaning
-      // blank/NULL, which is also what the in-memory matcher tests. Publishers
-      // that wrote the literal text 'Unknown' (162 on type, 40 + 7 on
-      // occupancy) therefore occupy their own facet bucket that no single
-      // filter value can isolate. Lifecycle hits the same collision: fl-dor
-      // publishes status = 'unknown' as a real value for 207 records, so the
-      // facet buckets them as 'unknown' while `lifecycle=unknown` - which means
-      // blank - returns none of them. Splitting the two needs a distinct token
-      // in the filter API, not a query change.
-      //
-      // occupancy: nullif folds the blank-string bucket into the "unknown"
-      // sentinel, mirroring the in-memory accessor's falsy-to-"unknown" rule
-      // and pgWhere's coalesce(occupancy,'')='' test for that sentinel.
-      occupancy: "nullif(occupancy,'')",
-      // freshness is derived, not stored. The literals are exactly the buckets
-      // derived() returns and parseFreshness accepts, so every option this
-      // facet returns can be selected without a 400. The CASE is total, so it
-      // can never yield the "unknown" sentinel the freshness parser rejects.
-      freshness:
-        "CASE WHEN provenance->>'origin' IN ('live', 'email_notice') THEN 'observed' ELSE 'unverified' END",
-      distressStage: DISTRESS_STAGE_SQL,
-    },
+    state: "state",
+    county: "county",
+    source: "source_key",
+    // type and program get the same nullif blank-fold occupancy has: the
+    // filter's "unknown" sentinel is coalesce(col,'')='' (NULL or blank), so
+    // a facet that leaves '' as its own bucket advertises a chip the sentinel
+    // can never select. Real Postgres exposed this - the embedded engine
+    // never ran these {skip: !databaseUrl} parity tests.
+    type: "CASE WHEN lower(btrim(coalesce(prop_type,''))) IN ('', 'unknown', 'n/a', 'none', 'unspecified', '-') THEN NULL WHEN lower(btrim(prop_type)) IN ('single family', 'single-family', 'single family home', 'single family residence', 'single-family residence', 'single family residential', 'single-family residential', 'sfr') THEN 'Single Family' WHEN lower(btrim(prop_type)) IN ('manufactured', 'manufactured home', 'mobile', 'mobile home', 'modular', 'modular home') THEN 'Manufactured' WHEN lower(btrim(prop_type)) IN ('land', 'vacant land', 'vacant lot', 'lot', 'acreage', 'raw land') THEN 'Land' WHEN lower(btrim(prop_type)) IN ('condo', 'condominium', 'condo/townhouse') THEN 'Condo' WHEN lower(btrim(prop_type)) IN ('multi family', 'multi-family', 'multi family dwelling', 'multi-family dwelling') THEN 'Multi Family' WHEN lower(btrim(prop_type)) IN ('town house', 'townhouse', 'town home', 'townhome') THEN 'Town House' ELSE btrim(prop_type) END",
+    // Program is derived too - auction_program falling back to
+    // provenance.sourceFacts.auctionProgram, exactly as matches() reads it and
+    // exactly as pgWhere filters it. Grouping by the bare column put any
+    // record whose program lives only in provenance into the 'unknown' bucket,
+    // so the facet would count it as undetermined while the filter could still
+    // find it by its real program: the same lie the lifecycle facet was
+    // telling, on the other field with the same fallback.
+    program: "nullif(coalesce(auction_program, provenance->'sourceFacts'->>'auctionProgram'),'')",
+    // Lifecycle is derived - lifecycle_status falling back to status, exactly as
+    // matches() reads it and exactly as pgWhere filters it. Grouping the facet
+    // by the bare column put records whose derived value is present into the
+    // 'unknown' bucket, so the facet advertised 207 and selecting it returned
+    // none: a value the app offered and then could not deliver. Facet and
+    // filter have to bucket on the same expression or the count lies.
+    lifecycle: "coalesce(nullif(lifecycle_status,''), status)",
+    // The buckets here group by the stored string exactly as the publisher
+    // wrote it, while pgWhere matches case-insensitively - the same rule the
+    // in-memory matcher applies. So a facet count can be narrower than the
+    // filter it produces, and publishers that vary casing get several chips
+    // for one concept. Live: occupancy offers 'Occupied' (4,316),
+    // 'OCCUPIED' (16), 'OWNER OCCUPIED' (4) and 'TENANT OCCUPIED' (1), and
+    // filtering 'occupied' correctly returns all 4,332.
+    //
+    // The sentinel collision beside it is deliberate, not an oversight:
+    // 'unknown' is the documented token for "never determined", meaning
+    // blank/NULL, which is also what the in-memory matcher tests. Publishers
+    // that wrote the literal text 'Unknown' (162 on type, 40 + 7 on
+    // occupancy) therefore occupy their own facet bucket that no single
+    // filter value can isolate. Lifecycle hits the same collision: fl-dor
+    // publishes status = 'unknown' as a real value for 207 records, so the
+    // facet buckets them as 'unknown' while `lifecycle=unknown` - which means
+    // blank - returns none of them. Splitting the two needs a distinct token
+    // in the filter API, not a query change.
+    //
+    // occupancy: nullif folds the blank-string bucket into the "unknown"
+    // sentinel, mirroring the in-memory accessor's falsy-to-"unknown" rule
+    // and pgWhere's coalesce(occupancy,'')='' test for that sentinel.
+    occupancy: "nullif(occupancy,'')",
+    // freshness is derived, not stored. The literals are exactly the buckets
+    // derived() returns and parseFreshness accepts, so every option this
+    // facet returns can be selected without a 400. The CASE is total, so it
+    // can never yield the "unknown" sentinel the freshness parser rejects.
+    freshness:
+      "CASE WHEN provenance->>'origin' IN ('live', 'email_notice') THEN 'observed' ELSE 'unverified' END",
+    distressStage: DISTRESS_STAGE_SQL,
+  },
     facets = {};
   const queryAllowed = accelerated
     ? {
-        ...allowed,
-        program: "discovery_program",
-        freshness: "CASE WHEN discovery_is_live THEN 'observed' ELSE 'unverified' END",
-      }
+      ...allowed,
+      program: "discovery_program",
+      freshness: "CASE WHEN discovery_is_live THEN 'observed' ELSE 'unverified' END",
+    }
     : allowed;
   const validFacets = f.facets.filter((field) => Boolean(queryAllowed[field]));
   for (const field of validFacets) facets[field] = [];
@@ -1270,12 +1270,12 @@ async function pgSearch(database, f, options = {}) {
     validFacets.length > 0;
   const facetCacheKey = canCacheFacets
     ? JSON.stringify({
-        revision,
-        accelerated: Boolean(accelerated),
-        whereSql: where.sql,
-        params: where.params,
-        facets: validFacets,
-      })
+      revision,
+      accelerated: Boolean(accelerated),
+      whereSql: where.sql,
+      params: where.params,
+      facets: validFacets,
+    })
     : null;
   const cachedFacetResult = getCachedFacets(readPool, facetCacheKey);
   if (cachedFacetResult) {
@@ -1284,49 +1284,49 @@ async function pgSearch(database, f, options = {}) {
       facets[field] = cachedFacetResult.facets[field] || [];
     }
   } else {
-  if (accelerated && validFacets.length > 1) {
-    throwIfAborted(signal);
-    const selectCols = validFacets
-      .map((field, idx) => `coalesce((${queryAllowed[field]})::text,'unknown') AS f${idx}`)
-      .join(", ");
-    const groupSets = ["()", ...validFacets.map((_, idx) => `(f${idx})`)].join(", ");
-    const giCases = validFacets.map((_, idx) => `WHEN GROUPING(f${idx}) = 0 THEN ${idx}`).join(" ");
-    const valCases = validFacets.map((_, idx) => `WHEN GROUPING(f${idx}) = 0 THEN f${idx}`).join(" ");
-    const facetSql = `SELECT CASE ${giCases} ELSE -1 END::int AS gi, CASE ${valCases} ELSE 'unknown' END AS value, count(*)::int AS count FROM (SELECT ${selectCols} FROM listings${where.sql}) sub GROUP BY GROUPING SETS (${groupSets}) ORDER BY gi ASC, count DESC, value ASC`;
-    const aggRows = (await readPool.query(facetSql, where.params)).rows;
-    total = 0;
-    for (const row of aggRows) {
-      if (row.gi === -1) {
-        total = Number(row.count);
-      } else {
-        const field = validFacets[row.gi];
-        if (field) facets[field].push({ value: row.value, count: Number(row.count) });
+    if (accelerated && validFacets.length > 1) {
+      throwIfAborted(signal);
+      const selectCols = validFacets
+        .map((field, idx) => `coalesce((${queryAllowed[field]})::text,'unknown') AS f${idx}`)
+        .join(", ");
+      const groupSets = ["()", ...validFacets.map((_, idx) => `(f${idx})`)].join(", ");
+      const giCases = validFacets.map((_, idx) => `WHEN GROUPING(f${idx}) = 0 THEN ${idx}`).join(" ");
+      const valCases = validFacets.map((_, idx) => `WHEN GROUPING(f${idx}) = 0 THEN f${idx}`).join(" ");
+      const facetSql = `SELECT CASE ${giCases} ELSE -1 END::int AS gi, CASE ${valCases} ELSE 'unknown' END AS value, count(*)::int AS count FROM (SELECT ${selectCols} FROM listings${where.sql}) sub GROUP BY GROUPING SETS (${groupSets}) ORDER BY gi ASC, count DESC, value ASC`;
+      const aggRows = (await readPool.query(facetSql, where.params)).rows;
+      total = 0;
+      for (const row of aggRows) {
+        if (row.gi === -1) {
+          total = Number(row.count);
+        } else {
+          const field = validFacets[row.gi];
+          if (field) facets[field].push({ value: row.value, count: Number(row.count) });
+        }
       }
-    }
-  } else {
-    throwIfAborted(signal);
-    if (!hasMore && (f.offset || 0) === 0 && !f.cursor) {
-      total = listings.length;
     } else {
-      total = Number(
-        (
+      throwIfAborted(signal);
+      if (!hasMore && (f.offset || 0) === 0 && !f.cursor) {
+        total = listings.length;
+      } else {
+        total = Number(
+          (
+            await readPool.query(
+              `SELECT count(*)::int AS count FROM listings${where.sql}`,
+              where.params,
+            )
+          ).rows[0].count,
+        );
+      }
+      for (const field of validFacets) {
+        throwIfAborted(signal);
+        facets[field] = (
           await readPool.query(
-            `SELECT count(*)::int AS count FROM listings${where.sql}`,
+            `SELECT coalesce(${queryAllowed[field]}::text,'unknown') AS value,count(*)::int AS count FROM listings${where.sql} GROUP BY 1 ORDER BY count DESC,value`,
             where.params,
           )
-        ).rows[0].count,
-      );
+        ).rows;
+      }
     }
-    for (const field of validFacets) {
-      throwIfAborted(signal);
-      facets[field] = (
-        await readPool.query(
-          `SELECT coalesce(${queryAllowed[field]}::text,'unknown') AS value,count(*)::int AS count FROM listings${where.sql} GROUP BY 1 ORDER BY count DESC,value`,
-          where.params,
-        )
-      ).rows;
-    }
-  }
     if (facetCacheKey && total !== undefined) {
       setCachedFacets(readPool, facetCacheKey, total, facets);
     }
@@ -1339,11 +1339,11 @@ async function pgSearch(database, f, options = {}) {
       hasMore,
       nextCursor: hasMore
         ? cursorEncode({
-            revision,
-            binding,
-            value: Number(last.cursorValue),
-            id: last.id,
-          })
+          revision,
+          binding,
+          value: Number(last.cursorValue),
+          id: last.id,
+        })
         : null,
     },
     revision,

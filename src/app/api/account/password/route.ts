@@ -1,5 +1,5 @@
 import { checkFormRateLimit } from "@/lib/form-rate-limit";
-import { accountsApi, issueMemberSession, serializeMemberSession, type MemberAccount } from "@/lib/member-account";
+import { accountsApi, currentMember, issueMemberSession, serializeMemberSession, type MemberAccount } from "@/lib/member-account";
 import { rateLimitKey } from "@/lib/client-ip";
 import { workspaceMutationAllowed } from "@/lib/workspace-session";
 
@@ -72,4 +72,42 @@ export async function POST(request: Request) {
       headers: { ...headers, "Set-Cookie": serializeMemberSession(session, request) },
     },
   );
+}
+
+export async function PUT(request: Request) {
+  if (!workspaceMutationAllowed(request)) {
+    return Response.json({ error: "Same-origin request required" }, { status: 403, headers });
+  }
+  const member = await currentMember(request);
+  if (!member) {
+    return Response.json({ error: "Sign in to set or change your password" }, { status: 401, headers });
+  }
+  let body: { password?: unknown };
+  try {
+    body = await request.json();
+  } catch {
+    return Response.json({ error: "Invalid JSON body" }, { status: 400, headers });
+  }
+  const password = typeof body.password === "string" ? body.password : "";
+  if (password.length < 8 || password.length > 128) {
+    return Response.json({ error: "Password must be between 8 and 128 characters" }, { status: 400, headers });
+  }
+  const perAccount = checkFormRateLimit("account-password", { key: `set:${member.id}`, maxPerWindow: 10 });
+  const perIp = checkFormRateLimit("account-password", { key: `set:${rateLimitKey("account-password", request, "ip")}`, maxPerWindow: 30 });
+  if (!perAccount.allowed || !perIp.allowed) {
+    const retry = Math.max(perAccount.retryAfterSeconds, perIp.retryAfterSeconds);
+    return Response.json(
+      { error: "Too many password updates. Retry later." },
+      { status: 429, headers: { ...headers, "Retry-After": String(retry) } },
+    );
+  }
+  const upstream = await accountsApi<{ account?: MemberAccount; error?: string }>("/password-set", {
+    method: "POST",
+    body: { accountId: member.id, password },
+  });
+  if (!upstream.ok || !upstream.data.account) {
+    const status = [400, 404].includes(upstream.status) ? upstream.status : 503;
+    return Response.json({ error: upstream.data.error || "Password update unavailable right now" }, { status, headers });
+  }
+  return Response.json({ updated: true }, { status: 200, headers });
 }

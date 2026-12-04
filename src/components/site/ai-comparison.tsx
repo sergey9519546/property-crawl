@@ -142,6 +142,10 @@ export function AiComparison() {
         </GsapStaggerGroup>
         <p className="mt-6 text-center text-meta text-ink-3">
           {footnote} <a href="#faq" className="font-semibold text-ink underline underline-offset-4">{whyLabel}</a>
+          {" · "}
+          <Link href="/pricing" className="font-semibold text-ink underline underline-offset-4">
+            {locale === "hy" ? "Համեմատել բոլոր պլանները" : locale === "ru" ? "Сравнить все тарифы" : "Compare all plans"}
+          </Link>
         </p>
       </div>
     </section>

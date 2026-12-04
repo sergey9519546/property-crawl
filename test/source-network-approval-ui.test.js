@@ -62,3 +62,13 @@ test('Docker production image ships database schema for document_reviews', () =>
   const schema = fs.readFileSync(path.join(__dirname, '..', 'server/db/schema.sql'), 'utf8');
   assert.match(schema, /document_reviews/);
 });
+
+test('source-network bounds the rendered catalog and resets pages on filter changes', () => {
+  assert.ok(compiled, 'source-network.tsx must compile for static contract test');
+  const source = fs.readFileSync(filename, 'utf8');
+  assert.match(source, /SOURCE_NETWORK_PAGE_SIZE = 24/);
+  assert.match(source, /pageWindow\(sources, page, SOURCE_NETWORK_PAGE_SIZE\)/);
+  assert.match(source, /sourcePage\.items\.map/);
+  assert.match(source, /source-pagination/);
+  assert.match(source, /\[query, category, role\]/);
+});

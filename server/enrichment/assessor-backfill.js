@@ -12,6 +12,7 @@
 
 const path = require('node:path');
 const os = require('node:os');
+const { getDurableCache, setDurableCache } = require('./durable-cache');
 const { harvestAssessorRolls, loadCache, saveCache, cacheKeyFor, DEFAULT_CACHE_PATH, DEFAULT_CACHE_TTL_MS, DEFAULT_MISS_TTL_MS } = require('./assessor-harvest');
 
 const ASSESSOR_BACKFILL_RULE_VERSION = '2026-11-prop-loc-v2';
@@ -237,7 +238,22 @@ async function backfillAssessorRolls({ db, fetchFn, now, limit = 30, perStateLim
       const batch = CONVERTED_STATES.slice(i, i + 4);
       const batchResults = await Promise.all(batch.map(async (state) => {
         try {
-          const page = await db.getListings({ state, missingAssessorRoll: true, limit: perStateLimit });
+          let cursorOffset = 0;
+          try {
+            const cursorEntry = await getDurableCache('assessor_backfill_cursor', state, { db });
+            if (Number.isFinite(Number(cursorEntry?.offset)) && Number(cursorEntry.offset) >= 0) {
+              cursorOffset = Math.floor(Number(cursorEntry.offset));
+            }
+          } catch {}
+          const page = await db.getListings({
+            state,
+            missingAssessorRoll: true,
+            limit: perStateLimit,
+            ...(cursorOffset > 0 ? { offset: cursorOffset } : {}),
+          });
+          const count = Array.isArray(page?.listings) ? page.listings.length : 0;
+          const nextOffset = count >= perStateLimit ? cursorOffset + perStateLimit : 0;
+          void setDurableCache('assessor_backfill_cursor', state, { offset: nextOffset }, { db, ttlMs: 24 * 3600 * 1000 });
           return { state, page };
         } catch (error) {
           if (logger?.warn) logger.warn(`[AssessorBackfill] ${state} query failed (non-fatal): ${error.message}`);

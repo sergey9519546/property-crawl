@@ -346,3 +346,16 @@ test('billingTier wiring and localized fallback errors exist in member-account, 
   assert.match(panelSrc, /localizeAccountError/);
   assert.doesNotMatch(panelSrc, /"The request failed"/);
 });
+
+test('accountService.setPassword rotates password hash so new password works and old password fails', async () => {
+  const service = createAccountService({ backend: createFileBackend(path.join(dir, 'rotate-accounts.json')) });
+  const created = await service.registerWithPassword('rotate@example.com', 'InitialPass123!');
+  await service.setPassword(created.id, 'RotatedPass456!');
+
+  const ok = await service.authenticateWithPassword('rotate@example.com', 'RotatedPass456!');
+  assert.equal(ok.email, 'rotate@example.com');
+  await assert.rejects(
+    () => service.authenticateWithPassword('rotate@example.com', 'InitialPass123!'),
+    /Invalid email or password/
+  );
+});

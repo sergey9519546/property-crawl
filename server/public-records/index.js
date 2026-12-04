@@ -55,16 +55,15 @@ async function lookupEnrolledCadastralParcel(listing, endpoint, options = {}) {
   const normalizedInputApn = normalizeApn(rawApnInput);
   const normalizedParcelApn = normalizeApn(parcel.canonicalApn || parcel.rawApn);
   const apnMatched = Boolean(normalizedInputApn && normalizedParcelApn && normalizedInputApn === normalizedParcelApn);
-  const njSitusMatched = Boolean(
-    String(listing?.state || '').toUpperCase() === 'NJ'
-    && listing?.address
+  const situsMatched = Boolean(
+    listing?.address
     && parcel.situsAddress
     && isCompatibleNjSitusAddress(String(listing.address), String(parcel.situsAddress))
   );
-  const status = (apnMatched || njSitusMatched) ? 'matched' : 'candidate';
+  const status = (apnMatched || situsMatched) ? 'matched' : 'candidate';
   const matchBasis = apnMatched
     ? 'cadastral_apn_lookup'
-    : njSitusMatched
+    : situsMatched
       ? 'cadastral_situs_corroborated'
       : 'cadastral_point_in_polygon';
 

@@ -200,9 +200,24 @@ export function MemberSignInForm({ onSignedIn, defaultMode = "login" }: { onSign
 
         {authMode !== "magic" && (
           <div>
-            <label htmlFor="member-password" className="block text-sm font-semibold text-ink">
-              Password {authMode === "register" ? "(8+ characters)" : ""}
-            </label>
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="member-password" className="block text-sm font-semibold text-ink">
+                Password {authMode === "register" ? "(8+ characters)" : ""}
+              </label>
+              {authMode === "login" && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode("magic");
+                    setError("");
+                    setNotice("Enter your email to get a one-time sign-in link, then set a new password in Account settings.");
+                  }}
+                  className="text-xs font-semibold text-ink-2 underline underline-offset-2 hover:text-ink"
+                >
+                  Forgot password?
+                </button>
+              )}
+            </div>
             <input
               id="member-password"
               type="password"
@@ -285,6 +300,8 @@ export function AccountPanel() {
   const [checkoutReady, setCheckoutReady] = React.useState<boolean | null>(null);
   const [accessCode, setAccessCode] = React.useState("");
   const [redeemNotice, setRedeemNotice] = React.useState("");
+  const [newPassword, setNewPassword] = React.useState("");
+  const [passwordNotice, setPasswordNotice] = React.useState("");
   const [pending, setPending] = React.useState("");
   const [error, setError] = React.useState("");
 
@@ -358,7 +375,18 @@ export function AccountPanel() {
       setAccessCode("");
       const grantedTier = body.tier === "desk" ? "Desk" : "Pro";
       setRedeemNotice(`Founding beta ${grantedTier} access unlocked for ${String(body.durationDays || 365)} days.`);
-      await Promise.all([load(), session.refresh()]);
+      await load();
+      await session.refresh();
+    }
+  }
+
+  async function savePassword(event: React.FormEvent) {
+    event.preventDefault();
+    setPasswordNotice("");
+    const body = await post("/api/account/password", "password", "PUT", { password: newPassword });
+    if (body?.updated) {
+      setNewPassword("");
+      setPasswordNotice("Password updated. You can now sign in with your email and new password.");
     }
   }
 
@@ -463,6 +491,28 @@ export function AccountPanel() {
           <CreditCard className="h-4 w-4" />{m.accountUi.manageBilling}
         </button>
       )}
+      <details className="rounded-2xl border border-line bg-card p-4 text-sm text-ink-2">
+        <summary className="cursor-pointer font-semibold text-ink">Set or change password</summary>
+        <form onSubmit={savePassword} className="mt-3 space-y-2.5">
+          <input
+            type="password"
+            required
+            minLength={8}
+            maxLength={128}
+            autoComplete="new-password"
+            value={newPassword}
+            onChange={(event) => setNewPassword(event.target.value)}
+            disabled={Boolean(pending)}
+            placeholder="New password (8+ characters)"
+            className="h-10 w-full rounded-xl border border-line-strong bg-paper px-3 text-sm outline-none focus:border-ink"
+          />
+          <button type="submit" disabled={Boolean(pending)} className={`${button} border border-line-strong bg-paper text-ink hover:bg-card`}>
+            {pending === "password" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Lock className="h-4 w-4" />}
+            Update password
+          </button>
+          {passwordNotice && <p role="status" className="rounded-xl bg-go-wash p-2.5 text-xs text-go">{passwordNotice}</p>}
+        </form>
+      </details>
       {error && <p role="alert" className="rounded-xl bg-catch-wash p-3 text-sm text-catch-ink">{error}</p>}
     </div>
   );

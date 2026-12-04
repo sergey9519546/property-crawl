@@ -53,6 +53,9 @@ function createAccountsHandler(dependencies = {}) {
       if (req.method === 'POST' && url.pathname === '/api/accounts/password-login') {
         return res.json({ account: await accounts.authenticateWithPassword(body.email, body.password) });
       }
+      if (req.method === 'POST' && url.pathname === '/api/accounts/password-set') {
+        return res.json({ account: await accounts.setPassword(body.accountId, body.password) });
+      }
       if (req.method === 'POST' && url.pathname === '/api/accounts/oauth-login') {
         return res.json(await accounts.authenticateWithOAuth({
           provider: body.provider,

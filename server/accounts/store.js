@@ -488,6 +488,15 @@ function createAccountService({ backend, now = () => Date.now() } = {}) {
       await backend.setPasswordHash(account.id, hashPassword(password));
       return publicAccount(account, now());
     },
+    async setPassword(accountId, rawPassword) {
+      const id = typeof accountId === 'string' ? accountId.trim() : '';
+      if (!id) throw new AccountError('ACCOUNT_NOT_FOUND', 'Account not found', 404);
+      const account = await backend.get(id);
+      if (!account) throw new AccountError('ACCOUNT_NOT_FOUND', 'Account not found', 404);
+      const password = validatePassword(rawPassword);
+      await backend.setPasswordHash(account.id, hashPassword(password));
+      return publicAccount(account, now());
+    },
     async authenticateWithPassword(rawEmail, rawPassword) {
       const email = normalizeEmail(rawEmail);
       const account = await backend.getByEmail(email);

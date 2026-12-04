@@ -57,7 +57,7 @@ function createFederalHazardsHandler({ database = db, assess = assessFederalHaza
   }
 
   try {
-    const assessment = await assess({ lat, lng });
+    const assessment = await assess({ lat, lng, db: database });
     if (coordCache.size >= 500) {
       const oldestKey = coordCache.keys().next().value;
       if (oldestKey !== undefined) coordCache.delete(oldestKey);

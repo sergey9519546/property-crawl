@@ -118,3 +118,23 @@ test('Nearby comps component exists and is mounted on listing detail page', () =
   const detailContent = fs.readFileSync(detailPath, 'utf8');
   assert.match(detailContent, /NearbyComps/);
 });
+
+test('Transactional pages suppress the newsletter CTA while marketing keeps the default footer', () => {
+  const footer = fs.readFileSync(path.join(ROOT, 'src/components/site/site-footer.tsx'), 'utf8');
+  assert.match(footer, /showNewsletter = true/);
+  assert.match(footer, /\{showNewsletter \? \(/);
+
+  for (const rel of [
+    'src/app/account/page.tsx',
+    'src/app/account/verify/page.tsx',
+    'src/app/register/page.tsx',
+    'src/app/sign-in/page.tsx',
+    'src/app/newsletter/unsubscribe/page.tsx',
+  ]) {
+    const content = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+    assert.match(content, /<SiteFooter showNewsletter=\{false\} \/>/, `${rel} must use the transactional footer`);
+  }
+
+  const home = fs.readFileSync(path.join(ROOT, 'src/app/page.tsx'), 'utf8');
+  assert.match(home, /<SiteFooter \/>/);
+});

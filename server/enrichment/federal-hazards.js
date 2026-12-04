@@ -13,12 +13,13 @@ async function assessFederalHazards({
   fetchFn = process.env.NODE_ENV === 'test' && !process.env.DISCOVERY_TEST_ALLOW_REMOTE ? null : globalThis.fetch,
   cachePaths = {},
   timeoutMs = 8500,
-  now = Date.now()
+  now = Date.now(),
+  db = null,
 } = {}) {
   const [floodResult, epaResult, terrainResult] = await Promise.all([
-    queryFemaFloodZone({ lat, lng, fetchFn, timeoutMs, now, cachePath: cachePaths.femaFlood }),
-    queryEpaHazards({ lat, lng, fetchFn, timeoutMs, now, cachePath: cachePaths.epaHazard }),
-    queryTerrainSlope({ lat, lng, fetchFn, timeoutMs, now, cachePath: cachePaths.usgsTerrain })
+    queryFemaFloodZone({ lat, lng, fetchFn, timeoutMs, now, cachePath: cachePaths.femaFlood, db }),
+    queryEpaHazards({ lat, lng, fetchFn, timeoutMs, now, cachePath: cachePaths.epaHazard, db }),
+    queryTerrainSlope({ lat, lng, fetchFn, timeoutMs, now, cachePath: cachePaths.usgsTerrain, db })
   ]);
 
   const flags = [];

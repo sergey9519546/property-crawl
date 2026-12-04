@@ -38,6 +38,8 @@ type Listing = Parameters<typeof listingCatch>[0] & {
 const SOURCE_NAMES: Record<string, string> = {
   bid4assets: "Online tax sale",
   civilview: "Sheriff sale",
+  "cuyahoga-landbank": "County land bank",
+  "detroit-dlba": "City land bank",
   fannie: "Fannie Mae bank-owned",
   fdic: "FDIC bank-owned",
   freddie: "Freddie Mac bank-owned",
@@ -46,6 +48,7 @@ const SOURCE_NAMES: Record<string, string> = {
   irs: "IRS seizure",
   landbank: "Land bank",
   marshals: "US Marshals sale",
+  "mecklenburg-tax": "County tax sale",
   servicelink: "Public auction",
   sheriff: "Sheriff sale",
   treasury: "Treasury seizure",

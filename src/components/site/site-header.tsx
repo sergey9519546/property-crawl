@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { Logo } from "./logo";
 import { LanguageSwitcher } from "@/components/i18n/language-switcher";
+import { ExperienceModeToggle } from "@/components/ui/experience-mode";
 import { useLocale } from "@/components/i18n/locale-provider";
 import type { Messages } from "@/lib/i18n/messages";
 import {
@@ -201,6 +202,7 @@ export function SiteHeader() {
         </nav>
 
         <div className="hidden shrink-0 items-center gap-2 xl:flex xl:justify-self-end">
+          <ExperienceModeToggle />
           <LanguageSwitcher />
           <Link
             href="/listings"
