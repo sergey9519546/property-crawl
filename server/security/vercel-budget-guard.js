@@ -248,7 +248,7 @@ function createVercelBudgetGuard({
               monthlyCpuBudgetMs: parsePositiveInt(l.monthlyCpuBudgetMs, defaults.monthlyCpuBudgetMs),
               dailyInvocationLimit: parsePositiveInt(l.dailyInvocationLimit, defaults.dailyInvocationLimit),
               monthlyInvocationLimit: parsePositiveInt(l.monthlyInvocationLimit, defaults.monthlyInvocationLimit),
-              locked: typeof l.locked === 'boolean' ? l.locked : defaults.locked,
+              locked: Boolean(l.locked) || defaults.locked,
               source: 'postgres',
             } : { ...defaults, source: 'defaults' },
           };

@@ -20,6 +20,8 @@ export type MemberAccount = {
   currentPeriodEnd: string | null;
   billingTier: BillingTier | null;
   entitled: boolean;
+  hasPassword?: boolean;
+  sessionVersion?: string;
 };
 
 function signingKey(env: NodeJS.ProcessEnv = process.env) {
@@ -38,24 +40,58 @@ function sign(payload: string, env?: NodeJS.ProcessEnv) {
   return key ? createHmac("sha256", key).update(payload).digest("base64url") : null;
 }
 
-export function issueMemberSession(accountId: string, now = Date.now(), env?: NodeJS.ProcessEnv) {
+export type MemberSessionPayload = {
+  accountId: string;
+  sessionVersion: string | null;
+  reauthAt: number | null;
+};
+
+export function issueMemberSession(
+  accountId: string,
+  now = Date.now(),
+  env?: NodeJS.ProcessEnv,
+  options?: { sessionVersion?: string | null; reauthAt?: number | null },
+) {
   if (!ACCOUNT_ID.test(accountId)) return null;
-  const payload = `m1.${Math.floor(now / 1000) + MEMBER_SESSION_SECONDS}.${accountId}`;
+  const exp = Math.floor(now / 1000) + MEMBER_SESSION_SECONDS;
+  const payload = options && (options.sessionVersion || options.reauthAt)
+    ? `m2.${exp}.${accountId}.${String(options.sessionVersion || "nopw").replace(/[^a-zA-Z0-9_-]/g, "")}.${Math.floor(Number(options.reauthAt) || 0)}`
+    : `m1.${exp}.${accountId}`;
   const signature = sign(payload, env);
   return signature ? `${payload}.${signature}` : null;
 }
 
-export function readMemberSession(request: Request, now = Date.now(), env?: NodeJS.ProcessEnv): string | null {
+export function readMemberSessionPayload(request: Request, now = Date.now(), env?: NodeJS.ProcessEnv): MemberSessionPayload | null {
   const header = request.headers.get("cookie") || "";
   const raw = header.split(";").map((part) => part.trim()).find((part) => part.startsWith(`${MEMBER_SESSION_COOKIE}=`));
   const parts = raw ? raw.slice(MEMBER_SESSION_COOKIE.length + 1).split(".") : [];
-  if (parts.length !== 4 || parts[0] !== "m1" || !ACCOUNT_ID.test(parts[2])) return null;
-  const expected = sign(parts.slice(0, 3).join("."), env);
-  if (!expected) return null;
-  const a = createHash("sha256").update(parts[3]).digest();
-  const b = createHash("sha256").update(expected).digest();
-  if (!timingSafeEqual(a, b)) return null;
-  return Number(parts[1]) * 1000 > now ? parts[2] : null;
+  if (parts.length === 4 && parts[0] === "m1" && ACCOUNT_ID.test(parts[2])) {
+    const expected = sign(parts.slice(0, 3).join("."), env);
+    if (!expected) return null;
+    const a = createHash("sha256").update(parts[3]).digest();
+    const b = createHash("sha256").update(expected).digest();
+    if (!timingSafeEqual(a, b)) return null;
+    return Number(parts[1]) * 1000 > now ? { accountId: parts[2], sessionVersion: null, reauthAt: null } : null;
+  }
+  if (parts.length === 6 && parts[0] === "m2" && ACCOUNT_ID.test(parts[2])) {
+    const expected = sign(parts.slice(0, 5).join("."), env);
+    if (!expected) return null;
+    const a = createHash("sha256").update(parts[5]).digest();
+    const b = createHash("sha256").update(expected).digest();
+    if (!timingSafeEqual(a, b)) return null;
+    if (Number(parts[1]) * 1000 <= now) return null;
+    const reauthSecOrMs = Number(parts[4]);
+    return {
+      accountId: parts[2],
+      sessionVersion: parts[3] || "nopw",
+      reauthAt: Number.isFinite(reauthSecOrMs) && reauthSecOrMs > 0 ? reauthSecOrMs : null,
+    };
+  }
+  return null;
+}
+
+export function readMemberSession(request: Request, now = Date.now(), env?: NodeJS.ProcessEnv): string | null {
+  return readMemberSessionPayload(request, now, env)?.accountId ?? null;
 }
 
 export function serializeMemberSession(value: string, request: Request) {
@@ -90,11 +126,14 @@ export async function accountsApi<T = { account?: MemberAccount; error?: string 
 }
 
 export async function currentMember(request: Request): Promise<MemberAccount | null> {
-  const accountId = readMemberSession(request);
-  if (!accountId) return null;
-  const result = await accountsApi(`/${accountId}`);
-  if (!result.ok || !result.data.account) return null;
-  const account = result.data.account;
+  const parsed = readMemberSessionPayload(request);
+  if (!parsed) return null;
+  const result = await accountsApi(`/${parsed.accountId}`);
+  const account = result.ok ? (result.data.account ?? null) : null;
+  if (!account) return null;
+  if (parsed.sessionVersion !== null && account.sessionVersion && parsed.sessionVersion !== account.sessionVersion) {
+    return null;
+  }
   return {
     ...account,
     billingTier: account.billingTier === "pro" || account.billingTier === "desk" ? account.billingTier : null,

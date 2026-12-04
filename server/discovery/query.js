@@ -583,11 +583,16 @@ function triageSortKey(row, now) {
   const isPastSale = hasSaleDate && saleDate < startOfToday;
   const days = upcoming ? (saleDate - startOfToday) / 86400000 : 0;
   const dateComp = upcoming ? 1e6 - Math.min(1e6, Math.max(0, days)) : 0;
+  const photoStr = row.photo ?? row.photoUrl ?? row.photo_url ?? row?.provenance?.media?.photo;
+  const hasPhoto = Boolean((Array.isArray(row.images) && row.images.length > 0) || (typeof photoStr === 'string' && photoStr.trim()));
   if (triagePriority !== null && Number.isFinite(triagePriority)) {
     if (isPastSale) return -1e11 + (triagePriority * 1e3);
-    return triagePriority * 1e8 + dateComp;
+    if (upcoming) {
+      return Math.min(99.5e8, triagePriority * 1e8 + (hasPhoto ? 10e8 : 0)) + dateComp;
+    }
+    return triagePriority * 1e8 + (hasPhoto ? 5e7 : 0);
   }
-  if (upcoming) return dateComp;
+  if (upcoming) return dateComp + (hasPhoto ? 5e7 : 0);
   if (isPastSale) return -1e12;
   return -1;
 }
@@ -971,16 +976,19 @@ function pgSort(f, options = {}) {
     ? "discovery_terminal"
     : NON_ACCEL_TERMINAL_SQL;
   if (f.sort === "triage") {
-    const photoBoostSql = accel
-      ? " + (CASE WHEN (coalesce(array_length(images, 1), 0) > 0 OR nullif(photo_url, '') IS NOT NULL) THEN 35e8::float8 ELSE 0 END)"
-      : "";
+    const hasPhotoSql = accel
+      ? "(coalesce(array_length(images, 1), 0) > 0 OR nullif(photo_url, '') IS NOT NULL)"
+      : "(nullif(provenance->'media'->>'photo', '') IS NOT NULL)";
+    const upcomingBoostSql = `(CASE WHEN ${hasPhotoSql} THEN 10e8::float8 ELSE 0 END)`;
+    const tieBoostSql = `(CASE WHEN ${hasPhotoSql} THEN 5e7::float8 ELSE 0 END)`;
     return {
       expr: `((CASE `
         + `WHEN ${terminalSql} THEN -1e14::float8 `
         + "WHEN sale_date IS NOT NULL AND sale_date < CURRENT_DATE AND triage_priority IS NOT NULL THEN -1e11::float8 + (triage_priority * 1e3) "
         + "WHEN sale_date IS NOT NULL AND sale_date < CURRENT_DATE THEN -1e12::float8 "
-        + `WHEN triage_priority IS NOT NULL THEN (triage_priority * 1e8)${photoBoostSql} + (CASE WHEN sale_date >= CURRENT_DATE THEN 1e6 - LEAST(1e6, GREATEST(0, (sale_date - CURRENT_DATE))) ELSE 0 END) `
-        + `WHEN sale_date >= CURRENT_DATE THEN (1e6 - LEAST(1e6, GREATEST(0, (sale_date - CURRENT_DATE))))${photoBoostSql} `
+        + `WHEN triage_priority IS NOT NULL AND sale_date >= CURRENT_DATE THEN LEAST(99.5e8::float8, (triage_priority * 1e8) + ${upcomingBoostSql}) + (1e6 - LEAST(1e6, GREATEST(0, (sale_date - CURRENT_DATE)))) `
+        + `WHEN triage_priority IS NOT NULL THEN (triage_priority * 1e8) + ${tieBoostSql} `
+        + `WHEN sale_date >= CURRENT_DATE THEN (1e6 - LEAST(1e6, GREATEST(0, (sale_date - CURRENT_DATE)))) + ${tieBoostSql} `
         + "ELSE -1 END)" + stateBoostSql + ")",
       dir: sortDirection("triage"),
     };

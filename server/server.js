@@ -479,7 +479,11 @@ async function handleRequest(req, res) {
       let freshness = null;
       let observationStore = null;
 
-      if (url.searchParams.get('refresh') === '1') {
+      const { resolveOperatorToken } = require('./security/operator-token');
+      const { presentedRunToken, tokensMatch } = require('./routes/scrapers');
+      const opToken = resolveOperatorToken(process.env);
+      const canForceRefresh = Boolean(opToken && tokensMatch(presentedRunToken(req), opToken));
+      if (url.searchParams.get('refresh') === '1' && canForceRefresh) {
         await refreshHealthDiagnostics({ force: true });
         freshness = lastHealthCache.freshness;
         observationStore = lastHealthCache.observationStore;

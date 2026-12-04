@@ -55,6 +55,10 @@ function compactListingForSsr(item: Record<string, unknown>) {
     ...rest
   } = item;
 
+  const galleryCount = Math.max(
+    Array.isArray(images) ? images.length : 0,
+    Number((provenance as Record<string, unknown> | undefined)?.media && ((provenance as Record<string, unknown>).media as Record<string, unknown>).galleryCount) || 0,
+  );
   let compactProvenance: Record<string, unknown> | undefined;
   if (provenance && typeof provenance === "object") {
     const p = provenance as Record<string, unknown>;
@@ -68,11 +72,12 @@ function compactListingForSsr(item: Record<string, unknown>) {
       ...(p.publisher !== undefined ? { publisher: p.publisher } : {}),
       ...(p.recordId !== undefined ? { recordId: p.recordId } : {}),
       ...(p.observedAt !== undefined ? { observedAt: p.observedAt } : {}),
-      ...(media && (media.photo !== undefined || media.secondary !== undefined)
+      ...((media && (media.photo !== undefined || media.secondary !== undefined)) || galleryCount > 0
         ? {
             media: {
-              ...(media.photo !== undefined ? { photo: media.photo } : {}),
-              ...(media.secondary !== undefined ? { secondary: media.secondary } : {}),
+              ...(media?.photo !== undefined ? { photo: media.photo } : {}),
+              ...(media?.secondary !== undefined ? { secondary: media.secondary } : {}),
+              ...(galleryCount > 0 ? { galleryCount } : {}),
             },
           }
         : {}),

@@ -1392,7 +1392,7 @@ export function SourceNetwork() {
           )}
         </section>
 
-        <section ref={collectionRef} className="mt-9" aria-labelledby="network-heading">
+        <section ref={collectionRef} className="mt-9 scroll-mt-24" aria-labelledby="network-heading">
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 id="network-heading" className="text-2xl font-semibold">

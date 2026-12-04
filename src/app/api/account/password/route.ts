@@ -1,5 +1,5 @@
 import { checkFormRateLimit } from "@/lib/form-rate-limit";
-import { accountsApi, currentMember, issueMemberSession, serializeMemberSession, type MemberAccount } from "@/lib/member-account";
+import { accountsApi, currentMember, issueMemberSession, readMemberSessionPayload, serializeMemberSession, type MemberAccount } from "@/lib/member-account";
 import { rateLimitKey } from "@/lib/client-ip";
 import { workspaceMutationAllowed } from "@/lib/workspace-session";
 
@@ -53,7 +53,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const session = issueMemberSession(account.id);
+  const session = issueMemberSession(account.id, Date.now(), process.env, { sessionVersion: account.sessionVersion, reauthAt: Date.now() });
   if (!session) {
     return Response.json({ error: "Sign-in is not configured" }, { status: 503, headers });
   }
@@ -82,13 +82,14 @@ export async function PUT(request: Request) {
   if (!member) {
     return Response.json({ error: "Sign in to set or change your password" }, { status: 401, headers });
   }
-  let body: { password?: unknown };
+  let body: { password?: unknown; currentPassword?: unknown };
   try {
     body = await request.json();
   } catch {
     return Response.json({ error: "Invalid JSON body" }, { status: 400, headers });
   }
   const password = typeof body.password === "string" ? body.password : "";
+  const currentPassword = typeof body.currentPassword === "string" ? body.currentPassword : "";
   if (password.length < 8 || password.length > 128) {
     return Response.json({ error: "Password must be between 8 and 128 characters" }, { status: 400, headers });
   }
@@ -101,13 +102,22 @@ export async function PUT(request: Request) {
       { status: 429, headers: { ...headers, "Retry-After": String(retry) } },
     );
   }
+  const sessionPayload = readMemberSessionPayload(request);
+  const recentReauth = Boolean(sessionPayload?.reauthAt && (Date.now() - sessionPayload.reauthAt) <= 15 * 60 * 1000);
   const upstream = await accountsApi<{ account?: MemberAccount; error?: string }>("/password-set", {
     method: "POST",
-    body: { accountId: member.id, password },
+    body: { accountId: member.id, password, currentPassword, recentReauth, requireCurrentPassword: true },
   });
   if (!upstream.ok || !upstream.data.account) {
-    const status = [400, 404].includes(upstream.status) ? upstream.status : 503;
+    const status = [400, 401, 404].includes(upstream.status) ? upstream.status : 503;
     return Response.json({ error: upstream.data.error || "Password update unavailable right now" }, { status, headers });
   }
-  return Response.json({ updated: true }, { status: 200, headers });
+  const rotatedSession = issueMemberSession(upstream.data.account.id, Date.now(), process.env, {
+    sessionVersion: upstream.data.account.sessionVersion,
+    reauthAt: Date.now(),
+  });
+  return Response.json(
+    { updated: true },
+    { status: 200, headers: rotatedSession ? { ...headers, "Set-Cookie": serializeMemberSession(rotatedSession, request) } : headers },
+  );
 }

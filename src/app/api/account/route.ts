@@ -12,6 +12,7 @@ export async function GET(request: Request) {
     subscriptionStatus: account.subscriptionStatus,
     currentPeriodEnd: account.currentPeriodEnd,
     hasBilling: Boolean(account.stripeCustomerId),
+    hasPassword: Boolean(account.hasPassword),
   } }, { headers });
 }
 

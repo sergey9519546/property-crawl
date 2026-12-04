@@ -54,7 +54,13 @@ function createAccountsHandler(dependencies = {}) {
         return res.json({ account: await accounts.authenticateWithPassword(body.email, body.password) });
       }
       if (req.method === 'POST' && url.pathname === '/api/accounts/password-set') {
-        return res.json({ account: await accounts.setPassword(body.accountId, body.password) });
+        return res.json({
+          account: await accounts.setPassword(body.accountId, body.password, {
+            currentPassword: body.currentPassword,
+            recentReauth: Boolean(body.recentReauth),
+            requireCurrentPassword: body.requireCurrentPassword === true,
+          }),
+        });
       }
       if (req.method === 'POST' && url.pathname === '/api/accounts/oauth-login') {
         return res.json(await accounts.authenticateWithOAuth({

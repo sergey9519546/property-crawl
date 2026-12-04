@@ -277,7 +277,7 @@ export function DocumentReviewQueue() {
         {error && <p role="alert" className="mt-4 rounded-control bg-catch-wash p-4 text-sm text-catch-ink">{error}</p>}
         {statusMessage && <p role="status" className="mt-4 rounded-control border border-go/30 bg-go-wash p-4 text-sm text-ink">{statusMessage}</p>}
 
-        <div ref={reviewToolbarRef} className="mt-8 flex flex-wrap items-center justify-between gap-4 rounded-card border border-line bg-card p-5 shadow-sm">
+        <div ref={reviewToolbarRef} className="mt-8 scroll-mt-24 flex flex-wrap items-center justify-between gap-4 rounded-card border border-line bg-card p-5 shadow-sm">
           <div className="flex flex-1 flex-wrap items-center gap-3">
             <ShieldQuestion size={16} className="text-ink-3" />
             <label htmlFor="document-review-reviewer" className="text-xs font-semibold text-ink-2">{t.reviewerLabel || "Reviewer identifier"}</label>

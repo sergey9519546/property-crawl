@@ -350,7 +350,7 @@ export function DiscoveryWorkbench({ initialPayload = null }: { initialPayload?:
         const returned = Array.isArray(data?.listings) ? data.listings : [];
         const byId = new Map<string, PropertyListing>();
         for (const item of returned) {
-          if (item && typeof item.id === "string" && saved.has(item.id)) {
+          if (item && typeof item.id === "string" && saved.has(item.id) && matchesActiveFilters(item)) {
             byId.set(item.id, item);
           }
         }
@@ -862,26 +862,31 @@ export function DiscoveryWorkbench({ initialPayload = null }: { initialPayload?:
       <div className="rounded-2xl border border-line bg-card p-4 shadow-sm">
         <DiscoverySearchField q={filters.q} onSearch={onSearch} />
         <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-          {(["state", "county", "type"] as const).map((field) => (
-            <select
-              key={field}
-              aria-label={localizedFilterLabels[field]}
-              value={selectedFacetValue(field)}
-              onChange={(event) => selectValue(field, event.target.value)}
-              className={`min-h-10 w-full rounded-lg border border-line-strong bg-card px-3 py-2 text-sm ${field === "type" ? "col-span-2 sm:col-span-1" : ""}`}
-            >
-              <option value="all">{localizedDefaults[field]}</option>
-              {facetOptions(field).map((facet) => (
-                <option key={facet.value} value={facet.value}>
-                  {facet.value === "unknown"
-                    ? lUi.unknownLabel
-                    : field === "type"
-                      ? (lUi.propTypeLabels[facet.value as keyof typeof lUi.propTypeLabels] || sourceDisplayText(facet.value).replace(/_/g, " "))
-                      : sourceDisplayText(facet.value).replace(/_/g, " ")}{facet.count !== null ? ` (${formatLocaleNumber(locale, facet.count)})` : ""}
-                </option>
-              ))}
-            </select>
-          ))}
+          {(["state", "county", "type"] as const).map((field) => {
+            const options = facetOptions(field);
+            const countyNeedsState = field === "county" && !filters.state && options.length === 0;
+            return (
+              <select
+                key={field}
+                aria-label={localizedFilterLabels[field]}
+                value={selectedFacetValue(field)}
+                disabled={countyNeedsState}
+                onChange={(event) => selectValue(field, event.target.value)}
+                className={`min-h-10 w-full rounded-lg border border-line-strong bg-card px-3 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-60 ${field === "type" ? "col-span-2 sm:col-span-1" : ""}`}
+              >
+                <option value="all">{countyNeedsState ? (lUi.selectStateFirst || "Select a state first") : localizedDefaults[field]}</option>
+                {options.map((facet) => (
+                  <option key={facet.value} value={facet.value}>
+                    {facet.value === "unknown"
+                      ? lUi.unknownLabel
+                      : field === "type"
+                        ? (lUi.propTypeLabels[facet.value as keyof typeof lUi.propTypeLabels] || sourceDisplayText(facet.value).replace(/_/g, " "))
+                        : sourceDisplayText(facet.value).replace(/_/g, " ")}{facet.count !== null ? ` (${formatLocaleNumber(locale, facet.count)})` : ""}
+                  </option>
+                ))}
+              </select>
+            );
+          })}
           <input
             type="text"
             inputMode="numeric"

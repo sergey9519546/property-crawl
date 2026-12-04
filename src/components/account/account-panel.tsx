@@ -19,6 +19,7 @@ type Account = {
   currentPeriodEnd: string | null;
   billingTier?: BillingTier | null;
   hasBilling: boolean;
+  hasPassword?: boolean;
 };
 type Price = { unitAmount: number | null; currency: string | null; interval: string | null } | null;
 
@@ -159,7 +160,7 @@ export function MemberSignInForm({ onSignedIn, defaultMode = "login" }: { onSign
           onClick={() => { setAuthMode("login"); setError(""); setNotice(""); }}
           className={`rounded-control px-3 py-1.5 transition ${authMode === "login" ? "bg-ink text-white" : "text-ink-2 hover:text-ink"}`}
         >
-          Sign in
+          {m.accountUi.tabSignIn}
         </button>
         <button
           type="button"
@@ -168,7 +169,7 @@ export function MemberSignInForm({ onSignedIn, defaultMode = "login" }: { onSign
           onClick={() => { setAuthMode("register"); setError(""); setNotice(""); }}
           className={`rounded-control px-3 py-1.5 transition ${authMode === "register" ? "bg-ink text-white" : "text-ink-2 hover:text-ink"}`}
         >
-          Create account
+          {m.accountUi.tabCreateAccount}
         </button>
         <button
           type="button"
@@ -177,7 +178,7 @@ export function MemberSignInForm({ onSignedIn, defaultMode = "login" }: { onSign
           onClick={() => { setAuthMode("magic"); setError(""); setNotice(""); }}
           className={`rounded-control px-3 py-1.5 transition ${authMode === "magic" ? "bg-ink text-white" : "text-ink-2 hover:text-ink"}`}
         >
-          Email link
+          {m.accountUi.tabEmailLink}
         </button>
       </div>
 
@@ -202,7 +203,7 @@ export function MemberSignInForm({ onSignedIn, defaultMode = "login" }: { onSign
           <div>
             <div className="flex items-center justify-between gap-2">
               <label htmlFor="member-password" className="block text-sm font-semibold text-ink">
-                Password {authMode === "register" ? "(8+ characters)" : ""}
+                {m.accountUi.passwordLabel} {authMode === "register" ? m.accountUi.passwordMinNote : ""}
               </label>
               {authMode === "login" && (
                 <button
@@ -210,11 +211,11 @@ export function MemberSignInForm({ onSignedIn, defaultMode = "login" }: { onSign
                   onClick={() => {
                     setAuthMode("magic");
                     setError("");
-                    setNotice("Enter your email to get a one-time sign-in link, then set a new password in Account settings.");
+                    setNotice(m.accountUi.magicRecoveryNote);
                   }}
                   className="text-xs font-semibold text-ink-2 underline underline-offset-2 hover:text-ink"
                 >
-                  Forgot password?
+                  {m.accountUi.forgotPassword}
                 </button>
               )}
             </div>
@@ -300,6 +301,7 @@ export function AccountPanel() {
   const [checkoutReady, setCheckoutReady] = React.useState<boolean | null>(null);
   const [accessCode, setAccessCode] = React.useState("");
   const [redeemNotice, setRedeemNotice] = React.useState("");
+  const [currentPassword, setCurrentPassword] = React.useState("");
   const [newPassword, setNewPassword] = React.useState("");
   const [passwordNotice, setPasswordNotice] = React.useState("");
   const [pending, setPending] = React.useState("");
@@ -383,10 +385,14 @@ export function AccountPanel() {
   async function savePassword(event: React.FormEvent) {
     event.preventDefault();
     setPasswordNotice("");
-    const body = await post("/api/account/password", "password", "PUT", { password: newPassword });
+    const body = await post("/api/account/password", "password", "PUT", {
+      password: newPassword,
+      ...(currentPassword ? { currentPassword } : {}),
+    });
     if (body?.updated) {
+      setCurrentPassword("");
       setNewPassword("");
-      setPasswordNotice("Password updated. You can now sign in with your email and new password.");
+      setPasswordNotice(m.accountUi.passwordUpdatedNotice);
     }
   }
 
@@ -434,37 +440,37 @@ export function AccountPanel() {
             <p className="font-semibold text-ink">{checkout === "success" ? m.accountUi.paymentActivating : account.subscriptionStatus ? `${account.subscriptionStatus.replace(/_/g, " ")}` : m.accountUi.noSubscriptionYet}</p>
             <p className="mt-1">{m.accountUi.subscriptionLockedDesc}{label ? ` ${label}.` : ""}</p>
             {checkout === "cancelled" && <p className="mt-2 text-ink-3">{m.accountUi.checkoutCancelled}</p>}
-            {checkoutReady === false && <p className="mt-3 rounded-xl bg-catch-wash p-3 text-catch-ink">{m.accountUi.checkoutNotConfigured}</p>}
-            {checkoutReady && (
-              <div className="mt-4 space-y-3">
-                <div className="inline-flex rounded-control border border-line bg-paper p-1 text-xs font-semibold">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedTier("pro")}
-                    className={`rounded-control px-3 py-1.5 transition ${selectedTier === "pro" ? "bg-ink text-white" : "text-ink-2 hover:text-ink"}`}
-                  >
-                    Pro ({formatUsd(locale, 39)}/mo)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedTier("desk")}
-                    className={`rounded-control px-3 py-1.5 transition ${selectedTier === "desk" ? "bg-ink text-white" : "text-ink-2 hover:text-ink"}`}
-                  >
-                    Desk ({formatUsd(locale, 149)}/mo)
-                  </button>
-                </div>
+            <div className="mt-4 space-y-3">
+              <div className="inline-flex rounded-control border border-line bg-paper p-1 text-xs font-semibold">
+                <button
+                  type="button"
+                  onClick={() => setSelectedTier("pro")}
+                  className={`rounded-control px-3 py-1.5 transition ${selectedTier === "pro" ? "bg-ink text-white" : "text-ink-2 hover:text-ink"}`}
+                >
+                  Pro ({formatUsd(locale, 39)}/mo)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedTier("desk")}
+                  className={`rounded-control px-3 py-1.5 transition ${selectedTier === "desk" ? "bg-ink text-white" : "text-ink-2 hover:text-ink"}`}
+                >
+                  Desk ({formatUsd(locale, 149)}/mo)
+                </button>
+              </div>
+              {checkoutReady === false && <p className="rounded-xl bg-catch-wash p-3 text-catch-ink">{m.accountUi.checkoutNotConfigured}</p>}
+              {checkoutReady && (
                 <button type="button" disabled={Boolean(pending)} onClick={async () => { const body = await post("/api/checkout", "checkout", "POST", { tier: selectedTier }); if (typeof body?.url === "string") window.location.assign(body.url); }} className={`${button} bg-ink text-white hover:bg-ink-2`}>
                   {pending === "checkout" ? <Loader2 className="h-4 w-4 animate-spin" /> : <CreditCard className="h-4 w-4" />}{m.accountUi.subscribeCta}{label ? ` · ${label}` : ""}
                 </button>
-              </div>
-            )}
+              )}
+            </div>
           </div>
 
           <form onSubmit={redeemCode} className="border-t border-line pt-4">
             <label htmlFor="pro-access-code" className="block text-sm font-semibold text-ink">
-              Founding Beta / Pro Access Code
+              {m.accountUi.accessCodeTitle}
             </label>
-            <p className="mt-0.5 text-xs text-ink-3">Have an operator invite code? Redeem it to unlock Pro or Desk immediately.</p>
+            <p className="mt-0.5 text-xs text-ink-3">{m.accountUi.accessCodeDesc}</p>
             <div className="mt-2 flex flex-col gap-2 sm:flex-row">
               <input
                 id="pro-access-code"
@@ -479,7 +485,7 @@ export function AccountPanel() {
               />
               <button type="submit" disabled={Boolean(pending)} className={`${button} border border-line-strong bg-paper text-ink hover:bg-card`}>
                 {pending === "redeem" ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}
-                Redeem code
+                {m.accountUi.redeemCodeCta}
               </button>
             </div>
           </form>
@@ -492,8 +498,20 @@ export function AccountPanel() {
         </button>
       )}
       <details className="rounded-2xl border border-line bg-card p-4 text-sm text-ink-2">
-        <summary className="cursor-pointer font-semibold text-ink">Set or change password</summary>
+        <summary className="cursor-pointer font-semibold text-ink">{m.accountUi.setOrChangePassword}</summary>
         <form onSubmit={savePassword} className="mt-3 space-y-2.5">
+          {account.hasPassword && (
+            <input
+              type="password"
+              maxLength={128}
+              autoComplete="current-password"
+              value={currentPassword}
+              onChange={(event) => setCurrentPassword(event.target.value)}
+              disabled={Boolean(pending)}
+              placeholder={m.accountUi.currentPasswordPlaceholder}
+              className="h-10 w-full rounded-xl border border-line-strong bg-paper px-3 text-sm outline-none focus:border-ink"
+            />
+          )}
           <input
             type="password"
             required
@@ -503,12 +521,12 @@ export function AccountPanel() {
             value={newPassword}
             onChange={(event) => setNewPassword(event.target.value)}
             disabled={Boolean(pending)}
-            placeholder="New password (8+ characters)"
+            placeholder={m.accountUi.newPasswordPlaceholder}
             className="h-10 w-full rounded-xl border border-line-strong bg-paper px-3 text-sm outline-none focus:border-ink"
           />
           <button type="submit" disabled={Boolean(pending)} className={`${button} border border-line-strong bg-paper text-ink hover:bg-card`}>
             {pending === "password" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Lock className="h-4 w-4" />}
-            Update password
+            {m.accountUi.updatePasswordCta}
           </button>
           {passwordNotice && <p role="status" className="rounded-xl bg-go-wash p-2.5 text-xs text-go">{passwordNotice}</p>}
         </form>

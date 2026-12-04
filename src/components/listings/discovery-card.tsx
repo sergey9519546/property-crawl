@@ -108,7 +108,7 @@ export const DiscoveryCard = React.memo(function DiscoveryCard({ listing, href, 
 
   return <article className="relative flex min-w-0 flex-col overflow-hidden rounded-card border border-line bg-card shadow-card transition-shadow hover:shadow-raised" aria-label={listing.address}>
     <div className="relative z-20 shrink-0">
-      <ListingThumbnail listingId={listing.id} address={listing.address} propType={listing.propType} source={listing.source} photo={listing.photo} photoCount={Array.isArray(listing.images) && listing.images.length > 0 ? listing.images.length : (listing.photo ? 1 : 0)} observed={observed} photoProvider={photoProvider} photoSourceUrl={photoSourceUrl} layout="card" />
+      <ListingThumbnail listingId={listing.id} address={listing.address} propType={listing.propType} source={listing.source} photo={listing.photo} photoCount={Math.max(Array.isArray(listing.images) ? listing.images.length : 0, Number((mediaProv as { galleryCount?: number } | undefined)?.galleryCount) || 0, listing.photo ? 1 : 0)} observed={observed} photoProvider={photoProvider} photoSourceUrl={photoSourceUrl} lat={listing.lat} lng={listing.lng} layout="card" />
       {program ? (() => {
         const plainKey = program.toLowerCase().replace(/[^a-z0-9]+/g, "_");
         const programLabel = !isAdvanced

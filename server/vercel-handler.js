@@ -75,6 +75,8 @@ function applyForwardedClientIp(req, env = process.env) {
   if (!req || !req.headers || typeof req.headers !== 'object') return false;
 
   const expectedEdgeSecret = String(env?.EDGE_SHARED_SECRET || env?.INTERNAL_PROXY_SECRET || '').trim();
+  const isProd = env?.NODE_ENV === 'production' || env?.VERCEL === '1';
+  if (!expectedEdgeSecret && isProd) return false;
   if (expectedEdgeSecret) {
     const nodeCrypto = require('node:crypto');
     const sha256 = (value) => nodeCrypto.createHash('sha256').update(String(value || ''), 'utf8').digest();
@@ -156,6 +158,14 @@ function createServerlessDispatcher({ server, db, env, budgetGuard } = {}) {
     }
 
     if (guard.isEnabled()) {
+      const hardLocked = String((env || process.env)?.VERCEL_BUDGET_LOCKED || '').trim() === '1' && pathname !== '/api/health';
+      if (!hardLocked) {
+        try {
+          await ensureDbReady();
+        } catch (err) {
+          console.warn('[Serverless] Database verification attempt failed:', err?.message || err);
+        }
+      }
       const gate = await guard.checkAllowed(pathname);
       if (!gate.allowed) {
         if (typeof res?.setHeader === 'function') {

@@ -28,16 +28,26 @@ function getPathname(request: { nextUrl?: { pathname?: string }; url?: string })
   }
 }
 
-function getClientIp(request: { headers: Headers }): string {
-  const cfIp = (request.headers.get('cf-connecting-ip') || '').trim();
-  if (cfIp) return cfIp;
-  const realIp = (request.headers.get('x-real-ip') || '').trim();
-  if (realIp) return realIp;
+function getClientIp(request: { headers: Headers }, env: Record<string, string | undefined> = process.env): string {
+  const edgeSecret = String(env?.EDGE_SHARED_SECRET || '').trim();
+  const reqEdgeSecret = (request.headers.get('x-edge-secret') || '').trim();
+  const trustedEdge = Boolean(edgeSecret && reqEdgeSecret && reqEdgeSecret === edgeSecret);
+  if (trustedEdge) {
+    const cfIp = (request.headers.get('cf-connecting-ip') || '').trim();
+    if (cfIp) return cfIp;
+  }
   const xff = (request.headers.get('x-forwarded-for') || '').trim();
   if (xff) {
-    const first = xff.split(',').map((s) => s.trim()).find(Boolean);
-    if (first) return first;
+    const parts = xff.split(',').map((s) => s.trim()).filter(Boolean);
+    if (parts.length > 0) {
+      const parsedProxyCount = Number(env?.TRUSTED_PROXY_COUNT);
+      const trustedCount = Number.isFinite(parsedProxyCount) && parsedProxyCount > 0 ? Math.floor(parsedProxyCount) : 1;
+      const idx = Math.max(0, parts.length - trustedCount);
+      if (parts[idx]) return parts[idx];
+    }
   }
+  const realIp = (request.headers.get('x-real-ip') || '').trim();
+  if (realIp) return realIp;
   return 'unknown';
 }
 
@@ -79,7 +89,7 @@ export function evaluateFrontendBudgetGuard(
 
   const rawBurst = Number(env?.VERCEL_FRONTEND_BURST_PER_MIN);
   const burstLimit = Number.isFinite(rawBurst) && rawBurst > 0 ? Math.trunc(rawBurst) : DEFAULT_BURST_PER_MIN;
-  const clientIp = getClientIp(request);
+  const clientIp = getClientIp(request, env);
 
   if (ipHits.size >= MAX_TRACKED_IPS && !ipHits.has(clientIp)) {
     const oldestKey = ipHits.keys().next().value;

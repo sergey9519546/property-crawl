@@ -5,6 +5,8 @@
 // (Postgres) or the locked JSON file.
 
 const crypto = require('node:crypto');
+const { promisify } = require('node:util');
+const scryptAsync = promisify(crypto.scrypt);
 const fs = require('node:fs');
 const path = require('node:path');
 const { normalizeBillingTier } = require('../billing/stripe-checkout');
@@ -44,9 +46,10 @@ function validatePassword(raw) {
   return raw;
 }
 
-function hashPassword(password) {
+async function hashPassword(password) {
   const salt = crypto.randomBytes(16).toString('hex');
-  const hash = crypto.scryptSync(password, salt, 64, SCRYPT_PARAMS).toString('hex');
+  const derived = await scryptAsync(password, salt, 64, SCRYPT_PARAMS);
+  const hash = derived.toString('hex');
   return {
     alg: 'scrypt-v1',
     salt,
@@ -55,17 +58,17 @@ function hashPassword(password) {
   };
 }
 
-function verifyPassword(password, record) {
+async function verifyPassword(password, record) {
   const candidate = typeof password === 'string' ? password : '';
   if (!record || typeof record.salt !== 'string' || typeof record.hash !== 'string' || !candidate || candidate.length > PASSWORD_MAX_LEN) {
     // Constant-time timing guard so missing accounts/passwords take the same scrypt cost.
-    const dummyDerived = crypto.scryptSync(candidate.slice(0, PASSWORD_MAX_LEN) || 'x', DUMMY_SCRYPT_SALT, 64, SCRYPT_PARAMS);
+    const dummyDerived = await scryptAsync(candidate.slice(0, PASSWORD_MAX_LEN) || 'x', DUMMY_SCRYPT_SALT, 64, SCRYPT_PARAMS);
     const dummyExpected = Buffer.from(DUMMY_SCRYPT_HASH, 'hex');
     try { crypto.timingSafeEqual(dummyDerived, dummyExpected); } catch {}
     return false;
   }
   try {
-    const derived = crypto.scryptSync(candidate, record.salt, 64, SCRYPT_PARAMS);
+    const derived = await scryptAsync(candidate, record.salt, 64, SCRYPT_PARAMS);
     const expected = Buffer.from(record.hash, 'hex');
     if (derived.length !== expected.length) return false;
     return crypto.timingSafeEqual(derived, expected);
@@ -108,8 +111,9 @@ function tierQuotas(tier) {
   return { tier: 'free', maxHunts: 0, maxSavedSearches: 5 };
 }
 
-function publicAccount(account, now = Date.now()) {
+function publicAccount(account, now = Date.now(), pwRecord = undefined) {
   if (!account) return null;
+  const hasPwRecord = pwRecord !== undefined;
   return {
     id: account.id,
     email: account.email,
@@ -118,6 +122,10 @@ function publicAccount(account, now = Date.now()) {
     currentPeriodEnd: account.currentPeriodEnd || null,
     billingTier: normalizeBillingTier(account.billingTier || account.billing_tier) || null,
     entitled: isEntitled(account, now),
+    ...(hasPwRecord ? {
+      hasPassword: Boolean(pwRecord?.hash),
+      sessionVersion: pwRecord?.hash ? hashToken(pwRecord.hash).slice(0, 12) : 'nopw',
+    } : {}),
   };
 }
 
@@ -475,7 +483,9 @@ function createAccountService({ backend, now = () => Date.now() } = {}) {
       if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{40,64}$/.test(token)) throw new AccountError('ACCOUNT_LINK_INVALID', 'This sign-in link is invalid or expired', 401);
       const email = await backend.useLoginToken(hashToken(token));
       if (!email) throw new AccountError('ACCOUNT_LINK_INVALID', 'This sign-in link is invalid or expired', 401);
-      return publicAccount(await backend.upsertByEmail(email), now());
+      const upserted = await backend.upsertByEmail(email);
+      const pwRecord = await backend.getPasswordHash(upserted.id);
+      return publicAccount(upserted, now(), pwRecord);
     },
     async registerWithPassword(rawEmail, rawPassword) {
       const email = normalizeEmail(rawEmail);
@@ -485,27 +495,35 @@ function createAccountService({ backend, now = () => Date.now() } = {}) {
         throw new AccountError('ACCOUNT_ALREADY_EXISTS', 'An account with this email already exists. Sign in instead.', 409);
       }
       const account = await backend.upsertByEmail(email);
-      await backend.setPasswordHash(account.id, hashPassword(password));
-      return publicAccount(account, now());
+      const pwRecord = await hashPassword(password);
+      await backend.setPasswordHash(account.id, pwRecord);
+      return publicAccount(account, now(), pwRecord);
     },
-    async setPassword(accountId, rawPassword) {
+    async setPassword(accountId, rawPassword, options = {}) {
       const id = typeof accountId === 'string' ? accountId.trim() : '';
       if (!id) throw new AccountError('ACCOUNT_NOT_FOUND', 'Account not found', 404);
       const account = await backend.get(id);
       if (!account) throw new AccountError('ACCOUNT_NOT_FOUND', 'Account not found', 404);
+      if (options?.requireCurrentPassword === true && !options?.recentReauth) {
+        const existingPw = await backend.getPasswordHash(account.id);
+        if (existingPw?.hash && !(await verifyPassword(options.currentPassword, existingPw))) {
+          throw new AccountError('ACCOUNT_CREDENTIALS_INVALID', 'Current password is required', 401);
+        }
+      }
       const password = validatePassword(rawPassword);
-      await backend.setPasswordHash(account.id, hashPassword(password));
-      return publicAccount(account, now());
+      const pwRecord = await hashPassword(password);
+      await backend.setPasswordHash(account.id, pwRecord);
+      return publicAccount(account, now(), pwRecord);
     },
     async authenticateWithPassword(rawEmail, rawPassword) {
       const email = normalizeEmail(rawEmail);
       const account = await backend.getByEmail(email);
       const stored = account ? await backend.getPasswordHash(account.id) : null;
-      const matched = verifyPassword(rawPassword, stored);
+      const matched = await verifyPassword(rawPassword, stored);
       if (!account || !matched) {
         throw new AccountError('ACCOUNT_CREDENTIALS_INVALID', 'Invalid email or password', 401);
       }
-      return publicAccount(account, now());
+      return publicAccount(account, now(), stored);
     },
     async authenticateWithOAuth({ provider, subject, email: rawEmail, emailVerified }) {
       if (provider !== 'google') {
@@ -616,7 +634,10 @@ function createAccountService({ backend, now = () => Date.now() } = {}) {
     },
     async get(id) {
       if (!ACCOUNT_ID.test(id || '')) return null;
-      return publicAccount(await backend.get(id), now());
+      const account = await backend.get(id);
+      if (!account) return null;
+      const pwRecord = await backend.getPasswordHash(account.id);
+      return publicAccount(account, now(), pwRecord);
     },
     async linkCustomer(id, customerId) {
       if (!ACCOUNT_ID.test(id || '') || !/^cus_[A-Za-z0-9]+$/.test(customerId || '')) throw new AccountError('ACCOUNT_INVALID', 'Invalid account or customer');
