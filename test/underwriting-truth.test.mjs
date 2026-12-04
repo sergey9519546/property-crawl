@@ -761,3 +761,47 @@ test('Regression: unmodeled redemption windows are flagged, never presented as c
   assert.equal(published.redemptionWindowUnmodeled, false);
 });
 
+
+test('AZ, CO, and OH 100% market figures are not inflated by fractional ratios in computeStatutoryDeadlinesAndCarry', () => {
+  const az = computeStatutoryDeadlinesAndCarry({ saleDate: '2026-10-01', state: 'AZ', purchasePrice: 200000, taxAssessedValue: 200000, redemptionDays: 365 });
+  const explicit = computeStatutoryDeadlinesAndCarry({ saleDate: '2026-10-01', state: 'AZ', purchasePrice: 200000, marketValue: 200000, redemptionDays: 365 });
+  assert.equal(az.estimatedPropertyTaxCarry, explicit.estimatedPropertyTaxCarry);
+
+  const co = computeStatutoryDeadlinesAndCarry({ saleDate: '2026-10-01', state: 'CO', purchasePrice: 300000, taxAssessedValue: 300000, redemptionDays: 365 });
+  const coExplicit = computeStatutoryDeadlinesAndCarry({ saleDate: '2026-10-01', state: 'CO', purchasePrice: 300000, marketValue: 300000, redemptionDays: 365 });
+  assert.equal(co.estimatedPropertyTaxCarry, coExplicit.estimatedPropertyTaxCarry);
+
+  const ohFractional = computeStatutoryDeadlinesAndCarry({ saleDate: '2026-10-01', state: 'OH', purchasePrice: 100000, taxAssessedValue: 35000, assessmentRatio: 0.35, redemptionDays: 365 });
+  const ohMarket = computeStatutoryDeadlinesAndCarry({ saleDate: '2026-10-01', state: 'OH', purchasePrice: 100000, marketValue: 100000, redemptionDays: 365 });
+  assert.equal(ohFractional.estimatedPropertyTaxCarry, ohMarket.estimatedPropertyTaxCarry);
+});
+
+test('lookupEnrolledCadastralParcel keeps unnumbered situs addresses at candidate instead of matched', async () => {
+  const { createRequire } = await import('node:module');
+  const require = createRequire(import.meta.url);
+  const { lookupEnrolledCadastralParcel } = require('../server/public-records/index');
+  const prevFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    features: [{
+      attributes: {
+        PARCELID: 'P-999',
+        SITUS: 'VACANT LAND',
+        ASSESSED: 45000,
+      },
+      geometry: { rings: [[[ -81.7, 41.4 ], [ -81.69, 41.4 ], [ -81.69, 41.41 ], [ -81.7, 41.41 ], [ -81.7, 41.4 ]]] },
+    }],
+  }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  try {
+    const res = await lookupEnrolledCadastralParcel({
+      state: 'OH',
+      county: 'Cuyahoga',
+      address: 'LOT 4 OAK RD',
+      lat: 41.405,
+      lng: -81.695,
+    });
+    assert.equal(res.status, 'candidate');
+    assert.equal(res.matchBasis, 'cadastral_point_in_polygon');
+  } finally {
+    globalThis.fetch = prevFetch;
+  }
+});

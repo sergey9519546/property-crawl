@@ -728,8 +728,9 @@ function createScrapersHandler(dependencies = {}) {
       if (action === 'ingest-batch') {
         const startedAt = Date.now();
         const source = typeof body.source === 'string' ? body.source.trim().toLowerCase() : '';
-        const { servesListings } = require('../sources/catalog');
-        if (!source || !servesListings(source)) {
+        const { listingSourceAdmission, SOURCE_STATUS_BY_ID } = require('../sources/catalog');
+        const admission = source ? listingSourceAdmission(source) : { admitted: false };
+        if (!source || !admission?.serves || SOURCE_STATUS_BY_ID[source] === 'INCONCLUSIVE_BLOCKED') {
           return res.status(400).json({ error: 'Valid listing-serving source is required' });
         }
         if (!Array.isArray(body.listings)) {
@@ -739,7 +740,11 @@ function createScrapersHandler(dependencies = {}) {
           return res.status(413).json({ error: 'Batch exceeds maximum of 500 listings' });
         }
         const database = resolveDatabase();
+        if (typeof database?.dataMode === 'function' && database.dataMode() === 'unavailable') {
+          return res.status(503).json({ error: 'Database unavailable' });
+        }
         const { standardizeListingRecord } = require('../scrapers/normalization');
+        const { validateListingForIngestion } = require('../scrapers/validation');
         const acceptedItems = [];
         let rejected = 0;
         for (const rawItem of body.listings) {
@@ -747,36 +752,52 @@ function createScrapersHandler(dependencies = {}) {
             rejected += 1;
             continue;
           }
-          const normalized = standardizeListingRecord({ ...rawItem, source }, { source });
+          const normalized = standardizeListingRecord({ ...rawItem, source }, { sourceKey: source });
           if (normalized && normalized.id && normalized.address && normalized.state) {
-            acceptedItems.push(normalized);
+            const validation = validateListingForIngestion(normalized, { expectedSource: source });
+            if (validation.isValid) {
+              acceptedItems.push(normalized);
+            } else {
+              rejected += 1;
+            }
           } else {
             rejected += 1;
           }
         }
         if (acceptedItems.length > 0) {
+          try {
           if (typeof database.createListingsBulk === 'function') {
             await database.createListingsBulk(acceptedItems);
           } else if (typeof database.createListing === 'function') {
             for (const item of acceptedItems) {
               await database.createListing(item);
             }
+            }
+          } catch (dbErr) {
+            return res.status(503).json({ error: 'Database persistence failed', detail: dbErr?.message || String(dbErr) });
           }
         }
         const nowIso = new Date().toISOString();
-        if (typeof database.recordSourceObservationRun === 'function') {
+        if (database?.isPg && database?.pool) {
           try {
-            await database.recordSourceObservationRun({
-              sourceKey: source,
-              runId: `edge-${Date.now()}`,
-              startedAt: nowIso,
+            const { recordSourceRun, recomputeTriageForListings } = require('../db/observations-persistence');
+            const obsResult = await recordSourceRun(database.pool, source, {
+              listings: acceptedItems,
+              accepted: acceptedItems.length,
+              rejected,
+              fetched: body.listings.length,
               finishedAt: nowIso,
-              status: 'completed',
-              recordsSeen: body.listings.length,
-              recordsAccepted: acceptedItems.length,
-              recordsRejected: rejected,
-              trigger: 'edge_ingest_batch',
             });
+            const advancedIds = new Set((obsResult?.snapshots || []).map((s) => s.listingId));
+            const advanced = advancedIds.size > 0 ? acceptedItems.filter((item) => advancedIds.has(item.id)) : acceptedItems;
+            if (advanced.length > 0) {
+              await recomputeTriageForListings(database.pool, advanced, {});
+            }
+          } catch (_) {}
+        }
+        if (typeof database.recordListingHistorySnapshots === 'function' && acceptedItems.length > 0) {
+          try {
+            await database.recordListingHistorySnapshots(acceptedItems);
           } catch (_) {}
         }
         if (database?.isPg && database?.pool) {

@@ -128,6 +128,7 @@ CREATE TABLE IF NOT EXISTS listings (
     -- (docker-compose.yml mounts this file into docker-entrypoint-initdb.d).
     has_documents BOOLEAN,
     parcel_key TEXT,
+    catch_summary TEXT,
     status VARCHAR(32) NOT NULL DEFAULT 'unknown' CHECK (status IN ('unknown', 'active', 'pending', 'sold', 'closed', 'cancelled', 'scheduled', 'STAYED_BANKRUPTCY', 'ADJOURNED', 'ACTIVE_SCHEDULED', 'POSTPONED', 'STAYED', 'WITHDRAWN', 'postponed', 'stayed', 'adjourned')),
     discovery_terminal BOOLEAN NOT NULL DEFAULT FALSE,
     discovery_action_tier SMALLINT NOT NULL DEFAULT 0,
@@ -285,6 +286,7 @@ CREATE INDEX IF NOT EXISTS idx_listings_discovery_search_text_trgm ON listings U
 CREATE INDEX IF NOT EXISTS idx_listings_discovery_source_key_bid ON listings(source_key, opening_bid) WHERE opening_bid IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_listings_lower_state_bid ON listings (lower(state), opening_bid ASC NULLS LAST, id ASC);
 CREATE INDEX IF NOT EXISTS idx_listings_lower_state_county ON listings (lower(state), lower(county));
+CREATE INDEX IF NOT EXISTS idx_listings_catch_summary_null ON listings (id) WHERE catch_summary IS NULL;
 CREATE SEQUENCE IF NOT EXISTS discovery_listing_revision_seq START WITH 1;
 
 CREATE OR REPLACE FUNCTION sync_listings_discovery_columns()
@@ -293,8 +295,8 @@ LANGUAGE plpgsql
 AS $$
 BEGIN
   NEW.discovery_terminal := coalesce(
-    lower(coalesce(NEW.status, '')) IN ('sold', 'closed', 'cancelled')
-    OR lower(coalesce(NEW.lifecycle_status, '')) ~ '(reverted[[:space:]]+to[[:space:]]+(plaintiff|beneficiary)|(purchased|sold)[[:space:]]*[-:][[:space:]]*(3rd|third)[- [:space:]]*party|(purchased|sold)[[:space:]]*[-:][[:space:]]*(plaintiff|beneficiary)|(^|[^a-z0-9])(closed|sold)($|[^a-z0-9])|dismiss|settl|cancel)'
+    lower(coalesce(NEW.status, '')) IN ('sold', 'closed', 'cancelled', 'canceled', 'ended', 'completed', 'retired', 'withdrawn', 'redeemed', 'dismissed', 'settled', 'discontinued', 'vacated', 'writ expired', 'expired')
+    OR lower(coalesce(NEW.lifecycle_status, '')) ~ '(reverted[[:space:]]+to[[:space:]]+(plaintiff|beneficiary)|(purchased|sold)[[:space:]]*[-:][[:space:]]*(3rd|third)[- [:space:]]*party|(purchased|sold)[[:space:]]*[-:][[:space:]]*(plaintiff|beneficiary)|(^|[^a-z0-9])(closed|sold)($|[^a-z0-9])|dismiss|settl|cancel|writ[[:space:]]+expired|(^|[^a-z0-9])expired($|[^a-z0-9])|withdraw|discontinu|redeem|vacat)'
     OR nullif(coalesce(nullif(NEW.transaction_outcome, ''), NEW.provenance->'sourceFacts'->>'transactionOutcome', ''), '') IS NOT NULL
     OR (NEW.provenance IS NOT NULL AND (NEW.provenance ? 'publisherAbsence'))
     OR (NEW.provenance IS NOT NULL AND (NEW.provenance ? 'supersededBy')),
@@ -601,3 +603,23 @@ CREATE TABLE IF NOT EXISTS source_intake_records (
 
 CREATE INDEX IF NOT EXISTS idx_source_intake_records_source_submitted
     ON source_intake_records(source_id, submitted_at DESC);
+
+CREATE TABLE IF NOT EXISTS form_submissions (
+    id BIGSERIAL PRIMARY KEY,
+    kind TEXT NOT NULL CHECK (kind IN ('contact', 'newsletter')),
+    name TEXT,
+    email TEXT,
+    company TEXT,
+    message TEXT,
+    payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+    received_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_form_submissions_kind_received
+    ON form_submissions (kind, received_at DESC);
+
+CREATE TABLE IF NOT EXISTS newsletter_subscribers (
+    email TEXT PRIMARY KEY,
+    subscribed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);

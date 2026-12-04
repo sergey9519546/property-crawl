@@ -1063,3 +1063,139 @@ test('POST /edge/collect requires operator auth and forwards normalized batches 
     globalThis.fetch = prevFetch;
   }
 });
+
+test('scheduled() with EDGE_NATIVE_COLLECT=1 runs edge collectors AND still dispatches next-slice without starving other sources', async () => {
+  const dispatched = [];
+  const kvStore = new Map();
+  const env = {
+    EDGE_NATIVE_COLLECT: '1',
+    SCRAPER_ADMIN_TOKEN: 'op-secret',
+    API_ORIGIN: 'https://api.example.com',
+    EDGE_CACHE: {
+      async get(k) { return kvStore.get(k) ?? null; },
+      async put(k, v) { kvStore.set(k, v); },
+    },
+    OPS_AGENT: {
+      idFromName: () => 'id-1',
+      get: () => ({
+        async fetch(req, init) {
+          const u = new URL(typeof req === 'string' ? req : req.url);
+          if (u.pathname === '/dispatch') {
+            const body = init?.body ? JSON.parse(init.body) : await req.json();
+            dispatched.push(body.action);
+          }
+          return Response.json({ ok: true });
+        },
+      }),
+    },
+  };
+  const prevFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    const urlStr = typeof input === 'string' ? input : input.url;
+    if (urlStr.includes('services2.arcgis.com') || urlStr.includes('meckags.') || urlStr.includes('egis.hud.gov')) {
+      return Response.json({ features: [], exceededTransferLimit: false });
+    }
+    if (urlStr.includes('servicelinkauction.com')) {
+      return Response.json({ data: [], continuationToken: null });
+    }
+    return Response.json({ ok: true, accepted: 0 });
+  };
+  try {
+    const ctx = createCtx();
+    await worker.scheduled({ cron: '0 0,12 * * *' }, env, ctx);
+    await ctx.flush();
+    assert.deepEqual(dispatched, ['next-slice']);
+  } finally {
+    globalThis.fetch = prevFetch;
+  }
+});
+
+test('edge collectors respect OPS_AGENT budget gate, do not advance KV cursor on dryRun or 502, and map Mecklenburg/HUD/ServiceLink fields', async () => {
+  const { collectMecklenburgTax, collectHud, collectServiceLink, runEdgeCollection } = await import('../../cloudflare/property-crawl-edge/edge-collectors.js');
+  const kvStore = new Map();
+  const makeKv = () => ({
+    async get(k) { return kvStore.has(k) ? JSON.parse(kvStore.get(k)) : null; },
+    async put(k, v) { kvStore.set(k, v); },
+  });
+
+  // Mecklenburg field parity (amt_totalvalue, num_bedrooms, cnt_fullbaths)
+  const meckOut = await collectMecklenburgTax({
+    maxRecords: 5,
+    fetchImpl: async () => Response.json({
+      features: [{ attributes: { objectid: 42, parcel_id: '07123456', situs: '100 Tryon St', po_name: 'CHARLOTTE', zip: '28202', amt_totalvalue: 250000, num_bedrooms: 3, cnt_fullbaths: 2, attorney: 'K&L', doc_path: 'https://meck.gov/doc 1.pdf' } }],
+    }),
+  });
+  assert.equal(meckOut.listings.length, 1);
+  assert.equal(meckOut.listings[0].assessed, 250000);
+  assert.equal(meckOut.listings[0].beds, 3);
+  assert.equal(meckOut.listings[0].baths, 2);
+  assert.equal(meckOut.listings[0].auctionProgram, 'Tax Foreclosure (K&L)');
+  assert.equal(meckOut.listings[0].provenance.sourceFacts.documents[0].url, 'https://meck.gov/doc%201.pdf');
+
+  // HUD OH/NJ scope + outSR=4326
+  let hudUrl = '';
+  const hudOut = await collectHud({
+    maxRecords: 5,
+    fetchImpl: async (u) => {
+      hudUrl = u;
+      return Response.json({
+        features: [{ attributes: { OBJECTID: 9, CASE_STEP_NUMBER: 6, CASE_NUM: '381-123456', ADDRESS: '55 Main St', CITY: 'Newark', STATE_CODE: 'NJ', DISPLAY_ZIP_CODE: '7102', MAP_LATITUDE: 40.73, MAP_LONGITUDE: -74.17 } }],
+      });
+    },
+  });
+  assert.match(hudUrl, /outSR=4326/);
+  assert.match(hudUrl, /STATE_CODE\+IN\+%28%27OH%27%2C%27NJ%27%29|STATE_CODE%20IN/);
+  assert.equal(hudOut.listings.length, 1);
+  assert.equal(hudOut.listings[0].zip, '07102');
+
+  // ServiceLink interiorSqFt, raw notice, websiteUrl, truncated
+  const slOut = await collectServiceLink({
+    maxRecords: 5,
+    fetchImpl: async () => Response.json({
+      data: [{ listingId: 'SL12345678', auctionProgram: 'REO', propertyInfo: { address: '10 Oak Rd', city: 'Akron', state: 'OH', postalCode: '44301', interiorSqFt: 1450, bedrooms: 0, fullBathrooms: 1, websiteUrl: 'https://www.servicelinkauction.com/property-details/sl12345678' } }],
+      continuationToken: 'tok-next',
+    }),
+  });
+  assert.equal(slOut.listings.length, 1);
+  assert.equal(slOut.listings[0].sqft, 1450);
+  assert.equal(slOut.listings[0].beds, 0);
+  assert.equal(slOut.listings[0].sourceUrl, 'https://www.servicelinkauction.com/property-details/sl12345678');
+  assert.ok(slOut.listings[0].raw.length >= 20);
+  assert.equal(slOut.truncated, true);
+
+  // dryRun does not advance KV cursor; origin 502 does not advance KV cursor
+  const dlbaMockFetch = async (u) => {
+    if (String(u).includes('services2.arcgis.com')) {
+      return Response.json({
+        features: [{ attributes: { OBJECTID: 1, parcel_id: '01009999', name: '999 Oak St', inventory_status_socrata: 'Own It Now Structure For Sale', latitude: 42.33, longitude: -83.04 } }],
+        exceededTransferLimit: true,
+      });
+    }
+    return Response.json({ error: 'origin down' }, { status: 502 });
+  };
+  await runEdgeCollection({ source: 'detroit-dlba', maxRecords: 1, dryRun: true, env: { EDGE_CACHE: makeKv() }, fetchImpl: dlbaMockFetch });
+  assert.equal(kvStore.has('edge_collect_cursor:detroit-dlba'), false);
+  const failedOrigin = await runEdgeCollection({ source: 'detroit-dlba', maxRecords: 1, env: { EDGE_CACHE: makeKv(), SCRAPER_ADMIN_TOKEN: 'tok' }, fetchImpl: dlbaMockFetch });
+  assert.equal(failedOrigin.ok, false);
+  assert.equal(kvStore.has('edge_collect_cursor:detroit-dlba'), false);
+
+  // OPS_AGENT budget gate blocks origin ingest-batch when cap reached
+  const blockedRes = await runEdgeCollection({
+    source: 'detroit-dlba',
+    maxRecords: 1,
+    env: {
+      EDGE_CACHE: makeKv(),
+      SCRAPER_ADMIN_TOKEN: 'tok',
+      OPS_AGENT: {
+        idFromName: () => 'id-1',
+        get: () => ({ async fetch() { return Response.json({ ok: false, error: 'vercel_budget_cap_reached' }, { status: 503 }); } }),
+      },
+    },
+    fetchImpl: async () => Response.json({
+      features: [{ attributes: { OBJECTID: 1, parcel_id: '01009999', name: '999 Oak St', inventory_status_socrata: 'Own It Now Structure For Sale', latitude: 42.33, longitude: -83.04 } }],
+    }),
+  });
+  assert.equal(blockedRes.ok, false);
+  assert.equal(blockedRes.status, 503);
+  assert.equal(blockedRes.error, 'vercel_budget_cap_reached');
+});

@@ -945,6 +945,7 @@ export function computeStatutoryDeadlinesAndCarry(params: {
   redemptionWarning?: string | null;
   marketValue?: number | string | null;
   taxAssessedValue?: number | string | null;
+  assessmentRatio?: number | null;
   annualCostOfCapitalPct?: number;
   effectiveTaxRatePct?: number;
   insuranceBaseRatePer1000?: number;
@@ -1089,16 +1090,14 @@ export function computeStatutoryDeadlinesAndCarry(params: {
     : (INSURANCE_BASE_RATE_PER_1000[st] ?? DEFAULT_NATIONAL_INSURANCE_RATE_PER_1000);
 
   const FRACTIONAL_ASSESSMENT_RATIO_BY_STATE: Record<string, number> = {
-    OH: 0.35,
     GA: 0.40,
     TN: 0.25,
-    AZ: 0.10,
-    CO: 0.067,
     SC: 0.06,
   };
   const rawAssessed = positiveNumber(params.taxAssessedValue);
   const marketVal = positiveNumber(params.marketValue);
-  const fractionalRatio = FRACTIONAL_ASSESSMENT_RATIO_BY_STATE[st];
+  const explicitRatio = positiveNumber(params.assessmentRatio);
+  const fractionalRatio = (explicitRatio !== null && explicitRatio <= 1) ? explicitRatio : FRACTIONAL_ASSESSMENT_RATIO_BY_STATE[st];
   const fullMarketFromAssessed = rawAssessed !== null && fractionalRatio
     ? Math.round(rawAssessed / fractionalRatio)
     : rawAssessed;

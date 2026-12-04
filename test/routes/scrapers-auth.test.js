@@ -312,6 +312,8 @@ test('action=ingest-batch validates auth, serving source, and normalizes bulk li
             distressType: 'reo',
             status: 'active',
             sourceUrl: 'https://buildingdetroit.org/properties/01001234',
+            raw: 'Detroit Land Bank Authority — Own It Now at 1234 Main St, Detroit, MI.',
+            provenance: { origin: 'live', observed: true, publisher: 'Detroit Land Bank Authority', recordId: '01001234' },
           },
         ],
       },
@@ -327,4 +329,50 @@ test('action=ingest-batch validates auth, serving source, and normalizes bulk li
   assert.equal(Array.isArray(bulkInserted), true);
   assert.equal(bulkInserted.length, 1);
   assert.equal(bulkInserted[0].source, 'detroit-dlba');
+});
+
+test('action=ingest-batch rejects INCONCLUSIVE_BLOCKED, non-array, >500 batch, and invalid records via validateListingForIngestion', async () => {
+  const { createScrapersHandler } = scrapersRoute;
+  const handler = createScrapersHandler({
+    env: { SCRAPER_ADMIN_TOKEN: 'batch-secret' },
+    database: { async createListingsBulk(items) { return { inserted: items.length }; } },
+  });
+
+  let blockedStatus = null;
+  await handler(
+    { method: 'POST', url: '/api/scrapers/run', headers: { authorization: 'Bearer batch-secret' }, body: { action: 'ingest-batch', source: 'bid4assets', listings: [] } },
+    { status(c) { blockedStatus = c; return this; }, json() {} }
+  );
+  assert.equal(blockedStatus, 400);
+
+  let nonArrayStatus = null;
+  await handler(
+    { method: 'POST', url: '/api/scrapers/run', headers: { authorization: 'Bearer batch-secret' }, body: { action: 'ingest-batch', source: 'detroit-dlba', listings: 'bad' } },
+    { status(c) { nonArrayStatus = c; return this; }, json() {} }
+  );
+  assert.equal(nonArrayStatus, 400);
+
+  let overLimitStatus = null;
+  await handler(
+    { method: 'POST', url: '/api/scrapers/run', headers: { authorization: 'Bearer batch-secret' }, body: { action: 'ingest-batch', source: 'detroit-dlba', listings: new Array(501).fill({}) } },
+    { status(c) { overLimitStatus = c; return this; }, json() {} }
+  );
+  assert.equal(overLimitStatus, 413);
+
+  let rejectJson = null;
+  await handler(
+    {
+      method: 'POST',
+      url: '/api/scrapers/run',
+      headers: { authorization: 'Bearer batch-secret' },
+      body: {
+        action: 'ingest-batch',
+        source: 'detroit-dlba',
+        listings: [{ id: 'detroit-dlba-bad', address: '1234 Main St', state: 'MI', sourceUrl: 'https://buildingdetroit.org/properties/bad' }],
+      },
+    },
+    { status() { return this; }, json(p) { rejectJson = p; } }
+  );
+  assert.equal(rejectJson?.accepted, 0);
+  assert.equal(rejectJson?.rejected, 1);
 });

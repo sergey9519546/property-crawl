@@ -794,19 +794,7 @@ export default {
     }
     const apiOrigin = String(env?.API_ORIGIN || 'https://property-crawl-api.vercel.app').replace(/\/+$/, '');
     const cron = controller?.cron;
-    if (String(env?.EDGE_NATIVE_COLLECT || '').trim() === '1' && cron === '0 0,12 * * *') {
-      const edgeTask = runEdgeCollection({ source: 'all', env, maxRecords: 200 })
-        .then((res) => {
-          console.log(JSON.stringify({ event: 'edge_native_collect_cron', cron, ok: res.ok, collected: res.collected, ingested: res.ingested }));
-        })
-        .catch(async (err) => {
-          const msg = err instanceof Error ? err.message : String(err);
-          console.error(JSON.stringify({ event: 'edge_native_collect_error', cron, error: msg }));
-          await notifyOperatorFailure(env, 'edge-collect', { error: msg });
-        });
-      ctx.waitUntil(edgeTask);
-      return edgeTask;
-    }
+    const shouldEdgeCollect = String(env?.EDGE_NATIVE_COLLECT || '').trim() === '1' && cron === '0 0,12 * * *';
     // Only the cron expressions actually declared in wrangler.toml are mapped
     // (0 0,12 * * * -> next-slice, 45 3 * * * -> prune, 15 4 * * * -> repair-enrichment, 41 5 * * * -> second-look + dispatch-digests).
     // Any other fire falls through to the default next-slice slice.
@@ -815,6 +803,19 @@ export default {
       : (cron === '15 4 * * *' ? ['repair-enrichment'] : (cron === '41 5 * * *' ? ['second-look', 'dispatch-digests'] : ['next-slice']));
     const edgeSecret = String(env?.EDGE_SHARED_SECRET || '').trim();
     const task = (async () => {
+      if (shouldEdgeCollect) {
+        try {
+          const edgeRes = await runEdgeCollection({ source: 'all', env, maxRecords: 200 });
+          console.log(JSON.stringify({ event: 'edge_native_collect_cron', cron, ok: edgeRes.ok, collected: edgeRes.collected, ingested: edgeRes.ingested }));
+          if (!edgeRes?.ok) {
+            await notifyOperatorFailure(env, 'edge-collect', { error: edgeRes?.error || 'all edge collectors failed', perSource: edgeRes?.perSource });
+          }
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          console.error(JSON.stringify({ event: 'edge_native_collect_error', cron, error: msg }));
+          await notifyOperatorFailure(env, 'edge-collect', { error: msg });
+        }
+      }
       const opsStub = env?.OPS_AGENT && typeof env.OPS_AGENT.get === 'function'
         ? env.OPS_AGENT.get(env.OPS_AGENT.idFromName('global'))
         : null;

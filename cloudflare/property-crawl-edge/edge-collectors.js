@@ -29,6 +29,7 @@ const MECKLENBURG_QUERY_URL = `${MECKLENBURG_BASE_URL}/query`;
 
 const HUD_QUERY_URL =
   'https://egis.hud.gov/arcgis/rest/services/cpdmaps/HudSfReo/MapServer/1/query';
+const DEFAULT_HUD_STATES = Object.freeze(['OH', 'NJ']);
 
 const SERVICELINK_LISTINGS_URL =
   'https://www.servicelinkauction.com/api/listingsvc/v1/Listings';
@@ -51,6 +52,12 @@ function positiveNum(value) {
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
+function nonNegativeNum(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
 function toTitleCase(value) {
   const s = cleanText(value);
   if (!s) return '';
@@ -63,6 +70,30 @@ function dateOnly(value) {
   return new Date(s).toISOString().slice(0, 10);
 }
 
+function safeHttpsDocUrl(raw) {
+  const cleaned = cleanText(raw, 500).replace(/ /g, '%20');
+  if (!cleaned) return null;
+  try {
+    const parsed = new URL(cleaned);
+    return parsed.protocol === 'https:' ? parsed.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+function resolveHudStates(statesOpt, env) {
+  if (Array.isArray(statesOpt) && statesOpt.length > 0) {
+    const list = statesOpt.map((s) => cleanText(s, 2).toUpperCase()).filter((s) => /^[A-Z]{2}$/.test(s));
+    if (list.length > 0) return list;
+  }
+  const rawEnv = cleanText(env?.HUD_EDGE_STATES, 200);
+  if (rawEnv) {
+    const list = rawEnv.split(',').map((s) => cleanText(s, 2).toUpperCase()).filter((s) => /^[A-Z]{2}$/.test(s));
+    if (list.length > 0) return list;
+  }
+  return [...DEFAULT_HUD_STATES];
+}
+
 export async function collectDetroitDlba({ maxRecords = 200, offset = 0, fetchImpl = fetch } = {}) {
   const target = Math.max(1, Math.min(500, Math.floor(Number(maxRecords) || 200)));
   const pageSize = Math.min(100, target);
@@ -73,12 +104,13 @@ export async function collectDetroitDlba({ maxRecords = 200, offset = 0, fetchIm
   let truncated = false;
 
   while (listings.length < target) {
+    const requestCount = Math.min(pageSize, target - listings.length);
     const url = new URL(DLBA_QUERY_URL);
     url.searchParams.set('where', where);
     url.searchParams.set('outFields', '*');
     url.searchParams.set('orderByFields', 'OBJECTID ASC');
     url.searchParams.set('resultOffset', String(curOffset));
-    url.searchParams.set('resultRecordCount', String(Math.min(pageSize, target - listings.length)));
+    url.searchParams.set('resultRecordCount', String(requestCount));
     url.searchParams.set('f', 'json');
 
     const res = await fetchImpl(url.toString(), {
@@ -90,8 +122,10 @@ export async function collectDetroitDlba({ maxRecords = 200, offset = 0, fetchIm
     if (payload?.error) throw new Error(payload.error.message || 'detroit-dlba ArcGIS error');
     const features = Array.isArray(payload?.features) ? payload.features : [];
     const nowIso = new Date().toISOString();
+    let processedInPage = 0;
 
     for (const f of features) {
+      processedInPage += 1;
       const a = f?.attributes || f;
       if (!a) continue;
       const status = cleanText(a.inventory_status_socrata, 120);
@@ -142,10 +176,10 @@ export async function collectDetroitDlba({ maxRecords = 200, offset = 0, fetchIm
 
     if (listings.length >= target && (payload?.exceededTransferLimit || features.length > 0)) {
       truncated = true;
-      curOffset += features.length;
+      curOffset += processedInPage;
       break;
     }
-    if (features.length === 0 || !payload?.exceededTransferLimit) {
+    if (features.length === 0 || (features.length < requestCount && !payload?.exceededTransferLimit)) {
       curOffset = 0;
       break;
     }
@@ -164,12 +198,13 @@ export async function collectMecklenburgTax({ maxRecords = 200, offset = 0, fetc
   let truncated = false;
 
   while (listings.length < target) {
+    const requestCount = Math.min(pageSize, target - listings.length);
     const url = new URL(MECKLENBURG_QUERY_URL);
     url.searchParams.set('where', 'situs IS NOT NULL AND parcel_id IS NOT NULL');
     url.searchParams.set('outFields', '*');
     url.searchParams.set('returnGeometry', 'false');
     url.searchParams.set('resultOffset', String(curOffset));
-    url.searchParams.set('resultRecordCount', String(Math.min(pageSize, target - listings.length)));
+    url.searchParams.set('resultRecordCount', String(requestCount));
     url.searchParams.set('f', 'json');
 
     const res = await fetchImpl(url.toString(), {
@@ -181,8 +216,10 @@ export async function collectMecklenburgTax({ maxRecords = 200, offset = 0, fetc
     if (payload?.error) throw new Error(payload.error.message || 'mecklenburg-tax ArcGIS error');
     const features = Array.isArray(payload?.features) ? payload.features : [];
     const nowIso = new Date().toISOString();
+    let processedInPage = 0;
 
     for (const f of features) {
+      processedInPage += 1;
       const a = f?.attributes || f;
       if (!a) continue;
       const parcelId = cleanText(a.parcel_id, 80);
@@ -196,16 +233,24 @@ export async function collectMecklenburgTax({ maxRecords = 200, offset = 0, fetc
       seen.add(id);
 
       const city = toTitleCase(a.po_name) || 'Charlotte';
-      const zip = cleanText(a.zip, 10).replace(/\D/g, '').slice(0, 5) || null;
-      const assessed = positiveNum(a.assessed_value ?? a.total_value ?? a.tax_value);
-      const beds = positiveNum(a.bedrooms);
-      const baths = positiveNum(a.bathrooms ?? a.full_baths);
+      const rawZip = cleanText(a.zip, 10).replace(/\D/g, '');
+      const zip = /^\d{5}$/.test(rawZip) ? rawZip : null;
+      const assessed = positiveNum(a.amt_totalvalue ?? a.assessed_value ?? a.total_value ?? a.tax_value);
+      const rawBeds = nonNegativeNum(a.num_bedrooms ?? a.bedrooms);
+      const beds = rawBeds !== null ? Math.trunc(rawBeds) : null;
+      const baths = nonNegativeNum(a.cnt_fullbaths ?? a.bathrooms ?? a.full_baths);
       const propLabel = `${cleanText(a.proplabel, 80)} ${cleanText(a.proptype, 80)}`;
       const propType = /land\s*only|vacant|lot/i.test(propLabel)
         ? 'Vacant Land'
-        : (/commercial|industrial|retail|office/i.test(propLabel) ? 'Commercial' : 'Single Family');
+        : (/commercial|industrial|retail|office/i.test(propLabel)
+          ? 'Commercial'
+          : (/multi[-\s]?family|duplex|triplex|apartment/i.test(propLabel)
+            ? 'Multi-Family'
+            : (/condo|townhouse|townhome/i.test(propLabel) ? 'Condo' : 'Single Family')));
+      const attorney = cleanText(a.attorney, 120);
+      const auctionProgram = attorney ? `Tax Foreclosure (${attorney})` : 'Mecklenburg County Tax Foreclosure';
       const sourceUrl = `${MECKLENBURG_BASE_URL}/${objectIdNum}`;
-      const docUrl = /^https:\/\//i.test(cleanText(a.doc_path, 500)) ? cleanText(a.doc_path, 500) : null;
+      const docUrl = safeHttpsDocUrl(a.doc_path);
       const lat = finiteCoord(a.latitude ?? f?.geometry?.y, -90, 90);
       const lng = finiteCoord(a.longitude ?? f?.geometry?.x, -180, 180);
 
@@ -223,13 +268,13 @@ export async function collectMecklenburgTax({ maxRecords = 200, offset = 0, fetc
         lng,
         propType,
         distressType: 'tax_sale',
-        auctionProgram: 'Mecklenburg County Tax Foreclosure',
+        auctionProgram,
         status: 'active',
         assessed,
-        beds: beds ? Math.trunc(beds) : null,
+        beds,
         baths,
         sourceUrl,
-        raw: `Mecklenburg County Tax Collector — Foreclosure on ${address}, ${city}, NC (Parcel ${parcelId}).`,
+        raw: `Mecklenburg County Tax Collector — ${auctionProgram} on ${address}, ${city}, NC (Parcel ${parcelId}).`,
         provenance: {
           origin: 'live',
           observed: true,
@@ -247,10 +292,10 @@ export async function collectMecklenburgTax({ maxRecords = 200, offset = 0, fetc
 
     if (listings.length >= target && (payload?.exceededTransferLimit || features.length > 0)) {
       truncated = true;
-      curOffset += features.length;
+      curOffset += processedInPage;
       break;
     }
-    if (features.length === 0 || !payload?.exceededTransferLimit) {
+    if (features.length === 0 || (features.length < requestCount && !payload?.exceededTransferLimit)) {
       curOffset = 0;
       break;
     }
@@ -260,21 +305,26 @@ export async function collectMecklenburgTax({ maxRecords = 200, offset = 0, fetc
   return { listings, truncated, nextOffset: truncated ? curOffset : 0 };
 }
 
-export async function collectHud({ maxRecords = 200, offset = 0, fetchImpl = fetch } = {}) {
+export async function collectHud({ maxRecords = 200, offset = 0, states = null, env = null, fetchImpl = fetch } = {}) {
   const target = Math.max(1, Math.min(500, Math.floor(Number(maxRecords) || 200)));
   const pageSize = Math.min(100, target);
+  const hudStates = resolveHudStates(states, env);
+  const stateFilterSql = `CASE_STEP_NUMBER = 6 AND STATE_CODE IN (${hudStates.map((s) => `'${s}'`).join(',')})`;
   const listings = [];
   const seen = new Set();
   let curOffset = Math.max(0, Math.floor(Number(offset) || 0));
   let truncated = false;
 
   while (listings.length < target) {
+    const requestCount = Math.min(pageSize, target - listings.length);
     const url = new URL(HUD_QUERY_URL);
-    url.searchParams.set('where', 'CASE_STEP_NUMBER = 6');
+    url.searchParams.set('where', stateFilterSql);
     url.searchParams.set('outFields', '*');
+    url.searchParams.set('outSR', '4326');
+    url.searchParams.set('returnGeometry', 'true');
     url.searchParams.set('orderByFields', 'OBJECTID ASC');
     url.searchParams.set('resultOffset', String(curOffset));
-    url.searchParams.set('resultRecordCount', String(Math.min(pageSize, target - listings.length)));
+    url.searchParams.set('resultRecordCount', String(requestCount));
     url.searchParams.set('f', 'json');
 
     const res = await fetchImpl(url.toString(), {
@@ -286,14 +336,16 @@ export async function collectHud({ maxRecords = 200, offset = 0, fetchImpl = fet
     if (payload?.error) throw new Error(payload.error.message || 'hud ArcGIS error');
     const features = Array.isArray(payload?.features) ? payload.features : [];
     const nowIso = new Date().toISOString();
+    let processedInPage = 0;
 
     for (const f of features) {
+      processedInPage += 1;
       const p = f?.attributes;
       if (!p || Number(p.CASE_STEP_NUMBER) !== 6 || !p.CASE_NUM || !p.ADDRESS) continue;
       const caseNum = cleanText(p.CASE_NUM, 40);
       if (!/^\d{3}-\d{6}$/.test(caseNum)) continue;
       const state = cleanText(p.STATE_CODE, 2).toUpperCase();
-      if (!/^[A-Z]{2}$/.test(state)) continue;
+      if (!/^[A-Z]{2}$/.test(state) || !hudStates.includes(state)) continue;
       const city = cleanText(p.CITY, 120) || null;
       const rawZip = p.DISPLAY_ZIP_CODE == null ? '' : String(p.DISPLAY_ZIP_CODE).trim().replace(/\D/g, '').slice(0, 5);
       const zip = rawZip ? rawZip.padStart(5, '0') : null;
@@ -341,10 +393,10 @@ export async function collectHud({ maxRecords = 200, offset = 0, fetchImpl = fet
 
     if (listings.length >= target && (payload?.exceededTransferLimit || features.length > 0)) {
       truncated = true;
-      curOffset += features.length;
+      curOffset += processedInPage;
       break;
     }
-    if (features.length === 0 || !payload?.exceededTransferLimit) {
+    if (features.length === 0 || (features.length < requestCount && !payload?.exceededTransferLimit)) {
       curOffset = 0;
       break;
     }
@@ -371,7 +423,12 @@ export async function collectServiceLink({ maxRecords = 200, continuationToken =
       headers: { Accept: 'application/json' },
       signal: typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(15_000) : undefined,
     });
-    if (!res.ok) throw new Error(`servicelink upstream HTTP ${res.status}`);
+    if (!res.ok) {
+      const err = new Error(`servicelink upstream HTTP ${res.status}`);
+      err.status = res.status;
+      err.usedContinuationToken = Boolean(curToken);
+      throw err;
+    }
     const payload = await res.json();
     const rows = Array.isArray(payload?.data) ? payload.data : [];
     const nowIso = new Date().toISOString();
@@ -386,7 +443,12 @@ export async function collectServiceLink({ maxRecords = 200, continuationToken =
       const zip = cleanText(prop.postalCode, 20);
       if (!street || !/^[A-Z]{2}$/.test(state)) continue;
       const address = [street, city, [state, zip].filter(Boolean).join(' ')].filter(Boolean).join(', ');
-      const sourceUrl = cleanText(r?.listingUrl || r?.url || `https://www.servicelinkauction.com/property-details/${encodeURIComponent(listingId)}`, 500);
+      const candidateUrl = cleanText(
+        r?.propertyInfo?.websiteUrl || r?.canonicalUrl || r?.listingUrl || r?.url || '',
+        500,
+      );
+      const sourceUrl = candidateUrl
+        || `https://www.servicelinkauction.com/property-details/${encodeURIComponent(listingId)}`;
       const id = `servicelink:${listingId}`;
       if (seen.has(id)) continue;
       seen.add(id);
@@ -395,7 +457,7 @@ export async function collectServiceLink({ maxRecords = 200, continuationToken =
       const status = r?.listingStatus || {};
       const st = (status.isAuctionClosed === true || status.isInPostAuction === true)
         ? 'closed'
-        : (status.isInAuction === true ? 'active' : ((status.isInPreAuction === true || status.isComingSoon === true) ? 'scheduled' : 'active'));
+        : (status.isInAuction === true ? 'active' : ((status.isInPreAuction === true || status.isComingSoon === true) ? 'scheduled' : 'unknown'));
       const images = [];
       if (Array.isArray(r?.images)) {
         for (const img of r.images) {
@@ -411,6 +473,20 @@ export async function collectServiceLink({ maxRecords = 200, continuationToken =
       const saleDate = isTrustee
         ? dateOnly(r?.foreclosureSaleDate)
         : dateOnly(r?.auctionRunInfo?.startDate) || dateOnly(r?.auctionRunInfo?.endDate);
+      const occupancy = cleanText(prop.occupancyStatus, 80) || null;
+      const year = positiveNum(prop.yearBuilt);
+      const sqft = positiveNum(prop.interiorSqFt ?? prop.squareFeet);
+      const beds = nonNegativeNum(prop.bedrooms);
+      const baths = nonNegativeNum(prop.fullBathrooms);
+      const rawNotice = [
+        `ServiceLink Auction ${listingId}`,
+        auctionProgram || 'REO / Foreclosure',
+        address,
+        openingBid !== null ? `Opening bid $${openingBid}` : 'Opening bid unstated',
+        saleDate ? `Sale date ${saleDate}` : 'Sale date unstated',
+        `Status ${st}`,
+        sourceUrl,
+      ].join(' — ');
 
       listings.push({
         id,
@@ -422,9 +498,11 @@ export async function collectServiceLink({ maxRecords = 200, continuationToken =
         address,
         lat: finiteCoord(prop.latitude, -90, 90),
         lng: finiteCoord(prop.longitude, -180, 180),
-        beds: positiveNum(prop.bedrooms),
-        baths: positiveNum(prop.fullBathrooms),
-        sqft: positiveNum(prop.squareFeet),
+        beds,
+        baths,
+        sqft,
+        year,
+        occupancy,
         openingBid,
         saleDate,
         auctionProgram: auctionProgram || null,
@@ -432,6 +510,7 @@ export async function collectServiceLink({ maxRecords = 200, continuationToken =
         photo: images[0] || null,
         images,
         sourceUrl,
+        raw: rawNotice,
         provenance: {
           origin: 'live',
           observed: true,
@@ -440,6 +519,11 @@ export async function collectServiceLink({ maxRecords = 200, continuationToken =
           publisher: 'ServiceLink Auction',
           exactSourceUrl: sourceUrl,
           observedAt: nowIso,
+          media: {
+            photo: images[0] || null,
+            gallery: images.map((url) => ({ url, source: 'servicelink' })),
+            galleryCount: images.length,
+          },
         },
         sourceObservedAt: nowIso,
       });
@@ -453,7 +537,7 @@ export async function collectServiceLink({ maxRecords = 200, continuationToken =
       break;
     }
     curToken = nextContinuationToken;
-    truncated = listings.length >= target;
+    truncated = Boolean(nextContinuationToken);
   }
 
   return { listings, truncated, nextContinuationToken };
@@ -479,23 +563,26 @@ async function collectSingleSource(source, { env, maxRecords = 200, fetchImpl = 
   const cursor = await readKvCursor(env, source);
   if (source === 'detroit-dlba') {
     const out = await collectDetroitDlba({ maxRecords, offset: cursor?.offset || 0, fetchImpl });
-    await writeKvCursor(env, source, { offset: out.nextOffset });
-    return out;
+    return { ...out, nextCursor: { offset: out.nextOffset } };
   }
   if (source === 'mecklenburg-tax') {
     const out = await collectMecklenburgTax({ maxRecords, offset: cursor?.offset || 0, fetchImpl });
-    await writeKvCursor(env, source, { offset: out.nextOffset });
-    return out;
+    return { ...out, nextCursor: { offset: out.nextOffset } };
   }
   if (source === 'hud') {
-    const out = await collectHud({ maxRecords, offset: cursor?.offset || 0, fetchImpl });
-    await writeKvCursor(env, source, { offset: out.nextOffset });
-    return out;
+    const out = await collectHud({ maxRecords, offset: cursor?.offset || 0, env, fetchImpl });
+    return { ...out, nextCursor: { offset: out.nextOffset } };
   }
   if (source === 'servicelink') {
-    const out = await collectServiceLink({ maxRecords, continuationToken: cursor?.token || null, fetchImpl });
-    await writeKvCursor(env, source, { token: out.nextContinuationToken });
-    return out;
+    try {
+      const out = await collectServiceLink({ maxRecords, continuationToken: cursor?.token || null, fetchImpl });
+      return { ...out, nextCursor: { token: out.nextContinuationToken } };
+    } catch (err) {
+      if (err?.usedContinuationToken && err?.status >= 400 && err?.status < 500) {
+        await writeKvCursor(env, 'servicelink', { token: null });
+      }
+      throw err;
+    }
   }
   throw new Error(`Unsupported edge collector source: ${source}`);
 }
@@ -508,7 +595,8 @@ export async function runEdgeCollection({
   fetchImpl = fetch,
 } = {}) {
   const startedAt = Date.now();
-  const requested = source === 'all' ? EDGE_COLLECTOR_SOURCES : [String(source || '').trim().toLowerCase()];
+  const normalizedSource = String(source || 'all').trim().toLowerCase() || 'all';
+  const requested = normalizedSource === 'all' ? EDGE_COLLECTOR_SOURCES : [normalizedSource];
   for (const s of requested) {
     if (!EDGE_COLLECTOR_SOURCES.includes(s)) {
       return {
@@ -528,22 +616,51 @@ export async function runEdgeCollection({
     return { ok: false, status: 503, error: 'SCRAPER_ADMIN_TOKEN not configured on edge worker' };
   }
 
+  const opsStub = !dryRun && env?.OPS_AGENT && typeof env.OPS_AGENT.get === 'function'
+    ? env.OPS_AGENT.get(env.OPS_AGENT.idFromName('global'))
+    : null;
+
   let totalCollected = 0;
   let totalIngested = 0;
   let lastOriginStatus = null;
   const perSource = [];
 
   for (const src of requested) {
+    let collectedForSource = 0;
+    let ingestedForSource = 0;
     try {
       const collected = await collectSingleSource(src, { env, maxRecords, fetchImpl });
       const items = collected.listings || [];
+      collectedForSource = items.length;
       totalCollected += items.length;
-      let ingestedForSource = 0;
       let originStatus = 200;
 
       if (!dryRun && items.length > 0) {
         for (let i = 0; i < items.length; i += 250) {
+          if (opsStub) {
+            const gateRes = await opsStub.fetch('https://internal/vercel-budget/gate', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ kind: 'cron', pathname: '/api/scrapers/run' }),
+            });
+            if (!gateRes.ok) {
+              const gateJson = await gateRes.json().catch(() => ({}));
+              return {
+                ok: false,
+                status: gateRes.status || 503,
+                error: gateJson?.error || 'vercel_budget_cap_reached',
+                source: normalizedSource,
+                collected: totalCollected,
+                ingested: totalIngested,
+                originStatus: gateRes.status || 503,
+                durationMs: Date.now() - startedAt,
+                perSource,
+              };
+            }
+          }
+
           const chunk = items.slice(i, i + 250);
+          const reqStart = Date.now();
           const res = await fetchImpl(`${apiOrigin}/api/scrapers/run`, {
             method: 'POST',
             headers: {
@@ -555,15 +672,30 @@ export async function runEdgeCollection({
             body: JSON.stringify({ action: 'ingest-batch', source: src, listings: chunk }),
             signal: typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(25_000) : undefined,
           });
+          const wallMs = Date.now() - reqStart;
+          const cpuHeader = Number(res.headers?.get?.('x-vercel-cpu-ms'));
+          const cpuMs = Number.isFinite(cpuHeader) && cpuHeader >= 0 ? cpuHeader : wallMs;
+          if (opsStub) {
+            await opsStub.fetch('https://internal/vercel-budget/record', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ kind: 'cron', cpuMs, wallMs, status: res.status }),
+            }).catch(() => {});
+          }
           originStatus = res.status;
           lastOriginStatus = res.status;
           const body = await res.json().catch(() => ({}));
           if (!res.ok) {
             throw new Error(body?.error || `ingest-batch HTTP ${res.status}`);
           }
-          ingestedForSource += Number(body?.accepted) || 0;
+          const chunkAccepted = Number(body?.accepted) || 0;
+          ingestedForSource += chunkAccepted;
+          totalIngested += chunkAccepted;
         }
-        totalIngested += ingestedForSource;
+      }
+
+      if (!dryRun && collected.nextCursor) {
+        await writeKvCursor(env, src, collected.nextCursor);
       }
 
       perSource.push({
@@ -578,8 +710,8 @@ export async function runEdgeCollection({
       perSource.push({
         source: src,
         ok: false,
-        collected: 0,
-        ingested: 0,
+        collected: collectedForSource,
+        ingested: ingestedForSource,
         error: err instanceof Error ? err.message : String(err),
       });
     }
@@ -589,7 +721,7 @@ export async function runEdgeCollection({
   return {
     ok: !allFailed,
     status: allFailed ? 502 : 200,
-    source,
+    source: normalizedSource,
     collected: totalCollected,
     ingested: totalIngested,
     originStatus: lastOriginStatus,

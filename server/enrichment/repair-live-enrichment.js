@@ -211,7 +211,7 @@ async function repairLiveEnrichment(options = {}) {
 
   // Pass 1: NJ Cadastral Situs-Address Corroboration & Repair (rotating cursor avoids starvation past row 500)
   const { getDurableCache, setDurableCache } = require('./durable-cache');
-  const pass1Cursor = await getDurableCache('repair_enrichment_cursor', 'nj_pass1', { db: { pool } }).catch(() => null);
+  const pass1Cursor = await getDurableCache('repair_enrichment_cursor', 'nj_pass1', { pool }).catch(() => null);
   const pass1AfterId = typeof pass1Cursor?.afterId === 'string' && pass1Cursor.afterId ? pass1Cursor.afterId : '';
   const njQuery = await pool.query(`
     SELECT id, source_key AS "source", state, county, city, zip, address,
@@ -229,7 +229,7 @@ async function repairLiveEnrichment(options = {}) {
   `, pass1AfterId ? [pass1AfterId] : []);
   const njRows = Array.isArray(njQuery?.rows) ? njQuery.rows : [];
   const nextPass1AfterId = njRows.length >= 500 ? String(njRows[njRows.length - 1]?.id || '') : '';
-  void setDurableCache('repair_enrichment_cursor', 'nj_pass1', { afterId: nextPass1AfterId }, { db: { pool }, ttlMs: 24 * 3600 * 1000 }).catch(() => {});
+  await setDurableCache('repair_enrichment_cursor', 'nj_pass1', { afterId: nextPass1AfterId }, { pool, ttlMs: 24 * 3600 * 1000 }).catch(() => {});
   report.njScanned = njRows.length;
 
   const mismatchedNj = [];
