@@ -1199,3 +1199,28 @@ test('edge collectors respect OPS_AGENT budget gate, do not advance KV cursor on
   assert.equal(blockedRes.status, 503);
   assert.equal(blockedRes.error, 'vercel_budget_cap_reached');
 });
+
+test('scheduled() with EDGE_BACKUP_PG=1 on 45 3 * * * dispatches both prune and backup-pg', async () => {
+  const dispatched = [];
+  const env = {
+    EDGE_BACKUP_PG: '1',
+    SCRAPER_ADMIN_TOKEN: 'op-secret',
+    OPS_AGENT: {
+      idFromName: () => 'id-1',
+      get: () => ({
+        async fetch(req, init) {
+          const u = new URL(typeof req === 'string' ? req : req.url);
+          if (u.pathname === '/dispatch') {
+            const body = init?.body ? JSON.parse(init.body) : await req.json();
+            dispatched.push(body.action);
+          }
+          return Response.json({ ok: true });
+        },
+      }),
+    },
+  };
+  const ctx = createCtx();
+  await worker.scheduled({ cron: '45 3 * * *' }, env, ctx);
+  await ctx.flush();
+  assert.deepEqual(dispatched, ['prune', 'backup-pg']);
+});

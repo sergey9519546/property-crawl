@@ -131,3 +131,35 @@ test('createProviderStatusHandler resolves per-provider providerCaches with fall
   assert.equal(resPartial.body.providers.find((p) => p.id === 'panoramax').cache.total, 12);
   assert.equal(resPartial.body.providers.find((p) => p.id === 'mapillary').cache.total, 1);
 });
+
+test('lookupKartaView normalizes cdn.kartaview.org imagery and DEFAULT_PROVIDERS includes kartaview', async () => {
+  assert.ok(DEFAULT_PROVIDERS.some((p) => p.id === 'kartaview' && p.keyEnvVar === null));
+  const { lookupKartaView } = require('../server/media/kartaview');
+  const out = await lookupKartaView(
+    { lat: 42.3314, lng: -83.0458 },
+    {
+      fetchImpl: async () => new Response(JSON.stringify({
+        result: {
+          data: [
+            {
+              id: '648330',
+              status: 'active',
+              visibility: 'public',
+              lat: '42.3312',
+              lng: '-83.0458',
+              heading: '0',
+              sequenceId: '2008',
+              sequenceIndex: '950',
+              shotDate: '2026-02-19 15:28:18.000',
+              imageLthUrl: 'https://cdn.kartaview.org/pr:sharp/demo.jpeg',
+            },
+          ],
+        },
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } }),
+    },
+  );
+  assert.equal(out.ok, true);
+  assert.equal(out.provider, 'kartaview');
+  assert.equal(out.candidate.thumbUrl, 'https://cdn.kartaview.org/pr:sharp/demo.jpeg');
+  assert.equal(out.candidate.license.id, 'CC-BY-SA-4.0');
+});

@@ -8,6 +8,7 @@ ORIGIN_URL = "https://property-crawl-api.vercel.app"
 API_ORIGIN = "https://property-crawl-api.vercel.app"
 CRONS_PAUSED = "0"
 EDGE_NATIVE_COLLECT = "1"
+EDGE_BACKUP_PG = "1"
 
 [[r2_buckets]]
 binding = "VAULT"

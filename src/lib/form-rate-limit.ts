@@ -11,7 +11,7 @@ function prune(now: number) {
 
 /** Shared in-memory ceiling for unauthenticated marketing form posts. */
 export function checkFormRateLimit(
-  kind: "contact" | "newsletter" | "checkout" | "account-login" | "account-password" | "account-redeem" | "account-verify",
+  kind: "contact" | "newsletter" | "checkout" | "account-login" | "account-password" | "account-redeem" | "account-verify" | "telemetry-error",
   options: { maxPerWindow?: number; windowMs?: number; now?: number; key?: string } = {},
 ): FormRateDecision {
   const now = options.now ?? Date.now();

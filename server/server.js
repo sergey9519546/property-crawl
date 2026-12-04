@@ -148,7 +148,7 @@ function schedulePeriodicPgReconnect({
   return timer;
 }
 
-let lastHealthCache = { timestamp: 0, freshness: null, observationStore: null };
+let lastHealthCache = { timestamp: 0, freshness: null, observationStore: null, backupReceipt: null };
 const HEALTH_CACHE_TTL_MS = 120000;
 const HEALTH_ERROR_RETRY_MS = 10_000;
 
@@ -218,7 +218,15 @@ async function refreshHealthDiagnostics(options = {}) {
         ? obsRes
         : lastHealthCache.observationStore;
 
-      lastHealthCache = { timestamp: now, freshness: nextFreshness, observationStore: nextObs };
+      const backupReceipt = db.isPg && db.pool
+        ? await require('./enrichment/durable-cache').getDurableCache('pg_backup_status', 'latest', { pool: db.pool }).catch(() => null)
+        : null;
+      lastHealthCache = {
+        timestamp: now,
+        freshness: nextFreshness,
+        observationStore: nextObs,
+        backupReceipt: backupReceipt || lastHealthCache.backupReceipt,
+      };
       return lastHealthCache;
     } finally {
       healthProbeInFlight = null;
@@ -518,7 +526,13 @@ async function handleRequest(req, res) {
         })(),
         // Honest runtime mode — a Pool object is not a connection.
         dataMode: db.dataMode(),
-        snapshotEvidence: require('./scrapers/discovery-snapshots').evidenceStoreHealth(),
+        snapshotEvidence: (() => {
+          const base = require('./scrapers/discovery-snapshots').evidenceStoreHealth();
+          const b = lastHealthCache.backupReceipt;
+          return b && b.createdAt
+            ? { ...base, backupVerified: true, lastBackupAt: b.createdAt, lastBackupKey: b.key, lastBackupSha256: b.sha256 }
+            : base;
+        })(),
         documentVault: require('./storage/document-vault').vaultHealth(process.env),
         postgresConfigured: Boolean(process.env.DATABASE_URL),
         postgresReachable: db.postgresReachable === true,

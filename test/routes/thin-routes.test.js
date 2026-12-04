@@ -519,3 +519,31 @@ test('verify-docket: executes authenticated CourtListener v4 lookup and classifi
     dbModule.getListingById = originalGetById;
   }
 });
+
+test('auditDocketEvidence with ecfFallback=true matches US Courts CM/ECF RSS without leaking debtor PII', async () => {
+  const { auditDocketEvidence } = require('../../server/routes/verify-docket');
+  const rssXml = `<?xml version="1.0" encoding="ISO-8859-1"?>
+    <rss version="2.0"><channel><title>District of New Jersey</title>
+      <item>
+        <title>26-23580 Johnathan Testdebtor</title>
+        <link>https://ecf.njb.uscourts.gov/cgi-bin/DktRpt.pl?1150647</link>
+        <description>Type: bk Office: 2 Chapter: 13 [Voluntary Petition]</description>
+        <pubDate>Fri, 04 Dec 2026 06:39:17 GMT</pubDate>
+      </item>
+    </channel></rss>`;
+  const res = await auditDocketEvidence(
+    { id: 'nj-1', state: 'NJ', county: 'Essex', address: '123 Broad St', defendant: 'Johnathan Testdebtor' },
+    {
+      lookup: true,
+      ecfFallback: true,
+      env: {},
+      fetchImpl: async () => new Response(rssXml, { status: 200, headers: { 'Content-Type': 'application/rss+xml' } }),
+    },
+  );
+  assert.equal(res.docketSummary.lookupExecuted, true);
+  assert.equal(res.docketSummary.status, 'active_bankruptcy_docket');
+  assert.equal(res.docketSummary.activeBankruptcyStaySignal, true);
+  assert.equal(res.docketSummary.dockets[0].caseNumber, '26-23580');
+  assert.equal(res.docketSummary.dockets[0].chapter, '13');
+  assert.equal(JSON.stringify(res.docketSummary).includes('Testdebtor'), false);
+});

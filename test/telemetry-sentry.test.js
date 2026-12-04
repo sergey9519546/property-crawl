@@ -261,3 +261,33 @@ test('global-error.tsx, server/server.js, and .env.example wire and document Sen
   assert.match(envExample, /^\s*#\s*SENTRY_DSN=/m);
   assert.match(envExample, /^\s*#\s*NEXT_PUBLIC_SENTRY_DSN=/m);
 });
+
+test('browser/next telemetry captureException routes to EDGE_ERROR_SINK_URL when SENTRY_DSN is unset', async () => {
+  const { captureException: nextCapture } = require('../src/lib/telemetry/sentry.ts');
+  const prevSink = process.env.EDGE_ERROR_SINK_URL;
+  const prevSecret = process.env.EDGE_SHARED_SECRET;
+  const prevDsn = process.env.SENTRY_DSN;
+  const prevPubDsn = process.env.NEXT_PUBLIC_SENTRY_DSN;
+  delete process.env.SENTRY_DSN;
+  delete process.env.NEXT_PUBLIC_SENTRY_DSN;
+  process.env.EDGE_ERROR_SINK_URL = 'https://edge.example.com/edge/telemetry/error';
+  process.env.EDGE_SHARED_SECRET = 'edge-sec';
+  let captured = null;
+  try {
+    const res = await nextCapture(new Error('Boom https://x.com?token=secret123'), {
+      fetch: async (url, init) => {
+        captured = { url, headers: init.headers, body: JSON.parse(init.body) };
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      },
+    });
+    assert.equal(res.sent, true);
+    assert.equal(captured.url, 'https://edge.example.com/edge/telemetry/error');
+    assert.equal(captured.headers['x-edge-secret'], 'edge-sec');
+    assert.match(captured.body.message, /\[Filtered\]/);
+  } finally {
+    if (prevSink === undefined) delete process.env.EDGE_ERROR_SINK_URL; else process.env.EDGE_ERROR_SINK_URL = prevSink;
+    if (prevSecret === undefined) delete process.env.EDGE_SHARED_SECRET; else process.env.EDGE_SHARED_SECRET = prevSecret;
+    if (prevDsn === undefined) delete process.env.SENTRY_DSN; else process.env.SENTRY_DSN = prevDsn;
+    if (prevPubDsn === undefined) delete process.env.NEXT_PUBLIC_SENTRY_DSN; else process.env.NEXT_PUBLIC_SENTRY_DSN = prevPubDsn;
+  }
+});

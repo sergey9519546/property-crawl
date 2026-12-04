@@ -49,7 +49,7 @@ export default async function StatesPage() {
   return (
     <div className="min-h-screen bg-paper text-ink">
       <SiteHeader />
-      <main id="main-content" tabIndex={-1} className="mx-auto max-w-3xl px-6 pb-20 pt-28 outline-none sm:pt-32">
+      <main id="main-content" tabIndex={-1} className="mx-auto max-w-6xl px-6 pb-20 pt-28 outline-none sm:pt-32">
       <p className="inline-flex items-center gap-2 rounded-full border border-line bg-card px-3 py-1 text-label font-semibold uppercase tracking-[0.12em] text-ink-2">
         <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-signature ring-1 ring-ink/20" />
         {m.states.browseByState}

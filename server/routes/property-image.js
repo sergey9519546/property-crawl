@@ -5,6 +5,7 @@ const db = require('../db/client');
 const { inspectSourceRecordUrl } = require('../scrapers/source-policy');
 const { inspectPublisherPhoto } = require('../scrapers/media-policy');
 const { lookupPanoramax } = require('../media/panoramax');
+const { lookupKartaView } = require('../media/kartaview');
 const { lookupMapillary } = require('../media/mapillary');
 const { createProviderCache } = require('../media/provider-cache');
 const { isUsStateOrTerritoryCode } = require('../state-codes');
@@ -949,6 +950,11 @@ function createPropertyImageService(options = {}) {
     concurrency: env.AERIAL_PUBLIC_CONCURRENCY ?? 4,
     maxQueue: env.AERIAL_PUBLIC_MAX_QUEUE ?? 30,
   });
+  const kartaviewCache = options.kartaviewCache || createProviderCache({
+    ttlMs: env.KARTAVIEW_CACHE_TTL_MS,
+    maxEntries: env.KARTAVIEW_CACHE_MAX_ENTRIES,
+    now
+  });
   const panoramaxCache = options.panoramaxCache || createProviderCache({
     ttlMs: env.PANORAMAX_CACHE_TTL_MS,
     maxEntries: env.PANORAMAX_CACHE_MAX_ENTRIES,
@@ -1051,7 +1057,48 @@ function createPropertyImageService(options = {}) {
     };
   }
 
+  async function tryKartaViewFallback({ coordinates, env, fetchImpl, cache, primaryUnavailableReason = 'street_view_unavailable' }) {
+    let lookup;
+    try {
+      lookup = await lookupKartaView(coordinates, {
+        fetchImpl,
+        radiusMeters: clampInteger(env.KARTAVIEW_RADIUS_METERS, 1, 500, 150),
+        limit: clampInteger(env.KARTAVIEW_RESULT_LIMIT, 1, 10, 10),
+        timeoutMs: clampInteger(env.KARTAVIEW_TIMEOUT_MS, 500, 15_000, 8_000),
+        cache
+      });
+    } catch (_) {
+      return null;
+    }
+    const candidate = sanitizePrimaryCandidate(lookup?.candidate, (c) => ({ ...c, viewerUrl: c?.sourcePage || null }));
+    if (!candidate) return null;
+    return {
+      available: true,
+      provider: 'kartaview_fallback',
+      primaryProvider: 'Google Street View',
+      primaryUnavailableReason,
+      candidate,
+      panoramicMetadata: sanitizeAlternativeCandidates(lookup.panoramicMetadata, (c) => ({ ...c, viewerUrl: c?.sourcePage || null })),
+      directionalSequences: sanitizeAlternativeCandidates(lookup.directionalSequences, (c) => ({ ...c, viewerUrl: c?.sourcePage || null })),
+      reason: lookup.reason,
+      queriedRadiusMeters: lookup.queriedRadiusMeters,
+      exactPropertyVerified: false,
+      coordinateBasis: coordinates.basis,
+      coverage: 'community_alternative'
+    };
+  }
+
   async function tryMetadataFallbacks({ coordinates, primaryUnavailableReason }) {
+    if (env.PROPERTY_IMAGE_GOOGLE_KARTAVIEW_FALLBACK === '1') {
+      const fallback = await tryKartaViewFallback({
+        coordinates,
+        env,
+        fetchImpl,
+        cache: kartaviewCache,
+        primaryUnavailableReason,
+      });
+      if (fallback) return fallback;
+    }
     if (env.PROPERTY_IMAGE_GOOGLE_PANORAMAX_FALLBACK === '1') {
       const fallback = await tryPanoramaxFallback({
         coordinates,
@@ -1563,7 +1610,7 @@ function createPropertyImageService(options = {}) {
     }
   }
 
-  return { resolve, circuit, geocodingCircuit, limiter, gate, aerialPublicGate, aerialTileCache, panoramaInFlight, panoramaxCache, mapillaryCache };
+  return { resolve, circuit, geocodingCircuit, limiter, gate, aerialPublicGate, aerialTileCache, panoramaInFlight, panoramaxCache, mapillaryCache, kartaviewCache };
 }
 
 function writeResult(res, result) {

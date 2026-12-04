@@ -799,7 +799,7 @@ export default {
     // (0 0,12 * * * -> next-slice, 45 3 * * * -> prune, 15 4 * * * -> repair-enrichment, 41 5 * * * -> second-look + dispatch-digests).
     // Any other fire falls through to the default next-slice slice.
     const actions = cron === '45 3 * * *'
-      ? ['prune']
+      ? (String(env?.EDGE_BACKUP_PG || '').trim() === '1' ? ['prune', 'backup-pg'] : ['prune'])
       : (cron === '15 4 * * *' ? ['repair-enrichment'] : (cron === '41 5 * * *' ? ['second-look', 'dispatch-digests'] : ['next-slice']));
     const edgeSecret = String(env?.EDGE_SHARED_SECRET || '').trim();
     const task = (async () => {

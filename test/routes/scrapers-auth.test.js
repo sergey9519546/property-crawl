@@ -376,3 +376,55 @@ test('action=ingest-batch rejects INCONCLUSIVE_BLOCKED, non-array, >500 batch, a
   assert.equal(rejectJson?.accepted, 0);
   assert.equal(rejectJson?.rejected, 1);
 });
+
+test('action=backup-pg exports Postgres tables, gzips, computes SHA-256, and uploads snapshot + manifest to R2', async () => {
+  const { createScrapersHandler } = scrapersRoute;
+  const r2Puts = [];
+  const prevFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    r2Puts.push({ url: String(url), method: init.method, bodyLen: init.body?.length || 0 });
+    return new Response('', { status: 200 });
+  };
+  try {
+    const handler = createScrapersHandler({
+      env: {
+        SCRAPER_ADMIN_TOKEN: 'backup-secret',
+        R2_BUCKET: 'test-vault',
+        R2_ENDPOINT: 'https://r2.example.com',
+        R2_ACCESS_KEY_ID: 'key-id',
+        R2_SECRET_ACCESS_KEY: 'secret-key',
+      },
+      database: {
+        isPg: true,
+        pool: {
+          async query(sql) {
+            if (/INSERT INTO durable_kv_cache/i.test(sql)) return { rows: [] };
+            if (/FROM listings/i.test(sql)) return { rows: [{ id: 'l-1', state: 'NJ' }] };
+            return { rows: [] };
+          },
+        },
+      },
+    });
+    let status = 200;
+    let payload = null;
+    await handler(
+      {
+        method: 'POST',
+        url: '/api/scrapers/run',
+        headers: { authorization: 'Bearer backup-secret' },
+        body: { action: 'backup-pg' },
+      },
+      { status(c) { status = c; return this; }, json(p) { payload = p; } }
+    );
+    assert.equal(status, 200);
+    assert.equal(payload?.status, 'completed');
+    assert.equal(payload?.action, 'backup-pg');
+    assert.equal(payload?.totalRows, 1);
+    assert.match(payload?.sha256 || '', /^[a-f0-9]{64}$/);
+    assert.equal(r2Puts.length, 2);
+    assert.match(r2Puts[0].url, /\/snapshot\.json\.gz$/);
+    assert.match(r2Puts[1].url, /\/manifest\.json$/);
+  } finally {
+    globalThis.fetch = prevFetch;
+  }
+});

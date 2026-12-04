@@ -438,6 +438,50 @@ export async function captureException(error: unknown, options: CaptureOptions =
     const rawDsn = options.dsn !== undefined ? options.dsn : resolveSentryDsn();
     const parsed = parseSentryDsn(rawDsn);
     if (!parsed) {
+      if (options.dsn === undefined) {
+        const fetchImpl = options.fetch || globalThis.fetch;
+        if (typeof fetchImpl === "function") {
+          const eventId = generateEventId();
+          const errObj = error instanceof Error ? error : new Error(String(error ?? "Unknown error"));
+          const scrubbedPayload = scrubSensitiveData({
+            event_id: eventId,
+            message: errObj.message,
+            name: errObj.name,
+            stack: errObj.stack,
+            level: options.level || "error",
+            handled: options.handled !== false,
+            mechanismType: options.mechanismType || "generic",
+            tags: options.tags || {},
+            extra: options.extra || {},
+            timestamp: new Date().toISOString(),
+          });
+          if (typeof window !== "undefined") {
+            const resp = await fetchImpl("/api/telemetry/error", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(scrubbedPayload),
+              keepalive: true,
+            });
+            return { sent: Boolean(resp?.ok), eventId: resp?.ok ? eventId : null, status: resp?.status };
+          }
+          const env = typeof process !== "undefined" ? process.env : undefined;
+          const sinkUrl = String(env?.EDGE_ERROR_SINK_URL || (env?.PROPERTY_EDGE_URL ? `${env.PROPERTY_EDGE_URL.replace(/\/+$/, "")}/edge/telemetry/error` : "")).trim();
+          const edgeSecret = String(env?.EDGE_SHARED_SECRET || "").trim();
+          const token = String(env?.SCRAPER_ADMIN_TOKEN || env?.PROPERTY_OPERATOR_SECRET || "").trim();
+          if (sinkUrl && (edgeSecret || token)) {
+            const resp = await fetchImpl(sinkUrl, {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                ...(edgeSecret ? { "x-edge-secret": edgeSecret } : {}),
+                ...(token ? { Authorization: `Bearer ${token}` } : {}),
+              },
+              body: JSON.stringify(scrubbedPayload),
+            });
+            return { sent: Boolean(resp?.ok), eventId: resp?.ok ? eventId : null, status: resp?.status };
+          }
+        }
+      }
       return { sent: false, eventId: null, reason: "invalid_or_missing_dsn" };
     }
 

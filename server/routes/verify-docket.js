@@ -217,9 +217,43 @@ async function auditDocketEvidence(listing = null, options = {}) {
 
   if (lookupEnabled && (address || attachedCaseNumber)) {
     if (!options.courtlistenerClient && !apiKey) {
-      lookupExecuted = false;
-      lookupSkippedReason = 'courtlistener_api_key_required';
-      logs.push(`[${checkedAt.slice(11, 19)}] Live CourtListener v4 lookup skipped: COURTLISTENER_API_KEY is not configured.`);
+      const ecfEnabled = activeEnv?.USCOURTS_ECF_FALLBACK === '1' || options.ecfFallback === true;
+      if (ecfEnabled && state) {
+        try {
+          const { lookupUsCourtsBankruptcyDockets } = require('../enrichment/uscourts-ecf');
+          const ecf = await lookupUsCourtsBankruptcyDockets({
+            state,
+            caseNumber: attachedCaseNumber,
+            defendant: listing?.defendant,
+            address,
+            ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
+          });
+          lookupExecuted = true;
+          logs.push(`[${checkedAt.slice(11, 19)}] Checked US Courts CM/ECF RSS (${ecf.checkedCourts.join(', ') || 'none'}) for ${state}.`);
+          for (const candidate of ecf.candidates) {
+            const classified = classifyDocketCandidate(candidate, checkedAt);
+            if (classified) matchedDockets.push(classified);
+            if (candidate.sourceUrl && !officialEvidence.some((e) => e.url === candidate.sourceUrl)) {
+              officialEvidence.push({
+                label: `CM/ECF Bankruptcy Docket${candidate.caseNumber ? ` (${candidate.caseNumber})` : ''}`,
+                url: candidate.sourceUrl,
+                fetchedAt: candidate.observedAt || checkedAt,
+              });
+            }
+          }
+          if (!matchedDockets.length) {
+            logs.push(`[${checkedAt.slice(11, 19)}] 0 matching active CM/ECF RSS filings in ${state} recent window.`);
+          }
+        } catch (err) {
+          lookupExecuted = false;
+          lookupSkippedReason = 'uscourts_ecf_unavailable';
+          logs.push(`[${checkedAt.slice(11, 19)}] US Courts CM/ECF fallback error: ${cleanText(err?.message || 'error', 120)}`);
+        }
+      } else {
+        lookupExecuted = false;
+        lookupSkippedReason = 'courtlistener_api_key_required';
+        logs.push(`[${checkedAt.slice(11, 19)}] Live CourtListener v4 lookup skipped: COURTLISTENER_API_KEY is not configured.`);
+      }
     } else {
       lookupExecuted = true;
       const queryTerm = attachedCaseNumber

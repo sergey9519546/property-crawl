@@ -725,6 +725,31 @@ function createScrapersHandler(dependencies = {}) {
         }
       }
 
+      if (action === 'backup-pg') {
+        const startedAt = Date.now();
+        const database = resolveDatabase();
+        if (!database?.isPg || !database?.pool) {
+          return res.status(503).json({ error: 'PostgreSQL pool is required for backup-pg' });
+        }
+        try {
+          const { runPgBackupToR2 } = require('../db/r2-backup');
+          const manifest = await runPgBackupToR2({ pool: database.pool, env });
+          return res.json({
+            status: 'completed',
+            action: 'backup-pg',
+            ...manifest,
+            durationMs: Date.now() - startedAt,
+          });
+        } catch (err) {
+          return res.status(503).json({
+            status: 'failed',
+            action: 'backup-pg',
+            error: err?.message || 'PG->R2 backup failed',
+            durationMs: Date.now() - startedAt,
+          });
+        }
+      }
+
       if (action === 'ingest-batch') {
         const startedAt = Date.now();
         const source = typeof body.source === 'string' ? body.source.trim().toLowerCase() : '';
