@@ -16,7 +16,12 @@
  * 5. 50-State Statutory Redemption & Upset Bid periods (AL, MI, NJ, NC, etc.).
  */
 
-const { STATE_REDEMPTION_RULES, getRedemptionRule } = require('../ai/legal-rules');
+const {
+  isTaxSaleContext,
+  isJudicialForeclosureContext,
+  isNonJudicialTrusteeContext,
+  resolveStateStatutoryRedemption,
+} = require('./statutory-redemption');
 const { analyzeMunicipalViolations } = require('./municipal-liens');
 const {
   HOA_SUPER_PRIORITY_RULES,
@@ -174,20 +179,43 @@ function arbitrateTitleRisk(listing = {}, rawNoticeText = '') {
   const isPostForeclosureReo = listing.distressStage === 'reo'
     || (reoDispositionSources.has(sourceKey) && sourceKey !== 'irs')
     || (sourceKey === 'servicelink' && ['traditional', 'reo', 'hud reo', 'bank owned'].includes(programKey));
-  const redemptionRule = isPostForeclosureReo && !irsNoticeEval.hasFederalTaxLien
-    ? { days: 0, label: 'Post-foreclosure REO / direct disposition (former-owner foreclosure redemption extinguished)' }
-    : typeof getRedemptionRule === 'function' ? getRedemptionRule(state, {
-    hasFederalTaxLien: irsNoticeEval.hasFederalTaxLien,
-    noticeText: notice,
-    saleType: listing.saleType,
-  }) : ((STATE_REDEMPTION_RULES || {})[state] || { days: 0, label: 'Standard statutory confirmation' });
+  const redemptionResolved = isPostForeclosureReo && !irsNoticeEval.hasFederalTaxLien
+    ? {
+        stateRedemptionDays: 0,
+        stateRedemptionBasis: 'confirmed_zero',
+        redemptionWindowUnmodeled: false,
+        stateRedemptionLabel: 'Post-foreclosure REO / direct disposition (former-owner foreclosure redemption extinguished)',
+      }
+    : resolveStateStatutoryRedemption({
+        st: state,
+        isTaxSale: isTaxSaleContext(listing),
+        isJudicial: isJudicialForeclosureContext(listing),
+        isTrustee: isNonJudicialTrusteeContext(listing),
+        isHomestead: listing.isHomestead,
+        publishedRedemption: listing.redemptionDays,
+        suppressFederalReoStateRedemption: isPostForeclosureReo && !irsNoticeEval.hasFederalTaxLien,
+      }, { defaultAlabamaHomestead: true });
+  const OBJECTION_OR_UPSET_WINDOWS = {
+    NJ: { days: 10, label: 'NJ 10-day sheriff sale objection period (N.J. Ct. R. 4:65-5)' },
+    NC: { days: 10, label: 'NC 10-day upset bid window (N.C.G.S. § 45-21.27)' },
+  };
+  const lockupFallback = (!isPostForeclosureReo && !isTaxSaleContext(listing) && redemptionResolved.stateRedemptionDays === 0)
+    ? OBJECTION_OR_UPSET_WINDOWS[state] || null
+    : null;
+  const redemptionRule = {
+    days: lockupFallback ? lockupFallback.days : redemptionResolved.stateRedemptionDays,
+    label: lockupFallback ? lockupFallback.label : redemptionResolved.stateRedemptionLabel,
+    basis: lockupFallback ? 'objection_or_upset_window' : redemptionResolved.stateRedemptionBasis,
+    unmodeled: lockupFallback ? false : Boolean(redemptionResolved.redemptionWindowUnmodeled),
+  };
 
-  // 1. Evaluate 50-State HOA Super-Lien Priority
+  // 1. Evaluate 50-State HOA Super-Lien Priority (3rd-party auction investor, not 1st mortgagee)
   const hoaEval = evaluateHoaSuperLien({
     state,
     monthlyDues: listing.monthlyHoa ?? listing.hoaDues ?? listing.monthlyDues ?? null,
     originalMortgageDebt: listing.originalMortgageDebt ?? listing.mortgageDebt ?? null,
     isHoaForeclosing: partyType === 'HOA_ASSESSMENT',
+    isFirstMortgagee: false,
     foreclosingPartyType: partyType,
     noticeText: notice,
   });
@@ -286,7 +314,7 @@ function arbitrateTitleRisk(listing = {}, rawNoticeText = '') {
       firstMortgageSurvives = false;
       riskLevel = 'HIGH';
       canProceedWithBid = true;
-      warnings.push(hoaEval.warningDetails[0]);
+      warnings.push(...(Array.isArray(hoaEval.warningDetails) ? hoaEval.warningDetails : []));
     } else if (hoaEval.isSuperPriorityState) {
       firstMortgageSurvives = true;
       riskLevel = 'HIGH';
@@ -431,6 +459,8 @@ function arbitrateTitleRisk(listing = {}, rawNoticeText = '') {
       statutoryCapMonths: hoaEval.statutoryCapMonths,
       statute: hoaEval.statute,
       safeHarborApplicable: hoaEval.safeHarborApplicable,
+      thirdPartySafeHarborInapplicable: Boolean(hoaEval.thirdPartySafeHarborInapplicable),
+      safeHarborScope: hoaEval.safeHarborScope || null,
       statutoryDollarCap: hoaEval.statutoryDollarCap,
       seniorMortgageExtinguished: hoaEval.seniorMortgageExtinguished,
       riskRating: hoaEval.riskRating,

@@ -33,6 +33,23 @@ const LONG_TTL_CACHE_PATHS = new Set([
 ]);
 const AGGRESSIVE_CRAWLER_RE =
   /(?:Bytespider|CCBot|MJ12bot|DotBot|PetalBot|SemrushBot|AhrefsBot|BLEXBot|DataForSeoBot|Scrapy|MegaIndex)/i;
+const HIGH_CARDINALITY_KV_PATHS = new Set([
+  '/api/listings/map',
+  '/api/parcel-boundary',
+  '/api/federal-hazards',
+]);
+
+function buildKvCacheKey(url) {
+  if (!url || url.search.length > 256) return null;
+  if (HIGH_CARDINALITY_KV_PATHS.has(url.pathname) && url.search.length > 0) {
+    return null;
+  }
+  const params = Array.from(url.searchParams.entries()).sort((a, b) =>
+    a[0] === b[0] ? a[1].localeCompare(b[1]) : a[0].localeCompare(b[0])
+  );
+  const canonical = new URLSearchParams(params).toString();
+  return `edge_api:${url.pathname}${canonical ? `?${canonical}` : ''}`;
+}
 
 function getEdgeCacheControl(pathname, isPublicAerialImage) {
   if (isPublicAerialImage || LONG_TTL_CACHE_PATHS.has(pathname)) {
@@ -209,7 +226,23 @@ async function fetchUpstreamWithBudget(env, ctx, pathname, upstreamUrl, init, me
           ),
         };
       }
-    } catch {}
+    } catch (err) {
+      console.error(JSON.stringify({
+        event: 'edge_budget_gate_error',
+        pathname,
+        error: err instanceof Error ? err.message : String(err),
+      }));
+      if (env?.FAIL_CLOSED_BUDGET === '1') {
+        return {
+          ok: false,
+          response: jsonResponse(
+            { ok: false, error: 'vercel_budget_gate_unavailable' },
+            503,
+            { 'X-Vercel-Budget-Blocked': '1', 'Retry-After': '60' },
+          ),
+        };
+      }
+    }
   }
 
   const startedAt = Date.now();
@@ -261,7 +294,15 @@ export default {
       }
 
       if (url.pathname === '/mcp') {
-        return handleMcpRequest(request, env);
+        const ua = request.headers.get('user-agent') || '';
+        if (ua && AGGRESSIVE_CRAWLER_RE.test(ua)) {
+          return jsonResponse(
+            { ok: false, error: 'aggressive_crawler_blocked' },
+            403,
+            { 'X-Vercel-Budget-Blocked': '1' },
+          );
+        }
+        return handleMcpRequest(request, env, ctx);
       }
 
       if (url.pathname === '/agents/operations/status' || url.pathname === '/agents/email/status') {
@@ -590,9 +631,9 @@ export default {
         const bypassCache = !isRead || isWebSocket || hasAuthHeader || isNoStorePath || /\bno-(?:store|cache)\b/.test(reqCacheControl);
 
         if (!bypassCache && isCacheablePath) {
-          const cache = caches.default;
+          const cache = typeof caches !== 'undefined' && caches?.default ? caches.default : null;
           const cacheKey = new Request(url.toString(), { method: 'GET' });
-          const cached = await cache.match(cacheKey);
+          const cached = cache ? await cache.match(cacheKey) : null;
           if (cached) {
             const hitHeaders = new Headers(cached.headers);
             hitHeaders.delete('set-cookie');
@@ -600,7 +641,8 @@ export default {
             return buildProxyResponse(cached, request.method, hitHeaders, ctx, url.pathname);
           }
 
-          const kvKey = env.EDGE_CACHE && !isPublicAerialImage ? `edge_api:${url.pathname}${url.search}` : null;
+          const normalizedKvKey = env.EDGE_CACHE && !isPublicAerialImage ? buildKvCacheKey(url) : null;
+          const kvKey = normalizedKvKey;
           if (kvKey && typeof env.EDGE_CACHE.get === 'function') {
             try {
               const kvHit = await env.EDGE_CACHE.get(kvKey, { type: 'json' });
@@ -647,10 +689,10 @@ export default {
             cloned.headers.set('Cache-Control', getEdgeCacheControl(url.pathname, isPublicAerialImage));
             cloned.headers.set('X-Edge-Cache', 'MISS');
             if (request.method === 'HEAD') {
-              safeWaitUntil(ctx, cache.put(cacheKey, cloned), 'edge_cache_put_failed', url.pathname);
+              if (cache) safeWaitUntil(ctx, cache.put(cacheKey, cloned), 'edge_cache_put_failed', url.pathname);
               return new Response(null, { status: cloned.status, statusText: cloned.statusText, headers: cloned.headers });
             }
-            safeWaitUntil(ctx, cache.put(cacheKey, cloned.clone()), 'edge_cache_put_failed', url.pathname);
+            if (cache) safeWaitUntil(ctx, cache.put(cacheKey, cloned.clone()), 'edge_cache_put_failed', url.pathname);
             const contentType = cloned.headers.get('content-type') || '';
             if (kvKey && typeof env.EDGE_CACHE?.put === 'function' && contentType.toLowerCase().includes('application/json')) {
               const kvTtl = LONG_TTL_CACHE_PATHS.has(url.pathname) ? 3600 : 300;

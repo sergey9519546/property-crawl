@@ -23,7 +23,7 @@ export default async function AccountPage() {
     <WorkspaceSessionProvider>
       <div className="min-h-screen bg-paper text-ink">
         <SiteHeader />
-        <main id="main-content" tabIndex={-1} className="mx-auto flex min-h-[70vh] max-w-2xl flex-col justify-center px-6 py-16 outline-none">
+        <main id="main-content" tabIndex={-1} className="mx-auto flex min-h-[70vh] max-w-2xl flex-col justify-center px-6 pt-28 pb-16 sm:pt-32 outline-none">
           <p className="text-label font-bold uppercase tracking-[0.14em] text-ink-3">{m.accountUi.accountEyebrow}</p>
           <h1 className="mt-2 text-3xl font-bold tracking-tight text-ink">{m.accountUi.accountTitle}</h1>
           <div className="mt-6 rounded-card border border-line bg-card p-6 shadow-sm">
@@ -32,7 +32,7 @@ export default async function AccountPage() {
             </Suspense>
           </div>
         </main>
-        <SiteFooter />
+        <SiteFooter showNewsletter={false} />
       </div>
     </WorkspaceSessionProvider>
   );

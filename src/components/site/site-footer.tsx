@@ -66,7 +66,7 @@ function buildColumns(m: Messages): { title: string; links: { label: string; hre
   ];
 }
 
-export function SiteFooter() {
+export function SiteFooter({ showNewsletter = true }: { showNewsletter?: boolean }) {
   const { locale, messages, format } = useLocale();
   const columns = React.useMemo(() => buildColumns(messages), [messages]);
   const [email, setEmail] = React.useState("");
@@ -96,6 +96,7 @@ export function SiteFooter() {
 
   return (
     <footer id="resources" className="relative isolate overflow-hidden bg-paper">
+      {showNewsletter ? (
       <div id="contact" className="bg-line">
         <div className="mx-auto grid max-w-[1240px] gap-8 px-6 py-14 sm:px-8 lg:grid-cols-[minmax(0,1fr)_minmax(420px,0.8fr)] lg:items-center lg:gap-20 lg:py-16">
           <div className="max-w-[600px]">
@@ -146,6 +147,7 @@ export function SiteFooter() {
           </form>
         </div>
       </div>
+      ) : null}
 
       {/* Link columns */}
       <div className="mx-auto max-w-[1240px] px-6 pb-10 pt-16 sm:px-8 lg:pb-12 lg:pt-20">

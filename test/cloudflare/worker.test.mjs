@@ -918,6 +918,53 @@ test('Edge proxy never caches operator-token requests or upstream no-store respo
     const dlqCount = doCtx.db.prepare('SELECT COUNT(*) AS c FROM email_dlq WHERE id = ?').get('eml_r2_retry').c;
     assert.equal(queuedCount, 1, 'transient R2 read failure must keep notice queued for retry');
     assert.equal(dlqCount, 0, 'transient R2 read failure must not permanently DLQ the notice');
+
+    // Wave A: high-cardinality bbox queries must not write unbounded EDGE_CACHE KV keys
+    const mapRes = await worker.fetch(
+      new Request('https://edge.perfectproperty.bid/api/listings/map?bbox=-74.123,40.123,-73.123,41.123'),
+      env,
+      createCtx(),
+    );
+    assert.equal(mapRes.status, 200);
+    assert.equal(kvStore.size, 0, '/api/listings/map bbox query must not churn EDGE_CACHE KV writes');
+
+    // Wave A: /mcp must obey OPS_AGENT Vercel budget lock and block aggressive crawlers
+    const crawlerMcp = await worker.fetch(
+      new Request('https://edge.perfectproperty.bid/mcp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'User-Agent': 'AhrefsBot/7.0' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 8, method: 'tools/list' }),
+      }),
+      env,
+      createCtx(),
+    );
+    assert.equal(crawlerMcp.status, 403);
+
+    const blockedOpsEnv = {
+      ...env,
+      OPS_AGENT: createNamespace({
+        async fetch(req) {
+          if (new URL(req.url).pathname === '/vercel-budget/gate') {
+            return Response.json({ ok: false, error: 'vercel_budget_cap_reached' }, { status: 503 });
+          }
+          return Response.json({ ok: true });
+        },
+      }),
+    };
+    const callsBeforeMcpLock = upstreamCalls;
+    const lockedMcp = await worker.fetch(
+      new Request('https://edge.perfectproperty.bid/mcp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name: 'search_listings', arguments: { state: 'NJ' } } }),
+      }),
+      blockedOpsEnv,
+      createCtx(),
+    );
+    const lockedMcpJson = await lockedMcp.json();
+    assert.equal(upstreamCalls, callsBeforeMcpLock, '/mcp must not hit origin when OPS_AGENT budget gate blocks');
+    assert.equal(lockedMcpJson.result?.isError, true);
+    assert.equal(lockedMcpJson.result?.structuredContent?.error, 'vercel_budget_cap_reached');
   } finally {
     globalThis.fetch = prevFetch;
   }

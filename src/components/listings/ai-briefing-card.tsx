@@ -332,7 +332,7 @@ export function AiBriefingCard({ listingId }: { listingId: string }) {
                       <ChevronDown className="h-3.5 w-3.5 text-ink-3" aria-hidden />
                     )}
                   </button>
-                  {showAnalysis && (
+                  {(showAnalysis || !data.aiNarrative) && (
                     <div
                       id={analysisPanelId}
                       data-testid="ai-briefing-analysis-panel"

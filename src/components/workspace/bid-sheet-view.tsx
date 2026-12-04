@@ -147,11 +147,11 @@ export function BidSheetView() {
         if (current?.maxAllowableOffer === parsed) continue;
         writeUnderwriteScenario(targetId, { maxAllowableOffer: parsed });
         const saved = readUnderwriteScenario(targetId);
-        if (saved) void syncScenarioToDealFile(targetId, saved);
+        if (saved) void syncScenarioToDealFile(targetId, saved, { fetchImpl: session.memberTools ? undefined : null });
       }
     }, 350);
     return () => window.clearTimeout(timer);
-  }, [manualWalkAwayBids]);
+  }, [manualWalkAwayBids, session.memberTools]);
   const [availableCapitalInput, setAvailableCapitalInput] = React.useState<string>("");
   const [loading, setLoading] = React.useState<boolean>(true);
   const [loadError, setLoadError] = React.useState<string | null>(null);

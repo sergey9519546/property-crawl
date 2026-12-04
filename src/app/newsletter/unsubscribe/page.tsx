@@ -71,7 +71,7 @@ export default function UnsubscribePage() {
       </form>
       <Link href="/privacy" className="mt-6 text-sm font-semibold text-ink underline">{m.accountUi.privacyNoticeLink}</Link>
     </main>
-      <SiteFooter />
+      <SiteFooter showNewsletter={false} />
     </div>
   );
 }

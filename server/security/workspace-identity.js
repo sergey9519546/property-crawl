@@ -80,7 +80,8 @@ function resolveWatchlistIdentity(req, res, env = process.env) {
   const existing = watchlistDeviceIdFromCookie(req);
   if (existing) return `device:${existing}`;
   const id = `dev_${crypto.randomBytes(24).toString('base64url')}`;
-  res.setHeader('Set-Cookie', `pp_watchlist=${id}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000`);
+  const isSecure = process.env.NODE_ENV === 'production' || req.headers?.['x-forwarded-proto'] === 'https';
+  res.setHeader('Set-Cookie', `pp_watchlist=${id}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000${isSecure ? '; Secure' : ''}`);
   return `device:${id}`;
 }
 

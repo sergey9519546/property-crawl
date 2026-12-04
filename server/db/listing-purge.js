@@ -206,6 +206,7 @@ async function purgeStaleListings(db, options = {}) {
             FROM source_observations so2
            WHERE (so2.source_key = 'servicelink' AND so2.observed_at < NOW() - ($2::int * INTERVAL '1 day'))
               OR so2.observed_at < NOW() - ($1::int * INTERVAL '1 day')
+           ORDER BY so2.id ASC
            LIMIT $3
         )`,
         [observationRetentionDays, serviceLinkFreshWindowDays, obsBatchSize],
@@ -217,6 +218,7 @@ async function purgeStaleListings(db, options = {}) {
               FROM source_observations so
              WHERE (so.source_key = 'servicelink' AND so.observed_at < NOW() - ($2::int * INTERVAL '1 day'))
                 OR so.observed_at < NOW() - ($1::int * INTERVAL '1 day')
+             ORDER BY so.id ASC
              LIMIT $3
           )`,
         [observationRetentionDays, serviceLinkFreshWindowDays, obsBatchSize],
@@ -235,6 +237,7 @@ async function purgeStaleListings(db, options = {}) {
             FROM source_observations so2
            WHERE so2.listing_id IS NOT NULL
              AND NOT EXISTS (SELECT 1 FROM listings l WHERE l.id = so2.listing_id)
+           ORDER BY so2.id ASC
            LIMIT $1
         )`,
         [obsBatchSize],
@@ -246,6 +249,7 @@ async function purgeStaleListings(db, options = {}) {
               FROM source_observations so
              WHERE so.listing_id IS NOT NULL
                AND NOT EXISTS (SELECT 1 FROM listings l WHERE l.id = so.listing_id)
+             ORDER BY so.id ASC
              LIMIT $1
           )`,
         [obsBatchSize],

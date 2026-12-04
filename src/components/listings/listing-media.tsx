@@ -584,7 +584,7 @@ export function ListingMedia({ listingId, address, state, county, apn, propType,
                         <MapIcon className="h-3.5 w-3.5" aria-hidden /> {m.detailUi.mediaPropertyMap}
                       </button>
                     ) : null}
-                    {canMap && streetView.status === "unavailable" ? (
+                    {canMap ? (
                       <a
                         href={streetViewLaunchUrl(address, null, { lat, lng })}
                         target="_blank"

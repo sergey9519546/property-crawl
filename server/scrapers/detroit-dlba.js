@@ -186,6 +186,7 @@ class DetroitDlbaScraper extends BaseScraper {
     const url = new URL(this.queryUrl);
     url.searchParams.set('where', buildWhereClause());
     url.searchParams.set('outFields', '*');
+    url.searchParams.set('orderByFields', 'OBJECTID ASC');
     url.searchParams.set('resultOffset', String(Math.max(0, resultOffset)));
     url.searchParams.set('resultRecordCount', String(Math.max(1, resultRecordCount)));
     url.searchParams.set('f', 'json');
@@ -217,7 +218,9 @@ class DetroitDlbaScraper extends BaseScraper {
       const remaining = maxRecords - listings.length;
       const count = Math.min(pageSize, remaining);
       const url = this.buildQueryUrl({ resultOffset: offset, resultRecordCount: count });
-      const body = await this.requestText(url, { timeoutMs: this.timeoutMs });
+      const body = typeof this.executeWithRetry === 'function'
+        ? await this.executeWithRetry(() => this.requestText(url, { timeoutMs: this.timeoutMs }))
+        : await this.requestText(url, { timeoutMs: this.timeoutMs });
       const payload = JSON.parse(body);
 
       if (payload && payload.error) {
@@ -239,6 +242,11 @@ class DetroitDlbaScraper extends BaseScraper {
         seenIds.add(listing.id);
         listings.push(listing);
         if (listings.length >= maxRecords) break;
+      }
+
+      if (listings.length >= maxRecords && (payload?.exceededTransferLimit || features.length >= count)) {
+        truncated = true;
+        break;
       }
 
       if (features.length < count || !payload?.exceededTransferLimit) {

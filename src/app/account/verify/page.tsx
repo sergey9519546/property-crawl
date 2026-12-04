@@ -30,7 +30,7 @@ export default async function VerifyPage() {
             <Suspense fallback={null}><VerifySignIn /></Suspense>
           </div>
         </main>
-        <SiteFooter />
+        <SiteFooter showNewsletter={false} />
       </div>
     </WorkspaceSessionProvider>
   );

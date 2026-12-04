@@ -22,6 +22,7 @@ const NOT_NOMINAL_BID_DEALSCORE_SQL = notNominalBidSql({
 const LISTING_SELECT = `
   id,
   source_key AS "source",
+  parcel_key AS "parcelKey",
   state, county, city, zip, address,
   latitude::float8   AS "lat",
   longitude::float8  AS "lng",
@@ -82,6 +83,7 @@ const LISTING_SELECT = `
 const SUMMARY_LISTING_SELECT = `
   id,
   source_key AS "source",
+  parcel_key AS "parcelKey",
   state, county, city, zip, address,
   latitude::float8   AS "lat",
   longitude::float8  AS "lng",
@@ -114,6 +116,7 @@ const SUMMARY_LISTING_SELECT = `
   source_observed_at::text AS "sourceObservedAt",
   fetched_at::text     AS "fetchedAt",
   status,
+  parcel_key AS "parcelKey",
   triage_priority::int AS "triagePriority",
   triage_priority_refreshed_at::text AS "triagePriorityRefreshedAt",
   catch_summary        AS "catchSummary"

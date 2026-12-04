@@ -98,8 +98,17 @@ function applyForwardedClientIp(req, env = process.env) {
     const rawEdgeSecret = req.headers['x-edge-secret'];
     const presentedSecret = (Array.isArray(rawEdgeSecret) ? rawEdgeSecret[0] : String(rawEdgeSecret || '')).trim();
     if (!edgeSecretsMatch(presentedSecret, expectedSecret)) return false;
+  } else if (String(env?.NODE_ENV || '').trim().toLowerCase() === 'production') {
+    return false;
   }
-  req.headers['x-forwarded-for'] = clientIp;
+  const existingXff = String(req.headers['x-forwarded-for'] || '')
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean);
+  const trailingProxyHops = trustedProxyCount > 1
+    ? existingXff.slice(-(trustedProxyCount - 1))
+    : [];
+  req.headers['x-forwarded-for'] = [clientIp, ...trailingProxyHops].join(', ');
   return true;
 }
 

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import type { Listing } from "@/data/listings";
 import { restoreChecklistStatuses } from "@/lib/evidence";
 import { useWorkspaceSession } from "@/components/workspace/workspace-shell";
@@ -337,9 +338,10 @@ export function DueDiligenceChecklist({ listing, className = "" }: DueDiligenceC
   const flaggedCount = Object.values(itemStatuses).filter((s) => s === "flagged").length;
   const pendingCount = Object.values(itemStatuses).filter((s) => s === "pending").length;
 
+  const router = useRouter();
   const syncBinderToCase = async () => {
     if (!session.memberTools) {
-      session.requestUnlock();
+      router.push(session.member ? "/pricing" : "/sign-in");
       return;
     }
     setCaseSyncBusy(true);

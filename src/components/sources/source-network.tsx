@@ -59,10 +59,14 @@ import {
 } from "lucide-react";
 import { useWorkspaceSession } from "@/components/workspace/workspace-shell";
 import { useLocale } from "@/components/i18n/locale-provider";
+import { interpolate } from "@/lib/i18n/translator";
+import { pageWindow } from "@/lib/pagination";
 import {
   SourceAtlas,
   type SourceAtlasData,
 } from "@/components/sources/source-atlas";
+
+const SOURCE_NETWORK_PAGE_SIZE = 24;
 
 type SourceRunCoverage = {
   scope?: unknown;
@@ -546,6 +550,7 @@ export function SourceNetwork() {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("all");
   const [role, setRole] = useState("all");
+  const [page, setPage] = useState(1);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showImport, setShowImport] = useState(false);
   const [sourceUrl, setSourceUrl] = useState("");
@@ -853,6 +858,15 @@ export function SourceNetwork() {
     [data, query, category, role],
   );
   const selected = data?.sources.find((source) => source.id === selectedId);
+  const sourcePage = pageWindow(sources, page, SOURCE_NETWORK_PAGE_SIZE);
+
+  useEffect(() => {
+    setPage(1);
+  }, [query, category, role]);
+
+  useEffect(() => {
+    if (page !== sourcePage.page) setPage(sourcePage.page);
+  }, [page, sourcePage.page]);
 
   function openSource(source: Source) {
     setSelectedId(source.id);
@@ -1507,7 +1521,7 @@ export function SourceNetwork() {
               )}
               <div className={selected || customMode ? "grid min-w-0 items-start gap-6 xl:grid-cols-[1fr_420px]" : "min-w-0"}>
                 <div className={selected || customMode ? "grid min-w-0 gap-3 sm:grid-cols-2" : "grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-3"}>
-                {sources.map((source) => {
+                {sourcePage.items.map((source) => {
                   const exactScope = coverageScopeDetails(source.coverage);
                   const status = sourceStatus(source);
                   const problem = collectionProblem(source);
@@ -1949,6 +1963,33 @@ export function SourceNetwork() {
                 </aside>
               )}
               </div>
+              {sources.length > SOURCE_NETWORK_PAGE_SIZE && (
+                <nav
+                  aria-label={interpolate(m.listingsUi.pageNumber, { page: sourcePage.page })}
+                  className="mt-6 flex items-center justify-between gap-3 rounded-card border border-line bg-card p-3"
+                  data-testid="source-pagination"
+                >
+                  <button
+                    type="button"
+                    disabled={sourcePage.page === 1}
+                    onClick={() => setPage(sourcePage.page - 1)}
+                    className="inline-flex min-h-11 items-center rounded-control border border-line-strong px-4 text-sm font-semibold disabled:opacity-40"
+                  >
+                    {m.listingsUi.previousBtn}
+                  </button>
+                  <span aria-live="polite" className="text-sm text-ink-2">
+                    {interpolate(m.listingsUi.pageNumber, { page: sourcePage.page })} / {sourcePage.pageCount}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={sourcePage.page === sourcePage.pageCount}
+                    onClick={() => setPage(sourcePage.page + 1)}
+                    className="inline-flex min-h-11 items-center rounded-control border border-line-strong px-4 text-sm font-semibold disabled:opacity-40"
+                  >
+                    {m.listingsUi.nextBtn}
+                  </button>
+                </nav>
+              )}
             </>
           )}
         </section>

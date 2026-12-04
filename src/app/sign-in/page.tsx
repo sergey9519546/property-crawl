@@ -26,27 +26,29 @@ export default async function SignInPage() {
     <WorkspaceSessionProvider>
       <div className="min-h-screen bg-paper text-ink">
         <SiteHeader />
-        <main id="main-content" tabIndex={-1} className="mx-auto flex min-h-[70vh] max-w-2xl flex-col justify-center px-6 py-16 outline-none">
+        <main id="main-content" tabIndex={-1} className="mx-auto flex min-h-[70vh] max-w-2xl flex-col justify-center px-6 pt-28 pb-16 sm:pt-32 outline-none">
       <p className="text-label font-bold uppercase tracking-[0.14em] text-ink-3">{m.signIn.accessEyebrow}</p>
       <h1 className="mt-2 text-3xl font-bold tracking-tight text-ink">{m.signIn.title}</h1>
       <div className="mt-6 rounded-card border border-line bg-card p-6 shadow-sm">
         <p className="mb-4 text-sm leading-6 text-ink-3">{m.signIn.memberSubtitle}</p>
         <MemberSignInForm />
       </div>
-      <h2 className="mt-12 text-2xl font-bold tracking-tight text-ink">{m.signIn.staffHeading}</h2>
-      <div className="mt-4 space-y-4 rounded-card border border-line bg-card p-6 text-sm leading-6 text-ink-3 shadow-sm">
-        <p>
-          Internal collection, source administration, and document-review tools use a <strong className="text-ink">shared staff operator key</strong>.
-        </p>
-        <p className="flex items-start gap-2 rounded-control border border-line-strong bg-paper p-3 text-ink-2">
-          <KeyRound className="mt-0.5 h-4 w-4 shrink-0" />
-          <span>
-            Public listing search does not require sign-in.
-            Lost operator keys cannot be recovered from the client — rotate on the server and redistribute.
-          </span>
-        </p>
-      </div>
-      <OperatorUnlockForm />
+      <details className="mt-10 rounded-card border border-line bg-card/60 p-4">
+        <summary className="cursor-pointer text-sm font-semibold text-ink-2">{m.signIn.staffHeading}</summary>
+        <div className="mt-4 space-y-4 text-sm leading-6 text-ink-3">
+          <p>
+            Internal collection, source administration, and document-review tools use a <strong className="text-ink">shared staff operator key</strong>.
+          </p>
+          <p className="flex items-start gap-2 rounded-control border border-line-strong bg-paper p-3 text-ink-2">
+            <KeyRound className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>
+              Public listing search does not require sign-in.
+              Lost operator keys cannot be recovered from the client — rotate on the server and redistribute.
+            </span>
+          </p>
+          <OperatorUnlockForm />
+        </div>
+      </details>
       <div className="mt-6 flex flex-wrap gap-3">
         <Link href="/listings" className="inline-flex h-12 items-center rounded-control bg-ink px-5 text-sm font-semibold text-white hover:bg-ink-2">
           {m.signIn.continueListings}
@@ -56,7 +58,7 @@ export default async function SignInPage() {
         </Link>
       </div>
     </main>
-        <SiteFooter />
+        <SiteFooter showNewsletter={false} />
       </div>
     </WorkspaceSessionProvider>
   );

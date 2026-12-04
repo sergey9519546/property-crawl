@@ -42,37 +42,47 @@ const FINE_PRINT_PATTERNS = [
 ];
 
 function extractFinePrintObservations(listing) {
-  const raw = listing?.raw && typeof listing.raw === 'object' ? listing.raw : {};
-  const candidates = [
+  const rawObj = listing?.raw && typeof listing.raw === 'object' ? listing.raw : {};
+  const rawText = typeof listing?.raw === 'string' ? listing.raw : null;
+  const trustedCandidates = [
     listing?.noticeText,
-    raw.noticeText,
-    raw.remarks,
-    raw.description,
-    raw.legalDescription,
-    raw.terms,
-    raw.attorneyNotes,
+    rawObj.noticeText,
+    rawObj.remarks,
+    rawObj.description,
+    rawObj.legalDescription,
+    rawObj.terms,
+    rawObj.attorneyNotes,
   ];
-  const segments = [];
-  const seen = new Set();
-  for (const val of candidates) {
-    if (!hasValue(val)) continue;
-    const normalized = String(val).replace(/\s+/g, ' ').trim();
-    if (!normalized || seen.has(normalized)) continue;
-    seen.add(normalized);
-    segments.push(normalized);
-  }
-  if (segments.length === 0) {
+  const clauseCandidates = rawText ? [...trustedCandidates, rawText] : trustedCandidates;
+  const collectUnique = (list) => {
+    const out = [];
+    const seen = new Set();
+    for (const val of list) {
+      if (!hasValue(val)) continue;
+      const normalized = String(val).replace(/\s+/g, ' ').trim();
+      if (!normalized || seen.has(normalized)) continue;
+      seen.add(normalized);
+      out.push(normalized);
+    }
+    return out;
+  };
+  const clauseSegments = collectUnique(clauseCandidates);
+  if (clauseSegments.length === 0) {
     return { hasText: false, clauses: [], excerpt: null };
   }
-  const combined = segments.join(' | ');
+  const combinedForClauses = clauseSegments.join(' | ');
   const clauses = FINE_PRINT_PATTERNS
-    .filter((entry) => entry.pattern.test(combined))
+    .filter((entry) => entry.pattern.test(combinedForClauses))
     .map((entry) => ({ key: entry.key, label: entry.label }));
-  const truncated = combined.length > 400 ? `${combined.slice(0, 397)}...` : combined;
+  const excerptSegments = collectUnique(trustedCandidates);
+  const combinedExcerpt = excerptSegments.join(' | ');
+  const truncated = combinedExcerpt
+    ? (combinedExcerpt.length > 400 ? `${combinedExcerpt.slice(0, 397)}...` : combinedExcerpt)
+    : null;
   return {
     hasText: true,
     clauses,
-    excerpt: safeText(truncated),
+    excerpt: truncated ? safeText(truncated) : null,
   };
 }
 
@@ -106,8 +116,7 @@ function buildEvidenceSummary(listing) {
   const judgment = amount(listing.judgment);
   if (judgment) addObserved(observed, 'Judgment-amount field', judgment);
   addObserved(observed, 'Status field', listing.status);
-  addObserved(observed, 'Source-observed timestamp', listing.sourceObservedAt);
-  addObserved(observed, 'Fetched timestamp', listing.fetchedAt);
+  // Keep volatile collection timestamps out of buildEvidenceSummary so SHA-256 ai_cache keys stay stable across unchanged scrapes.
 
   addObserved(observed, 'Source property ID', provenance.propertyId);
   addObserved(observed, 'Source sheriff number', provenance.sheriffNumber);
@@ -573,6 +582,21 @@ async function handleEnrich(req, res, deps = {}) {
       costUsd: 0,
       verified: false,
     });
+  }
+
+  const forceRefresh = Boolean(req.body?.forceRefresh);
+  if (!forceRefresh) {
+    const cachedHit = await readCachedNarrative(listing, { db: targetDb, env });
+    if (cachedHit?.narrative) {
+      return res.json({
+        analysis,
+        aiNarrative: cachedHit.narrative,
+        cached: true,
+        model: cachedHit.model || SUMMARY_MODEL,
+        costUsd: 0,
+        verified: Boolean(cachedHit.verified),
+      });
+    }
   }
 
   const rawOidc = req.headers?.['x-vercel-oidc-token'];

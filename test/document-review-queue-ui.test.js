@@ -73,6 +73,7 @@ function loadTs(relative) {
 }
 
 const { DocumentReviewQueue } = loadTs('src/components/documents/document-review-queue.tsx');
+const { pageWindow } = loadTs('src/lib/pagination.ts');
 const queueRender = () => renderToStaticMarkup(React.createElement(DocumentReviewQueue));
 
 const APPROVE_BUTTON = /data-action="approve"/;
@@ -153,4 +154,35 @@ test('workspace shell nav exposes the Reviews entry pointing at the queue', () =
   assert.match(source, /aria-label=\{messages\.workspace\.navAria\}/);
   assert.match(source, /overflow-x-auto/, 'the nav must remain scrollable rather than clipped');
   assert.match(source, /shrink-0/, 'nav links must not compress below their content width');
+});
+
+test('pageWindow returns bounded slices and clamps invalid pages', () => {
+  const items = Array.from({ length: 60 }, (_, index) => index + 1);
+  const second = pageWindow(items, 2, 25);
+  assert.equal(second.page, 2);
+  assert.equal(second.pageCount, 3);
+  assert.equal(second.start, 25);
+  assert.equal(second.end, 50);
+  assert.deepEqual(second.items, Array.from({ length: 25 }, (_, index) => index + 26));
+
+  const clamped = pageWindow(items, 99, 25);
+  assert.equal(clamped.page, 3);
+  assert.deepEqual(clamped.items, [51, 52, 53, 54, 55, 56, 57, 58, 59, 60]);
+  assert.equal(pageWindow(items, -4, 25).page, 1);
+  assert.equal(pageWindow(items, Number.NaN, 25).page, 1);
+});
+
+test('pageWindow keeps an empty collection on one stable page', () => {
+  const empty = pageWindow([], 8, 25);
+  assert.deepEqual(empty, { items: [], page: 1, pageCount: 1, start: 0, end: 0 });
+});
+
+test('DocumentReviewQueue uses bounded pages for both card and split review modes', () => {
+  const source = fs.readFileSync(path.resolve(__dirname, '..', 'src/components/documents/document-review-queue.tsx'), 'utf8');
+  assert.match(source, /DOCUMENT_REVIEW_PAGE_SIZE = 25/);
+  assert.match(source, /pageWindow\(data\?\.reviews \?\? \[\], page, DOCUMENT_REVIEW_PAGE_SIZE\)/);
+  assert.match(source, /items=\{reviewPage\.items\.map/);
+  assert.match(source, /\{reviewPage\.items\.map\(\(entry\) =>/);
+  assert.match(source, /data-testid="review-pagination"/);
+  assert.doesNotMatch(source, /items=\{data\.reviews\.map/);
 });

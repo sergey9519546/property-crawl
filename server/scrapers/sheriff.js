@@ -102,6 +102,7 @@ const DEFAULT_TX_COUNTIES = Object.freeze(
       url: info.taxOfficeUrl,
       precincts: info.precincts,
       defaultCity: info.defaultCity,
+      scrapeEnabled: info.scrapeEnabled !== false,
     });
   })
 );
@@ -121,6 +122,7 @@ function normalizeCountyInput(county) {
         url: info.taxOfficeUrl,
         precincts: info.precincts,
         defaultCity: info.defaultCity,
+      scrapeEnabled: info.scrapeEnabled !== false,
       };
     }
     return { name: county.trim(), state: 'OH' };
@@ -259,14 +261,16 @@ class SheriffSaleScraper extends BaseScraper {
     const deadlineAt = Number(options?.deadlineAt) || 0;
     const isSliceMode = Boolean(options?.slice);
     return this.executeWithRetry(async () => {
-      const totalCounties = this.counties.length;
+      const activePool = this.counties.filter((c) => c?.scrapeEnabled !== false);
+      const rotationPool = activePool.length > 0 ? activePool : this.counties;
+      const totalCounties = rotationPool.length;
       const startOffset = totalCounties > 0 ? (this.countyRotationOffset % totalCounties) : 0;
       const sliceCount = Math.min(this.maxCounties, totalCounties);
-      let baseSlice = this.counties;
+      let baseSlice = rotationPool;
       if (sliceCount < totalCounties) {
         baseSlice = [];
         for (let i = 0; i < sliceCount; i++) {
-          baseSlice.push(this.counties[(startOffset + i) % totalCounties]);
+          baseSlice.push(rotationPool[(startOffset + i) % totalCounties]);
         }
       }
       const partialSweep = totalCounties > sliceCount;
@@ -280,8 +284,8 @@ class SheriffSaleScraper extends BaseScraper {
       const countyPortalKey = (c) => `${String(c?.state || '').toUpperCase()}:${String(c?.name || '').toLowerCase()}`;
       const sliceCountyKeys = new Set(baseSlice.map(countyPortalKey));
       const targetCounties = partialSweep
-        ? this.counties.filter((c) => sliceCountyKeys.has(countyPortalKey(c)))
-        : this.counties;
+        ? rotationPool.filter((c) => sliceCountyKeys.has(countyPortalKey(c)))
+        : rotationPool;
 
       const report = createRunReport('sheriff', {
         platform: 'realauction-ohio',

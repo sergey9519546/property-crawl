@@ -137,7 +137,7 @@ function normalizePlatformKey(platformOrSource, options = {}) {
   if (/bid4assets/i.test(text)) return 'bid4assets';
   if (/realauction/i.test(text)) return 'realauction';
   if (/servicelink/i.test(text)) return 'servicelink';
-  if (/civilview/i.test(text) || state === 'NJ') return 'civilview';
+  if ((/civilview/i.test(text) && state !== 'PA') || state === 'NJ') return 'civilview';
   if (/texas/i.test(text) || state === 'TX' || /tx_tax|texas_tax/i.test(text)) return 'texas_tax';
 
   return 'generic_sheriff';

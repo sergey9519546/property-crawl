@@ -4,7 +4,20 @@ import { rateLimitKey } from "@/lib/client-ip";
 
 const responseHeaders = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
 
+function isSameOriginMutation(request: Request): boolean {
+  const origin = request.headers.get("origin");
+  if (!origin) return true;
+  try {
+    return new URL(origin).origin === new URL(request.url).origin;
+  } catch {
+    return false;
+  }
+}
+
 export async function POST(request: Request) {
+  if (!isSameOriginMutation(request)) {
+    return Response.json({ error: "Cross-origin form submission rejected" }, { status: 403, headers: responseHeaders });
+  }
   if (Number(request.headers.get("content-length")) > 8192) {
     return Response.json({ error: "Request body too large" }, { status: 413, headers: responseHeaders });
   }

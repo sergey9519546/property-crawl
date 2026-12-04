@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Check, ExternalLink } from "lucide-react";
 import { findGaps, type GapListing } from "@/lib/evidence";
 import { useWorkspaceSession } from "@/components/workspace/workspace-shell";
@@ -45,13 +46,14 @@ export function GapLedger({ listing, className = "" }: { listing: GapListing; cl
   const gaps = findGaps(listing);
   const [ticks, toggle] = useTicks(listing.id);
   const done = gaps.filter((g) => ticks[g.key]).length;
+  const router = useRouter();
   const session = useWorkspaceSession();
   const [linkedCaseId, setLinkedCaseId] = React.useState<string | null>(null);
   const [syncBusy, setSyncBusy] = React.useState(false);
   const [syncNotice, setSyncNotice] = React.useState<string | null>(null);
 
   React.useEffect(() => {
-    if (!session.authenticated || !listing.id) {
+    if (!session.memberTools || !listing.id) {
       setLinkedCaseId(null);
       return;
     }
@@ -70,11 +72,11 @@ export function GapLedger({ listing, className = "" }: { listing: GapListing; cl
     return () => {
       cancelled = true;
     };
-  }, [session.authenticated, listing.id]);
+  }, [session.memberTools, listing.id]);
 
   async function syncToWorkspaceCase() {
-    if (!session.authenticated) {
-      session.requestUnlock();
+    if (!session.memberTools) {
+      router.push(session.member ? "/pricing" : "/sign-in");
       return;
     }
     setSyncBusy(true);

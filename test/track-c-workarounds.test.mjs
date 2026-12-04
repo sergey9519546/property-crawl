@@ -268,7 +268,7 @@ test('Piece 3: Discord/Slack webhook payload formatting and signed Atom RSS hunt
 test('Piece 4: ListingMedia exposes 1-click Street View deep link in fallback branches', () => {
   const mediaSrc = fs.readFileSync(path.join(ROOT, 'src/components/listings/listing-media.tsx'), 'utf8');
   assert.equal(mediaSrc.includes('streetViewLaunchUrl(address, null, { lat, lng })'), true);
-  assert.equal(mediaSrc.includes('canMap && streetView.status === "unavailable"'), true);
+  assert.equal(mediaSrc.includes('href={streetViewLaunchUrl(address, null, { lat, lng })}'), true);
   assert.equal(mediaSrc.includes('streetView.status === "unavailable" || canMap'), true);
 });
 

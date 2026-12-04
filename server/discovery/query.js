@@ -970,17 +970,21 @@ function pgSort(f, options = {}) {
   const terminalSql = accel
     ? "discovery_terminal"
     : NON_ACCEL_TERMINAL_SQL;
-  if (f.sort === "triage")
+  if (f.sort === "triage") {
+    const photoBoostSql = accel
+      ? " + (CASE WHEN (coalesce(array_length(images, 1), 0) > 0 OR nullif(photo_url, '') IS NOT NULL) THEN 2e6 ELSE 0 END)"
+      : "";
     return {
       expr: `((CASE `
         + `WHEN ${terminalSql} THEN -1e14::float8 `
         + "WHEN sale_date IS NOT NULL AND sale_date < CURRENT_DATE AND triage_priority IS NOT NULL THEN -1e11::float8 + (triage_priority * 1e3) "
         + "WHEN sale_date IS NOT NULL AND sale_date < CURRENT_DATE THEN -1e12::float8 "
-        + "WHEN triage_priority IS NOT NULL THEN (triage_priority * 1e8) + (CASE WHEN sale_date >= CURRENT_DATE THEN 1e6 - LEAST(1e6, GREATEST(0, (sale_date - CURRENT_DATE))) ELSE 0 END) "
-        + "WHEN sale_date >= CURRENT_DATE THEN 1e6 - LEAST(1e6, GREATEST(0, (sale_date - CURRENT_DATE))) "
+        + `WHEN triage_priority IS NOT NULL THEN (triage_priority * 1e8)${photoBoostSql} + (CASE WHEN sale_date >= CURRENT_DATE THEN 1e6 - LEAST(1e6, GREATEST(0, (sale_date - CURRENT_DATE))) ELSE 0 END) `
+        + `WHEN sale_date >= CURRENT_DATE THEN (1e6 - LEAST(1e6, GREATEST(0, (sale_date - CURRENT_DATE))))${photoBoostSql} `
         + "ELSE -1 END)" + stateBoostSql + ")",
       dir: sortDirection("triage"),
     };
+  }
   if (f.sort === "score" || f.sort === "opportunity") {
     const actionTierSql = accel
       ? "discovery_action_tier"

@@ -151,7 +151,7 @@ test('statutory redemption periods match state statutes', () => {
   // Michigan 6-month redemption
   const miListing = arbitrateTitleRisk({ plaintiff: 'Bank', state: 'MI' });
   assert.equal(miListing.statutoryRedemption.days, 180);
-  assert.match(miListing.statutoryRedemption.label, /MCL 600\.3240/);
+  assert.match(miListing.statutoryRedemption.label, /MCL\s*(?:§\s*)?600\.3240/);
 
   // New Jersey 10-day objection period
   const njListing = arbitrateTitleRisk({ plaintiff: 'Bank', state: 'NJ' });

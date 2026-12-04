@@ -39,7 +39,7 @@ class CostTracker {
   static calculateCost(model, inputTokens, outputTokens) {
     const rate = Object.prototype.hasOwnProperty.call(MODEL_RATES, model)
       ? MODEL_RATES[model]
-      : MODEL_RATES['gpt-4o-mini'];
+      : (MODEL_RATES['gpt-4o'] || { input: 2.5, output: 10.0 });
     if (rate.input === 0 && rate.output === 0) return 0;
     const cost = (inputTokens / 1_000_000) * rate.input + (outputTokens / 1_000_000) * rate.output;
     return Number(cost.toFixed(6));
@@ -103,7 +103,7 @@ async function getRollingSpendUsdPg(pool, { windowHours = 24 } = {}) {
     );
     return Number(res.rows?.[0]?.total_usd) || 0;
   } catch {
-    return 0;
+    return null;
   }
 }
 
@@ -112,6 +112,7 @@ async function isOverBudgetDurable(pool, tracker, { windowHours = 24 } = {}) {
   const limit = Number(tracker?.budgetLimitUsd);
   if (!pool || !Number.isFinite(limit) || limit <= 0) return false;
   const rollingSpend = await getRollingSpendUsdPg(pool, { windowHours });
+  if (rollingSpend === null) return true;
   return rollingSpend >= limit;
 }
 

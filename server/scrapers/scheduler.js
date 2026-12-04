@@ -461,7 +461,7 @@ class IngestionScheduler {
     const startedMs = this.cycleStartedAt ? Date.parse(this.cycleStartedAt) : NaN;
     const staleThresholdMs = Math.max((effectiveTimeoutMs || DEFAULT_SCRAPER_TIMEOUT_MS) + 15_000, 60_000);
     const isServerlessSlice = Boolean(options.slice || process.env.VERCEL === '1' || process.env.NOW_REGION);
-    const sliceBudgetMs = Number.isFinite(effectiveTimeoutMs) && effectiveTimeoutMs > 0 ? Math.min(22_000, Math.max(8_000, effectiveTimeoutMs - 5_000)) : 22_000;
+    const sliceBudgetMs = Number.isFinite(effectiveTimeoutMs) && effectiveTimeoutMs > 0 ? Math.min(18_000, Math.max(5_000, effectiveTimeoutMs - 4_000)) : 18_000;
     const scrapeOptions = isServerlessSlice ? { deadlineAt: Date.now() + sliceBudgetMs, slice: true } : undefined;
     if (this.isRunning && Number.isFinite(startedMs) && Date.now() - startedMs > staleThresholdMs) {
       console.warn('[Scheduler] Clearing stale in-progress lock from an earlier timed-out cycle.');

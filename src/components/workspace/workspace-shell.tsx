@@ -258,9 +258,11 @@ export function WorkspaceSessionProvider({ children, includeChrome = false }: { 
     refresh,
   }), [authenticated, role, permissions, member, configured, expiresAt, loading, refresh, openUnlock]);
 
+  const operatorOnlyHrefs = new Set(["/workspace/documents-review", "/workspace/settings", "/activity"]);
+  const accessibleNav = authenticated ? navigation : navigation.filter((item) => !operatorOnlyHrefs.has(item.href));
   const showAllNav = isAdvanced || authenticated;
-  const visibleNav = showAllNav ? navigation : navigation.filter((item) => PRIMARY_NAV_HREFS.has(item.href));
-  const secondaryNav = showAllNav ? [] : navigation.filter((item) => !PRIMARY_NAV_HREFS.has(item.href));
+  const visibleNav = showAllNav ? accessibleNav : accessibleNav.filter((item) => PRIMARY_NAV_HREFS.has(item.href));
+  const secondaryNav = showAllNav ? [] : accessibleNav.filter((item) => !PRIMARY_NAV_HREFS.has(item.href));
   const dlg = messages.workspace.unlockDialog;
 
   return <SessionContext.Provider value={context}>

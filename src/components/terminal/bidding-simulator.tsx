@@ -60,6 +60,7 @@ export function BiddingSimulator({ listing, publishedUpsetEstimate }: BiddingSim
   });
   const [customValuation, setCustomValuation] = useState<string>("");
   const [customOpeningBid, setCustomOpeningBid] = useState<string>("");
+  const [openingBidEdited, setOpeningBidEdited] = useState<boolean>(false);
   const [isImportingAssessor, setIsImportingAssessor] = useState(false);
   const [assessorError, setAssessorError] = useState<string | null>(null);
   const [simulationBreakdown, setSimulationBreakdown] = useState<string | null>(null);
@@ -569,8 +570,11 @@ export function BiddingSimulator({ listing, publishedUpsetEstimate }: BiddingSim
               <input
                 id="simple-target-bid-input"
                 inputMode="decimal"
-                value={customOpeningBid || (publishedOpeningBid !== null ? String(Math.round(publishedOpeningBid)) : "")}
-                onChange={(event) => updateCustomOpeningBid(event.target.value)}
+                value={openingBidEdited ? customOpeningBid : (customOpeningBid || (publishedOpeningBid !== null ? String(Math.round(publishedOpeningBid)) : ""))}
+                onChange={(event) => {
+                  setOpeningBidEdited(true);
+                  updateCustomOpeningBid(event.target.value);
+                }}
                 placeholder="e.g. 85000"
                 aria-label={m.detailUi.yourTargetBidLabel}
                 className="min-w-0 flex-1 bg-transparent px-2 py-2 text-sm font-semibold text-yours outline-none focus-visible:shadow-none"
@@ -596,14 +600,6 @@ export function BiddingSimulator({ listing, publishedUpsetEstimate }: BiddingSim
                     {isAdvanced ? `Judgment (${displayMoney(publishedJudgment)})` : `Court debt (${displayMoney(publishedJudgment)})`}
                   </button>
                 )}
-                <button
-                  type="button"
-                  disabled={isImportingAssessor}
-                  onClick={handleImportAssessor}
-                  className="rounded-control border border-line-strong bg-card px-2.5 py-1 text-xs font-semibold text-ink-2 transition hover:bg-paper hover:text-ink disabled:opacity-50"
-                >
-                  {isImportingAssessor ? "Reading…" : "Import County Tax Value"}
-                </button>
                 {safmrRentFloor !== null && (
                   <button
                     type="button"

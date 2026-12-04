@@ -242,7 +242,9 @@ class CuyahogaLandBankScraper extends BaseScraper {
       return [];
     }
 
-    const html = await this.requestText(this.listingsUrl, { timeoutMs: this.timeoutMs });
+    const html = typeof this.executeWithRetry === 'function'
+      ? await this.executeWithRetry(() => this.requestText(this.listingsUrl, { timeoutMs: this.timeoutMs }))
+      : await this.requestText(this.listingsUrl, { timeoutMs: this.timeoutMs });
     const parsed = parseCuyahogaTableHtml(html, this);
     const truncated = parsed.length > maxRecords;
     const listings = truncated ? parsed.slice(0, maxRecords) : parsed;

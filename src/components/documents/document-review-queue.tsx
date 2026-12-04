@@ -8,6 +8,7 @@ import { ReviewSplitPane } from "@/components/workspace/review-split-pane";
 import { useLocale } from "@/components/i18n/locale-provider";
 import type { Locale } from "@/lib/i18n/config";
 import { formatLocaleDate, formatLocaleNumber, interpolate } from "@/lib/i18n/translator";
+import { pageWindow } from "@/lib/pagination";
 
 type Review = {
   status: "pending" | "approved" | "rejected" | "needs_more";
@@ -55,6 +56,7 @@ const STATUS_TONE: Record<Review["status"], string> = {
 };
 
 const TERMINAL_STATUSES: Array<Review["status"]> = ["approved", "rejected", "needs_more"];
+const DOCUMENT_REVIEW_PAGE_SIZE = 25;
 
 function safeHref(value: string | null | undefined): string | null {
   if (typeof value !== "string" || !value) return null;
@@ -93,6 +95,7 @@ export function DocumentReviewQueue() {
   const [notesDraft, setNotesDraft] = React.useState<Record<string, string>>({});
   const [reviewerDraft, setReviewerDraft] = React.useState("");
   const [viewMode, setViewMode] = React.useState<"cards" | "split">("cards");
+  const [page, setPage] = React.useState(1);
 
   const refresh = React.useCallback(async (quiet = false) => {
     if (!session.authenticated) {
@@ -223,6 +226,11 @@ export function DocumentReviewQueue() {
     }
   }, [notesDraft, refresh, reviewerDraft, session, statusLabel, t.errLockedRecord, t.errNoteRequired, t.errRecord, t.errReviewerRequired, t.msgRecorded]);
 
+  const reviewPage = pageWindow(data?.reviews ?? [], page, DOCUMENT_REVIEW_PAGE_SIZE);
+  React.useEffect(() => {
+    if (page !== reviewPage.page) setPage(reviewPage.page);
+  }, [page, reviewPage.page]);
+
   return (
     <div className="mx-auto max-w-[1380px] px-5 py-10 sm:px-8">
       <div className="flex flex-wrap items-end justify-between gap-5">
@@ -299,7 +307,7 @@ export function DocumentReviewQueue() {
         {viewMode === "split" && data && data.reviews.length > 0 ? (
           <div className="mt-6">
             <ReviewSplitPane
-              items={data.reviews.map((entry) => ({
+              items={reviewPage.items.map((entry) => ({
                 id: entry.id,
                 listingId: entry.listingId,
                 sourceUrl: entry.documentUrl || undefined,
@@ -346,7 +354,7 @@ export function DocumentReviewQueue() {
                 </p>
               </div>
             )}
-          {data?.reviews.map((entry) => {
+          {reviewPage.items.map((entry) => {
             const href = safeHref(entry.documentUrl ?? null);
             const note = notesDraft[entry.id] ?? "";
             const disabled = pendingId === entry.id || !session.authenticated;
@@ -464,6 +472,34 @@ export function DocumentReviewQueue() {
           })}
         </div>
       )}
+
+        {data && data.reviews.length > DOCUMENT_REVIEW_PAGE_SIZE && (
+          <nav
+            aria-label={interpolate(messages.listingsUi.pageNumber, { page: reviewPage.page })}
+            className="mt-6 flex items-center justify-between gap-3 rounded-card border border-line bg-card p-3"
+            data-testid="review-pagination"
+          >
+            <button
+              type="button"
+              disabled={reviewPage.page === 1}
+              onClick={() => setPage(reviewPage.page - 1)}
+              className="inline-flex min-h-11 items-center rounded-control border border-line-strong px-4 text-sm font-semibold disabled:opacity-40"
+            >
+              {messages.listingsUi.previousBtn}
+            </button>
+            <span aria-live="polite" className="text-sm text-ink-2">
+              {interpolate(messages.listingsUi.pageNumber, { page: reviewPage.page })} / {formatLocaleNumber(locale, reviewPage.pageCount)}
+            </span>
+            <button
+              type="button"
+              disabled={reviewPage.page === reviewPage.pageCount}
+              onClick={() => setPage(reviewPage.page + 1)}
+              className="inline-flex min-h-11 items-center rounded-control border border-line-strong px-4 text-sm font-semibold disabled:opacity-40"
+            >
+              {messages.listingsUi.nextBtn}
+            </button>
+          </nav>
+        )}
 
         {data && (data.byStatus.approved + data.byStatus.rejected + data.byStatus.needs_more) > 0 && data.byStatus.pending === 0 && (
           <div className="mt-4 flex items-center gap-2 rounded-control border border-go/30 bg-go-wash p-4 text-sm text-ink">

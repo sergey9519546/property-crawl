@@ -138,7 +138,7 @@ export default async function PrivacyPage() {
           <p>
             A member account stores your email, the hunts, saved searches, and watchlist you create, and the
             subscription status Stripe reports. Stripe processes card payments; we never see or store card numbers.
-            Sign-in uses a one-time emailed link kept only as a hash until it is used or expires. The{" "}
+            Sign-in supports salted scrypt-hashed passwords, Google sign-in, or a one-time emailed link kept only as a hash until it is used or expires. The{" "}
             <code>pp_member_session</code> cookie keeps you signed in for 30 days.
           </p>
         </section>

@@ -135,18 +135,66 @@ function rpcError(id, code, message, status = 200) {
   );
 }
 
-async function fetchJsonUpstream(url, init, env, clientIp = null) {
+async function fetchJsonUpstream(url, init, env, clientIp = null, ctx = null) {
+  const opsStub = env?.OPS_AGENT && typeof env.OPS_AGENT.get === 'function'
+    ? env.OPS_AGENT.get(env.OPS_AGENT.idFromName('global'))
+    : null;
+  if (opsStub) {
+    try {
+      const gateRes = await opsStub.fetch('https://internal/vercel-budget/gate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isCron: false }),
+      });
+      if (!gateRes.ok) {
+        const gateBody = await gateRes.json().catch(() => ({ ok: false, error: 'vercel_budget_cap_reached' }));
+        return {
+          ok: false,
+          status: 503,
+          data: { ...gateBody, ok: false, error: 'vercel_budget_cap_reached' },
+        };
+      }
+    } catch (err) {
+      console.error(JSON.stringify({
+        event: 'mcp_budget_gate_error',
+        error: err instanceof Error ? err.message : String(err),
+      }));
+      if (env?.FAIL_CLOSED_BUDGET === '1') {
+        return {
+          ok: false,
+          status: 503,
+          data: { ok: false, error: 'vercel_budget_gate_unavailable' },
+        };
+      }
+    }
+  }
+
   const edgeSecret = String(env?.EDGE_SHARED_SECRET || '').trim();
   const headers = new Headers(init?.headers || {});
   headers.set('Accept', 'application/json');
   if (edgeSecret) headers.set('x-edge-secret', edgeSecret);
   if (clientIp && clientIp !== 'anonymous') headers.set('x-pp-client-ip', clientIp);
 
+  const startedAt = Date.now();
   const res = await fetch(url, {
     ...init,
     headers,
     signal: typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(25_000) : undefined,
   });
+  if (opsStub && res.ok) {
+    const wallMs = Math.max(0, Date.now() - startedAt);
+    const rawHeader = res.headers?.get?.('x-vercel-cpu-ms');
+    const parsedCpu = rawHeader !== null && rawHeader !== undefined && String(rawHeader).trim() !== ''
+      ? Number(rawHeader)
+      : NaN;
+    const cpuMs = Number.isFinite(parsedCpu) && parsedCpu >= 0 ? Math.round(parsedCpu) : null;
+    const recPromise = opsStub.fetch('https://internal/vercel-budget/record', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ cpuMs, wallMs, invocations: 1, isCron: false }),
+    }).catch(() => {});
+    if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(recPromise);
+  }
   const text = await res.text().catch(() => '');
   let parsed = null;
   try {
@@ -164,9 +212,10 @@ function validateListingId(raw) {
   return value;
 }
 
-async function executeMcpTool(name, args, env, clientIp = null) {
+async function executeMcpTool(name, args, env, clientIp = null, ctx = null) {
   const apiOrigin = String(env?.API_ORIGIN || env?.ORIGIN_URL || DEFAULT_API_ORIGIN).replace(/\/+$/, '');
   const input = args && typeof args === 'object' ? args : {};
+  const callUpstream = (url, init) => fetchJsonUpstream(url, init, env, clientIp, ctx);
 
   if (name === 'underwrite_address') {
     const address = String(input.address || '').trim();
@@ -174,16 +223,11 @@ async function executeMcpTool(name, args, env, clientIp = null) {
     if (!address || !state) {
       return { invalidParams: 'underwrite_address requires non-empty address and state strings.' };
     }
-    return fetchJsonUpstream(
-      `${apiOrigin}/api/underwrite`,
-      {
+    return callUpstream(`${apiOrigin}/api/underwrite`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(input),
-      },
-      env,
-      clientIp,
-    );
+      });
   }
 
   if (name === 'get_assessor_reading') {
@@ -191,12 +235,7 @@ async function executeMcpTool(name, args, env, clientIp = null) {
     if (!listingId) {
       return { invalidParams: 'get_assessor_reading requires a valid listingId.' };
     }
-    return fetchJsonUpstream(
-      `${apiOrigin}/api/listings/${encodeURIComponent(listingId)}/assessor`,
-      { method: 'GET' },
-      env,
-      clientIp,
-    );
+    return callUpstream(`${apiOrigin}/api/listings/${encodeURIComponent(listingId)}/assessor`, { method: 'GET' });
   }
 
   if (name === 'get_listing_dossier') {
@@ -204,12 +243,7 @@ async function executeMcpTool(name, args, env, clientIp = null) {
     if (!listingId) {
       return { invalidParams: 'get_listing_dossier requires a valid listingId.' };
     }
-    return fetchJsonUpstream(
-      `${apiOrigin}/api/listings/${encodeURIComponent(listingId)}`,
-      { method: 'GET' },
-      env,
-      clientIp,
-    );
+    return callUpstream(`${apiOrigin}/api/listings/${encodeURIComponent(listingId)}`, { method: 'GET' });
   }
 
   if (name === 'search_listings') {
@@ -222,23 +256,18 @@ async function executeMcpTool(name, args, env, clientIp = null) {
     const limitNum = Number(input.limit);
     const boundedLimit = Number.isFinite(limitNum) ? Math.max(1, Math.min(25, Math.round(limitNum))) : 10;
     params.set('limit', String(boundedLimit));
-    return fetchJsonUpstream(`${apiOrigin}/api/listings?${params.toString()}`, { method: 'GET' }, env, clientIp);
+    return callUpstream(`${apiOrigin}/api/listings?${params.toString()}`, { method: 'GET' });
   }
 
   if (name === 'compute_check_ladder') {
     if (!Array.isArray(input.targets) || input.targets.length < 1 || input.targets.length > 250) {
       return { invalidParams: 'compute_check_ladder requires targets as an array of 1 to 250 items.' };
     }
-    return fetchJsonUpstream(
-      `${apiOrigin}/api/check-ladder`,
-      {
+    return callUpstream(`${apiOrigin}/api/check-ladder`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(input),
-      },
-      env,
-      clientIp,
-    );
+      });
   }
 
   return { unknownTool: true };
@@ -292,7 +321,7 @@ export function checkMcpRateLimit(request, env, nowMs = Date.now()) {
   return { allowed: true, limit, remaining: Math.max(0, limit - recent.length) };
 }
 
-export async function handleMcpRequest(request, env) {
+export async function handleMcpRequest(request, env, ctx = null) {
   if (request.method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: mcpHeaders() });
   }
@@ -366,7 +395,7 @@ export async function handleMcpRequest(request, env) {
 
     try {
       const clientIp = resolveMcpClientIp(request);
-      const outcome = await executeMcpTool(toolName, args, env, clientIp === 'anonymous' ? null : clientIp);
+      const outcome = await executeMcpTool(toolName, args, env, clientIp === 'anonymous' ? null : clientIp, ctx);
       if (outcome.unknownTool) {
         return rpcError(id, -32601, `Unknown tool: ${toolName}`, 200);
       }

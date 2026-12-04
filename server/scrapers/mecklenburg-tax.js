@@ -317,6 +317,10 @@ class MecklenburgTaxScraper extends BaseScraper {
         if (listings.length >= maxRecords) break;
       }
 
+      if (listings.length >= maxRecords && (payload?.exceededTransferLimit || features.length >= count)) {
+        truncated = true;
+        break;
+      }
       if (features.length === 0) break;
       if (!payload?.exceededTransferLimit && features.length < count) break;
 

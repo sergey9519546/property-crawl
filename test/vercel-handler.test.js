@@ -430,3 +430,24 @@ test('createServerlessDispatcher re-initializes nulled db.pool on subsequent req
   assert.equal(initCalls, 1);
   assert.equal(verifyCalls, 1);
 });
+
+test('server.js applyForwardedClientIp preserves TRUSTED_PROXY_COUNT=2 proxy hops and rejects unsigned prod headers', () => {
+  const { applyForwardedClientIp: serverApplyIp } = require('../server/server');
+  const env = { TRUSTED_PROXY_COUNT: '2', EDGE_SHARED_SECRET: 'edge-top-secret', NODE_ENV: 'production' };
+  const req = {
+    headers: {
+      'x-pp-client-ip': '198.51.100.42',
+      'x-edge-secret': 'edge-top-secret',
+      'x-forwarded-for': '172.64.0.1, 10.0.0.2',
+    },
+    socket: { remoteAddress: '10.0.0.2' },
+  };
+  assert.equal(serverApplyIp(req, env), true);
+  assert.equal(req.headers['x-forwarded-for'], '198.51.100.42, 10.0.0.2');
+
+  const reqUnsignedProd = {
+    headers: { 'x-pp-client-ip': '198.51.100.42', 'x-forwarded-for': '172.64.0.1, 10.0.0.2' },
+    socket: { remoteAddress: '10.0.0.2' },
+  };
+  assert.equal(serverApplyIp(reqUnsignedProd, { TRUSTED_PROXY_COUNT: '2', NODE_ENV: 'production' }), false);
+});

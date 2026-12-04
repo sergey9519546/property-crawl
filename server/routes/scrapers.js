@@ -326,8 +326,8 @@ function createScrapersHandler(dependencies = {}) {
       const systemStatus = (scrapersInFault > 0 || scrapersWithDrift > 0)
         ? 'degraded'
         : (scrapersChallengeGated > 0
-            ? 'nominal_gated'
-            : (totalScrapers === 0 ? 'idle' : 'healthy'));
+          ? 'nominal_gated'
+          : (totalScrapers === 0 ? 'idle' : 'healthy'));
 
       return res.json({
         ...baseReport,
@@ -426,7 +426,7 @@ function createScrapersHandler(dependencies = {}) {
         } catch (err) {
           return res.status(err?.status || 500).json({ error: err?.message || 'Migrate operation failed' });
         } finally {
-          if (directPool) await directPool.end().catch(() => {});
+          if (directPool) await directPool.end().catch(() => { });
         }
       }
 
@@ -752,10 +752,10 @@ function createScrapersHandler(dependencies = {}) {
               const hasActive = typeof cur === 'string'
                 ? isNonZeroToken(cur)
                 : Boolean(cur && typeof cur === 'object' && (
-                    isNonZeroToken(cur.continuationToken) ||
-                    isNonZeroToken(cur.nextCursor) ||
-                    (Array.isArray(cur.completedStates) && cur.completedStates.length > 0)
-                  ));
+                  isNonZeroToken(cur.continuationToken) ||
+                  isNonZeroToken(cur.nextCursor) ||
+                  (Array.isArray(cur.completedStates) && cur.completedStates.length > 0)
+                ));
               if (hasActive) activeCheckpoints.set(row.source_key, cur);
             }
             const obsRes = await database.pool.query(
@@ -893,8 +893,8 @@ function createScrapersHandler(dependencies = {}) {
             const resumed = SLICE_PRIORITY.find((key) => activeCheckpoints.has(key));
             const starving = latestBySource.size > 0
               ? SLICE_PRIORITY
-                  .filter((key) => !isRecentZeroYieldTrustee(key))
-                  .reduce((oldest, key) => (!oldest || effectiveFreshnessMs(key) < effectiveFreshnessMs(oldest) ? key : oldest), null)
+                .filter((key) => !isRecentZeroYieldTrustee(key))
+                .reduce((oldest, key) => (!oldest || effectiveFreshnessMs(key) < effectiveFreshnessMs(oldest) ? key : oldest), null)
               : null;
             const starvingOverdue = Boolean(starving && (activityMs(starving) === 0 || (stalenessRatio(starving) >= 0.75 && (activityMs(resumed) - effectiveFreshnessMs(starving)) > 15 * 60_000)));
             if (resumed && !starvingOverdue) {
@@ -1083,8 +1083,8 @@ function createScrapersHandler(dependencies = {}) {
       const sourceIds = (Array.isArray(body.sources) && body.sources.length > 0)
         ? body.sources
         : ((Array.isArray(body.sourceIds) && body.sourceIds.length > 0)
-            ? body.sourceIds
-            : (singleSourceParam ? [String(singleSourceParam).trim()] : (querySources ? querySources.split(',').map(s => s.trim()).filter(Boolean) : undefined)));
+          ? body.sourceIds
+          : (singleSourceParam ? [String(singleSourceParam).trim()] : (querySources ? querySources.split(',').map(s => s.trim()).filter(Boolean) : undefined)));
       if (action === 'run-source' && (!sourceIds || sourceIds.length === 0)) {
         return res.status(400).json({ error: 'source or sourceId is required for run-source' });
       }
