@@ -143,6 +143,7 @@ type RichListingLinkFields = ListingLinkFields & {
   state?: string | null;
   provenance?: {
     recordId?: string | number | null;
+    documentUrl?: string | null;
     countySearchUrl?: string | null;
     propertyId?: string | number | null;
     sheriffNumber?: string | null;
@@ -280,6 +281,22 @@ export function getSourceLinkPresentation(
       kind: "batch_directory",
       hint: "California tax-defaulted sales are published on county/state tax sale schedules. Search by APN or situs address inside the schedule.",
       referenceId: null,
+    };
+  }
+
+  if (sourceKey === "mecklenburg-tax") {
+    const docUrl = safeHttps(prov.documentUrl, ["gis.mecklenburgcountync.gov"]);
+    return {
+      exactUrl,
+      primaryUrl: "https://tax.mecknc.gov/tax-foreclosure-properties",
+      primaryLabel: "Open Mecklenburg County Tax Foreclosure Portal",
+      sessionGateUrl: docUrl,
+      sessionGateLabel: docUrl ? "Open Official County Property PDF" : null,
+      rawEvidenceUrl: exactUrl,
+      rawEvidenceLabel: "Inspect Official Mecklenburg GIS Record",
+      kind: "raw_api_json",
+      hint: "Mecklenburg County publishes tax foreclosure parcels through its county portal and ArcGIS MapServer.",
+      referenceId: prov.recordId ? `Parcel ${prov.recordId}` : null,
     };
   }
 

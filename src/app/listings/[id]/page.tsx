@@ -227,7 +227,12 @@ function saleTitleKind(listing: Listing): string {
     case "fdic": return "FDIC Property Sale";
     case "fannie": case "freddie": return "Agency REO Sale";
     case "trustee": return "Trustee Sale";
-    case "landbank": return "Land Bank Sale";
+    case "landbank":
+    case "detroit-dlba":
+    case "cuyahoga-landbank":
+      return "Land Bank Sale";
+    case "mecklenburg-tax":
+      return "Tax Foreclosure Sale";
     case "servicelink": return /short sale/i.test(program) ? "Short Sale Auction" : "Bank-Owned Auction";
     default: return "Sheriff Sale";
   }
@@ -475,7 +480,7 @@ export default async function ListingPage({ params, searchParams }: Props) {
   }
   // Federal/agency REO dispositions are not mortgage or tax foreclosures, so a
   // state redemption baseline would misstate them. An IRS lien is the exception.
-  const noStateRedemption = ["hud", "gsa", "usda", "fannie", "freddie", "fdic"].includes(listing.source) && !/internal revenue|federal tax lien/i.test(`${listing.seniorLienWarning ?? ""} ${listing.redemptionWarning ?? ""}`);
+  const noStateRedemption = ["hud", "gsa", "usda", "fannie", "freddie", "fdic", "detroit-dlba", "cuyahoga-landbank", "landbank"].includes(listing.source) && !/internal revenue|federal tax lien/i.test(`${listing.seniorLienWarning ?? ""} ${listing.redemptionWarning ?? ""}`);
   const catchInput = noStateRedemption ? { ...listing, redemptionDays: null, redemptionWarning: null } : listing;
   const catchWarnings = (titleRules?.titleWarnings ?? []).filter((w): w is string => typeof w === "string" && w.length > 0);
   const catchSummary = locale === "en" ? listingCatch(catchInput, catchWarnings) : localizedListingCatch(catchInput, catchWarnings, locale);
@@ -578,7 +583,7 @@ export default async function ListingPage({ params, searchParams }: Props) {
               <h2 className="text-lg font-bold">{dUi.auctionDetailsTitle}</h2>
               <span data-testid="listing-status" data-status-tone={statusTone} className={`rounded-full px-3 py-1 text-xs font-bold ${statusClass}`}>{statusLabel}</span>
             </div>
-            {["hud", "gsa", "usda", "fannie", "freddie", "fdic"].includes(listing.source) && (
+            {["hud", "gsa", "usda", "fannie", "freddie", "fdic", "detroit-dlba", "cuyahoga-landbank", "landbank"].includes(listing.source) && (
               <p className="mt-2 rounded-control border border-line bg-paper px-3 py-1.5 text-xs font-medium text-ink-2">
                 {dUi.nonAuctionReoNotice}
               </p>
@@ -820,7 +825,7 @@ export default async function ListingPage({ params, searchParams }: Props) {
               </dl>
             ) : null}
             <AssessorReading listingId={listing.id} hasServerParcelKey={Boolean(listing.parcelKey)} />
-            <DetailAdvancedTitleCheck summaryLabel={dUi.rulesCheckLead} forceOpen={Boolean(titleRules)}>
+            <DetailAdvancedTitleCheck summaryLabel={dUi.rulesCheckLead} forceOpen={Boolean(titleRules?.firstMortgageSurvives)}>
               <div className="text-xs leading-relaxed text-ink-2" data-testid="title-rules-check">
                 <p className="mt-1">Plaintiff: {publishedText(listing.plaintiff)}</p>
               {occupancy ? <p className="mt-2">Occupancy published as {occupancy}.</p> : null}
@@ -946,7 +951,7 @@ export default async function ListingPage({ params, searchParams }: Props) {
             <DueDiligenceChecklist listing={listing} className="scroll-mt-6" />
             <ListingCompare listingId={listing.id} label={listing.address} />
             <div className={hasAssessorEnrollment ? "grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-start" : "space-y-4"}>
-              {hasAssessorEnrollment ? <Parcel3DVisualizer listing={listing} /> : <p className="rounded-control border border-line bg-card px-4 py-2.5 text-xs text-ink-3" data-testid="parcel-boundary-not-enrolled">Parcel boundary GIS not enrolled for this state/county{listing.state ? ` (${[publishedText(listing.county, ""), listing.state].filter(Boolean).join(", ")})` : ""}.</p>}
+              {hasAssessorEnrollment ? <Parcel3DVisualizer listing={listing} /> : <p className="rounded-control border border-line bg-card px-4 py-2.5 text-xs text-ink-3" data-testid="parcel-boundary-not-enrolled">Lot boundary map isn&apos;t available for this county yet{listing.state ? ` (${[publishedText(listing.county, ""), listing.state].filter(Boolean).join(", ")})` : ""}.</p>}
               <NearbyComps listingId={listing.id} targetAddress={listing.address} targetSqft={listing.sqft} targetOpeningBid={openingBid} />
             </div>
             {gisLink && (
@@ -972,7 +977,7 @@ export default async function ListingPage({ params, searchParams }: Props) {
                         rel="noopener noreferrer"
                         className="inline-flex items-center justify-center gap-1.5 rounded-control border border-line-strong bg-card px-3.5 py-2 text-xs font-semibold text-ink hover:bg-paper transition"
                       >
-                        Pin Parcel Coordinates <ExternalLink className="h-3.5 w-3.5" />
+                        View lot on map <ExternalLink className="h-3.5 w-3.5" />
                       </a>
                     ) : null}
                     <a
@@ -981,7 +986,7 @@ export default async function ListingPage({ params, searchParams }: Props) {
                       rel="noopener noreferrer"
                       className="inline-flex items-center justify-center gap-1.5 rounded-control border border-line-strong bg-paper px-3.5 py-2 text-xs font-semibold text-ink-2 hover:bg-line transition"
                     >
-                      {gisLink.isDirectParcelLink ? "Open Direct Parcel GIS" : "Open County GIS"} <ExternalLink className="h-3.5 w-3.5" />
+                      {gisLink.isDirectParcelLink ? "View official county property map" : "View county property map"} <ExternalLink className="h-3.5 w-3.5" />
                     </a>
                   </div>
                 </div>

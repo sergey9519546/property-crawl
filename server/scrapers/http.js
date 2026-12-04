@@ -205,6 +205,7 @@ function pinnedNativeFetch(targetUrl, records, { method = 'GET', headers, body, 
 
       const status = res.statusCode ?? 0;
       let textPromise = null;
+      let onTextAbort = null;
 
       const readText = () => {
         if (textPromise) return textPromise;
@@ -232,7 +233,6 @@ function pinnedNativeFetch(targetUrl, records, { method = 'GET', headers, body, 
           let totalBytes = 0;
           let done = false;
 
-          let onTextAbort;
           const finishErr = (err) => {
             if (done) return;
             done = true;
@@ -263,7 +263,6 @@ function pinnedNativeFetch(targetUrl, records, { method = 'GET', headers, body, 
           sourceStream.on('end', () => {
             if (done) return;
             done = true;
-            if (signal) signal.removeEventListener('abort', onTextAbort);
             if (signal && onTextAbort) signal.removeEventListener('abort', onTextAbort);
             cleanupSignal();
             resText(Buffer.concat(chunks).toString('utf8'));

@@ -244,7 +244,8 @@ const REO_SOURCES = new Set([
   'hud', 'fannie', 'freddie', 'va', 'fdic', 'treasury', 'irs', 'gsa',
   'landbank', 'landbanksearch', 'usda', 'hud-homestore', 'fannie-homepath',
   'freddie-homesteps', 'va-vrm', 'fdic-asset-sales', 'usda-resales',
-  'treasury-forfeiture', 'irs-auctions', 'gsa-real-estate-sales'
+  'treasury-forfeiture', 'irs-auctions', 'gsa-real-estate-sales',
+  'detroit-dlba', 'cuyahoga-landbank'
 ]);
 const SCHEDULED_SOURCES = new Set(['trustee', 'county-trustee-sale', 'bid4assets']);
 const SALE_PROXIMITY_SOURCES = new Set(['sheriff', 'civilview', 'ohio-sheriff-sale']);
@@ -254,7 +255,7 @@ function mapDistressStage(source, saleDate, auctionProgram = null) {
   const program = typeof auctionProgram === 'string' ? auctionProgram.trim().toLowerCase() : '';
   if (REO_SOURCES.has(key)) return 'reo';
   if (SCHEDULED_SOURCES.has(key)) return 'scheduled';
-  if (key === 'tax_sale' || /tax[-_\s]?sale|tax[-_\s]?deed|tax[-_\s]?lien/.test(key) || /tax[-_\s]?sale|tax[-_\s]?deed|tax[-_\s]?lien/.test(program)) return 'tax_sale';
+  if (key === 'tax_sale' || key === 'mecklenburg-tax' || /tax[-_\s]?sale|tax[-_\s]?deed|tax[-_\s]?lien|tax[-_\s]?foreclosure/.test(key) || /tax[-_\s]?sale|tax[-_\s]?deed|tax[-_\s]?lien|tax[-_\s]?foreclosure/.test(program)) return 'tax_sale';
   if (SALE_PROXIMITY_SOURCES.has(key)) {
     const saleTime = saleDate ? Date.parse(saleDate) : NaN;
     if (Number.isFinite(saleTime)) {
@@ -555,7 +556,7 @@ function standardizeListingRecord(raw = {}, options = {}) {
     openingBid,
     estLow,
     estHigh,
-    assessed: numberOrNull(input.assessed, { min: 0 }),
+    assessed: numberOrNull(input.assessed ?? input.assessedValue, { min: 0 }),
     mid,
     ratio,
     bidSpread,

@@ -36,9 +36,7 @@ export default async function SignInPage() {
       <h2 className="mt-12 text-2xl font-bold tracking-tight text-ink">{m.signIn.staffHeading}</h2>
       <div className="mt-4 space-y-4 rounded-card border border-line bg-card p-6 text-sm leading-6 text-ink-3 shadow-sm">
         <p>
-          Research, sources, document review, and collection controls use a <strong className="text-ink">shared operator credential</strong>
-          {" "}(<code className="rounded bg-line px-1">SCRAPER_ADMIN_TOKEN</code> /
-          <code className="rounded bg-line px-1">PROPERTY_OPERATOR_SECRET</code>). A member subscription does not unlock them.
+          Internal collection, source administration, and document-review tools use a <strong className="text-ink">shared staff operator key</strong>.
         </p>
         <p className="flex items-start gap-2 rounded-control border border-line-strong bg-paper p-3 text-ink-2">
           <KeyRound className="mt-0.5 h-4 w-4 shrink-0" />

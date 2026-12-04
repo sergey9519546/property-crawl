@@ -56,7 +56,9 @@ test('parseMecklenburgFeature enforces semantic truth (openingBid=null, assessed
   assert.equal(listing.openingBid, null, 'delinquent tax due_amount must never be fabricated as openingBid');
   assert.equal(listing.estLow, null);
   assert.equal(listing.estHigh, null);
+  assert.equal(listing.assessed, 470400);
   assert.equal(listing.assessedValue, 470400);
+  assert.equal(listing.triage?.distressStage, 'tax_sale');
   assert.equal(listing.beds, 3);
   assert.equal(listing.baths, 2);
   assert.equal(listing.sourceUrl, 'https://meckags.mecklenburgcountync.gov/server/rest/services/TaxForeclosures/MapServer/0/101');
@@ -138,9 +140,10 @@ test('mecklenburg-tax persists to embedded Postgres without sources(key) FK viol
       assert.equal(obsRes.skipped, undefined);
       assert.equal(obsRes.accepted, 1);
 
-      const saved = await started.pool.query("SELECT id, source_key FROM listings WHERE id = 'mecklenburg-tax-00747106'");
+      const saved = await started.pool.query("SELECT id, source_key, assessed_value FROM listings WHERE id = 'mecklenburg-tax-00747106'");
       assert.equal(saved.rows.length, 1);
       assert.equal(saved.rows[0].source_key, 'mecklenburg-tax');
+      assert.equal(Number(saved.rows[0].assessed_value), 470400);
     } finally {
       await started.pool.end();
     }

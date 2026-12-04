@@ -85,7 +85,10 @@ function finalizeMecklenburgListing(listing, {
   listing.countyFips = MECKLENBURG_COUNTY_FIPS;
   listing.distressType = distressType;
   listing.auctionProgram = auctionProgram;
-  if (assessedValue !== null) listing.assessedValue = assessedValue;
+  if (assessedValue !== null) {
+    listing.assessed = assessedValue;
+    listing.assessedValue = assessedValue;
+  }
   if (beds !== null) listing.beds = beds;
   if (baths !== null) listing.baths = baths;
   return listing;
@@ -168,7 +171,7 @@ function parseMecklenburgFeature(feature, scraper = null) {
     openingBid: null,
     estLow: null,
     estHigh: null,
-    ...(assessedValue !== null ? { assessedValue } : {}),
+    ...(assessedValue !== null ? { assessed: assessedValue, assessedValue } : {}),
     ...(beds !== null ? { beds } : {}),
     ...(baths !== null ? { baths } : {}),
     sourceUrl,

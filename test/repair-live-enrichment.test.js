@@ -401,6 +401,9 @@ test('POST /api/scrapers/run?action=next-slice does not starve active sources by
               { source_key: 'usda', latest_at: isoAgo(30 * 60_000) },
               { source_key: 'treasury', latest_at: isoAgo(3.5 * 3600_000) },
               { source_key: 'irs', latest_at: isoAgo(30 * 60_000) },
+              { source_key: 'detroit-dlba', latest_at: isoAgo(30 * 60_000) },
+              { source_key: 'cuyahoga-landbank', latest_at: isoAgo(30 * 60_000) },
+              { source_key: 'mecklenburg-tax', latest_at: isoAgo(30 * 60_000) },
             ],
           };
         }
@@ -470,6 +473,9 @@ test('POST /api/scrapers/run?action=next-slice resumes active continuation curso
                 { source_key: 'usda', latest_at: isoAgo(60 * 60_000) },
                 { source_key: 'treasury', latest_at: isoAgo(60 * 60_000) },
                 { source_key: 'irs', latest_at: isoAgo(60 * 60_000) },
+                { source_key: 'detroit-dlba', latest_at: isoAgo(60 * 60_000) },
+                { source_key: 'cuyahoga-landbank', latest_at: isoAgo(60 * 60_000) },
+                { source_key: 'mecklenburg-tax', latest_at: isoAgo(60 * 60_000) },
               ],
             };
           }

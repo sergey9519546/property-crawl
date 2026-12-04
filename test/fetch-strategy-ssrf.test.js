@@ -230,6 +230,40 @@ test('pinnedNativeFetch decompresses gzip responses cleanly', async () => {
   }
 });
 
+test('pinnedNativeFetch body.cancel() and already-aborted text() do not throw ReferenceError on signal', async () => {
+  const http = require('node:http');
+  const { pinnedNativeFetch } = require('../server/scrapers/http');
+
+  const server = http.createServer((req, res) => {
+    res.writeHead(302, { location: '/next', 'content-type': 'text/plain' });
+    res.end('redirecting');
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+
+  try {
+    const ctrl1 = new AbortController();
+    const res1 = await pinnedNativeFetch(
+      `http://public.example:${port}/start`,
+      [{ address: '127.0.0.1', family: 4 }],
+      { method: 'GET', signal: ctrl1.signal }
+    );
+    assert.equal(res1.status, 302);
+    await res1.body.cancel('redirect');
+
+    const ctrl2 = new AbortController();
+    const res2 = await pinnedNativeFetch(
+      `http://public.example:${port}/start`,
+      [{ address: '127.0.0.1', family: 4 }],
+      { method: 'GET', signal: ctrl2.signal }
+    );
+    ctrl2.abort();
+    await assert.rejects(res2.text(), { name: 'AbortError' });
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
 test('native fetch tier rejects malformed redirect Location with SSRF_INVALID_URL', async () => {
   const { fetchTextWithPolicy } = require('../server/scrapers/http');
   await assert.rejects(

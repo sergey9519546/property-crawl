@@ -791,17 +791,23 @@ export function DiscoveryWorkbench({ initialPayload = null }: { initialPayload?:
   // Same words as the sort menu below, never the raw URL key ("bid-asc").
 
 
+  const formatSourceFacetLabel = (value: string) => {
+    const clean = String(value || "").trim();
+    if (!clean || clean === "unknown") return "Unknown";
+    return SOURCES[clean]?.label || sourceDisplayText(clean).replace(/[-_]/g, " ");
+  };
+
   const sortLabel = locale === "en"
     ? `Sorted by ${({
         score: "Deal Score, highest first",
         opportunity: "opportunity rank",
-        triage: "triage research priority",
+        triage: isAdvanced ? "triage research priority" : "soonest & most complete",
         equity: "bid spread",
         quality: "most complete listing",
         date: "sale date",
         "bid-asc": "opening bid, low to high",
         images: "most photos",
-      } as Record<string, string>)[filters.sort ?? ""] ?? "triage research priority"}.`
+      } as Record<string, string>)[filters.sort ?? ""] ?? (isAdvanced ? "triage research priority" : "soonest & most complete")}.`
     : format(lUi.sortByPrefix, {
         label: ({
           score: lUi.sortOptions.score,
@@ -907,20 +913,11 @@ export function DiscoveryWorkbench({ initialPayload = null }: { initialPayload?:
             {(["source", "program", "lifecycle", "occupancy", "freshness"] as const).map((field) => (
               <select key={field} aria-label={filterLabels[field]} value={selectedFacetValue(field)} onChange={(event) => selectValue(field, event.target.value)} className="min-h-10 rounded-lg border border-line-strong bg-card px-3 text-sm">
                 <option value="all">{localizedDefaults[field]}</option>
-                {facetOptions(field).map((facet) => <option key={facet.value} value={facet.value}>{facet.value === "unknown" ? "Unknown" : sourceDisplayText(facet.value).replace(/_/g, " ")}{facet.count !== null ? ` (${facet.count})` : ""}</option>)}
+                {facetOptions(field).map((facet) => <option key={facet.value} value={facet.value}>{facet.value === "unknown" ? "Unknown" : (field === "source" ? formatSourceFacetLabel(facet.value) : sourceDisplayText(facet.value).replace(/_/g, " "))}{facet.count !== null ? ` (${facet.count})` : ""}</option>)}
               </select>
             ))}
-            <select aria-label={lUi.saleTypeLabel} value={filters.distressStage || "all"} onChange={(event) => selectValue("distressStage", event.target.value)} className="min-h-10 rounded-lg border border-line-strong bg-card px-3 text-sm">
-              <option value="all">{lUi.allSaleTypes}</option>
-              <option value="reo">{lUi.saleTypeReo}</option>
-              <option value="pre_foreclosure">{lUi.saleTypePreForeclosure}</option>
-              <option value="scheduled">{lUi.saleTypeScheduled}</option>
-              <option value="tax_sale">{lUi.saleTypeTaxSale}</option>
-              <option value="unknown">{lUi.notStated}</option>
-            </select>
             <label className="rounded-control border border-line-strong bg-card px-3 py-2 text-xs font-semibold focus-within:border-yours focus-within:ring-2 focus-within:ring-yours/20">{lUi.saleFrom}<input type="date" value={filters.saleFrom || ""} onChange={(event) => setFilters({ saleFrom: event.target.value || undefined })} className="mt-1 block w-full bg-transparent text-sm outline-none focus-visible:shadow-none" /></label>
             <label className="rounded-control border border-line-strong bg-card px-3 py-2 text-xs font-semibold focus-within:border-yours focus-within:ring-2 focus-within:ring-yours/20">{lUi.saleTo}<input type="date" value={filters.saleTo || ""} onChange={(event) => setFilters({ saleTo: event.target.value || undefined })} className="mt-1 block w-full bg-transparent text-sm outline-none focus-visible:shadow-none" /></label>
-            <label className="rounded-control border border-line-strong bg-card px-3 py-2 text-xs font-semibold focus-within:border-yours focus-within:ring-2 focus-within:ring-yours/20">{lUi.maxOpeningBid}<input inputMode="numeric" value={filters.maxBid || ""} onChange={(event) => setFilters({ maxBid: event.target.value || undefined })} placeholder="$" className="mt-1 block w-full bg-transparent text-sm outline-none focus-visible:shadow-none" /></label>
             <label className="rounded-control border border-line-strong bg-card px-3 py-2 text-xs font-semibold focus-within:border-yours focus-within:ring-2 focus-within:ring-yours/20">{lUi.minDealScore}<input type="number" min={0} max={99} value={filters.minScore || ""} onChange={(event) => setFilters({ minScore: event.target.value || undefined })} placeholder="0" className="mt-1 block w-full bg-transparent text-sm outline-none focus-visible:shadow-none" /></label>
             <label className="rounded-control border border-line-strong bg-card px-3 py-2 text-xs font-semibold focus-within:border-yours focus-within:ring-2 focus-within:ring-yours/20">{lUi.minEquity}<input type="number" min={0} value={filters.minEquity || ""} onChange={(event) => setFilters({ minEquity: event.target.value || undefined })} placeholder="0" className="mt-1 block w-full bg-transparent text-sm outline-none focus-visible:shadow-none" /></label>
             <select aria-label={lUi.documentsLabel} value={filters.hasDocuments || "all"} onChange={(event) => selectValue("hasDocuments", event.target.value)} className="min-h-10 rounded-lg border border-line-strong bg-card px-3 text-sm">
@@ -966,7 +963,7 @@ export function DiscoveryWorkbench({ initialPayload = null }: { initialPayload?:
                     }
                     className="inline-flex items-center gap-1 rounded-full bg-line px-2.5 py-1 text-label font-semibold text-ink"
                   >
-                    {booleanChipLabel || `${localizedFilterLabels[key] || filterLabels[key] || key}: ${key === "hasDocuments" ? (value === "true" ? "Available" : value === "false" ? "None posted" : "Not stated") : key === "hasPhoto" ? (value === "true" ? "Has photo" : "No photo") : key === "seniorLien" ? (value === "clean" ? "No senior-lien flag" : "High risk") : key === "redemption" ? (value === "immediate" ? "Immediate deed" : "Active redemption") : key === "enrolledOnly" ? (value === "true" ? "Enrolled counties only" : "Unenrolled counties") : sourceDisplayText(value!).replace(/_/g, " ")}`}
+                    {booleanChipLabel || `${localizedFilterLabels[key] || filterLabels[key] || key}: ${key === "hasDocuments" ? (value === "true" ? "Available" : value === "false" ? "None posted" : "Not stated") : key === "hasPhoto" ? (value === "true" ? "Has photo" : "No photo") : key === "seniorLien" ? (value === "clean" ? "No senior-lien flag" : "High risk") : key === "redemption" ? (value === "immediate" ? "Immediate deed" : "Active redemption") : key === "enrolledOnly" ? (value === "true" ? "Enrolled counties only" : "Unenrolled counties") : (key === "source" ? formatSourceFacetLabel(value!) : sourceDisplayText(value!).replace(/_/g, " "))}`}
                     <X size={12} />
                   </button>
                 );

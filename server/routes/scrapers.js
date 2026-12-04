@@ -726,7 +726,7 @@ function createScrapersHandler(dependencies = {}) {
       }
 
       if (action === 'next-slice') {
-        const SLICE_PRIORITY = ['servicelink', 'hud', 'sheriff', 'civilview', 'gsa', 'usda', 'treasury', 'irs', 'trustee'];
+        const SLICE_PRIORITY = ['servicelink', 'hud', 'sheriff', 'civilview', 'gsa', 'usda', 'treasury', 'irs', 'trustee', 'detroit-dlba', 'cuyahoga-landbank', 'mecklenburg-tax'];
         const database = resolveDatabase();
         const sliceLastRunAt = createScrapersHandler._sliceLastRunAt || (createScrapersHandler._sliceLastRunAt = new Map());
         let chosenSource = SLICE_PRIORITY[0];

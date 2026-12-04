@@ -329,7 +329,9 @@ export function PropertyIntelligence({ listingId, documentsShown = false, lat, l
       <h2 className="text-xl font-semibold tracking-tight text-ink">{t.heading}</h2>
       <p className="mt-2 text-sm leading-6 text-ink-3">{t.subtitle}</p>
       <div className="mt-4 flex flex-wrap items-center gap-3">
-        <button onClick={() => void research()} disabled={busy || dossier?.source.status !== 'source_observed'} className="flex min-h-11 items-center gap-2 rounded-control bg-ink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{busy ? <Loader2 size={15} className="animate-spin" /> : <Radar size={15} />}{busy ? t.checkingBtn : t.checkPublicBtn}</button>
+        {(isAdvanced || session.authenticated) && (
+          <button onClick={() => void research()} disabled={busy || dossier?.source.status !== 'source_observed'} className="flex min-h-11 items-center gap-2 rounded-control bg-ink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{busy ? <Loader2 size={15} className="animate-spin" /> : <Radar size={15} />}{busy ? t.checkingBtn : t.checkPublicBtn}</button>
+        )}
         {(isAdvanced || session.authenticated) && (
           <button onClick={exportDossier} disabled={!dossier} className="flex min-h-11 items-center gap-2 rounded-control border border-line px-4 py-2.5 text-sm font-semibold text-ink-2 disabled:opacity-40"><Download size={14} /> {t.downloadBtn}</button>
         )}

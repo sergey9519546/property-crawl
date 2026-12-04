@@ -32,6 +32,7 @@ const MarketMap = dynamic(
 );
 import { ListingThumbnail } from "@/components/listings/listing-thumbnail";
 import { CompareTray, useCompareSelection } from "@/components/listings/listing-compare";
+import { useExperienceMode } from "@/components/ui/experience-mode";
 import {
   Search,
   Bookmark,
@@ -187,7 +188,8 @@ export function InteractiveTerminal() {
   // actually asked. Null means "not known yet" and must not be treated as
   // either answer.
   const session = useResolvedWorkspaceSession();
-  const alertsAuthorized = session?.authenticated === true;
+  const { isAdvanced } = useExperienceMode();
+  const alertsAuthorized = Boolean(session?.authenticated || session?.memberTools);
 
   useEffect(() => {
     if (!alertsAuthorized) return;
@@ -199,9 +201,9 @@ export function InteractiveTerminal() {
   // the effect above already covered the initial load.
   const alertsWasOpen = React.useRef(false);
   useEffect(() => {
-    if (alertsWasOpen.current && !isAlertsOpen) void refreshUnreadAlerts();
+    if (alertsAuthorized && alertsWasOpen.current && !isAlertsOpen) void refreshUnreadAlerts();
     alertsWasOpen.current = isAlertsOpen;
-  }, [isAlertsOpen, refreshUnreadAlerts]);
+  }, [alertsAuthorized, isAlertsOpen, refreshUnreadAlerts]);
 
   useEffect(() => {
     dispatchFilters({ type: "hydrateFromSearch", search: window.location.search });
@@ -684,9 +686,9 @@ export function InteractiveTerminal() {
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-8">
           <div>
             <span className="text-label font-extrabold uppercase tracking-wider text-go">
-              {tUi.liveTriageEyebrow}
+              {isAdvanced ? tUi.liveTriageEyebrow : "Live listings"}
             </span>
-            <h2 className="text-3xl font-bold text-ink">{tUi.engineHeading}</h2>
+            <h2 className="text-3xl font-bold text-ink">{isAdvanced ? tUi.engineHeading : "Search upcoming sales"}</h2>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
@@ -724,20 +726,22 @@ export function InteractiveTerminal() {
                 <span>{locale === "en" ? `Map (${formatLocaleNumber(locale, displayCount)} records)` : format(tUi.mapCount, { count: formatLocaleNumber(locale, displayCount) })}</span>
               </button>
 
-              <button
-                type="button"
-                aria-pressed={activeView === "parser"}
-                onClick={() => dispatchFilters({ type: "setView", view: "parser" })}
-                className={cn(
-                  "px-3.5 py-1.5 rounded-control text-xs font-bold transition flex items-center gap-1.5",
-                  activeView === "parser"
-                    ? "bg-ink text-white shadow-xs"
-                    : "text-ink-2 hover:text-ink"
-                )}
-              >
-                <Sparkles className="w-3.5 h-3.5 fill-current" />
-                <span>{tUi.noticeParserBtn}</span>
-              </button>
+              {(isAdvanced || session?.authenticated === true) && (
+                <button
+                  type="button"
+                  aria-pressed={activeView === "parser"}
+                  onClick={() => dispatchFilters({ type: "setView", view: "parser" })}
+                  className={cn(
+                    "px-3.5 py-1.5 rounded-control text-xs font-bold transition flex items-center gap-1.5",
+                    activeView === "parser"
+                      ? "bg-ink text-white shadow-xs"
+                      : "text-ink-2 hover:text-ink"
+                  )}
+                >
+                  <Sparkles className="w-3.5 h-3.5 fill-current" />
+                  <span>{tUi.noticeParserBtn}</span>
+                </button>
+              )}
             </div>
 
             {/* Operator tools suite */}
@@ -773,14 +777,16 @@ export function InteractiveTerminal() {
                 <span>{m.workspace.nav.hunts}</span>
               </Link>
 
-              <Link
-                href="/sources"
-                className="px-3 py-1.5 bg-card border border-line hover:border-ink text-ink text-xs font-bold rounded-control transition flex items-center gap-1.5 shadow-xs"
-                title="Source network intake and collector radar"
-              >
-                <Radio className="w-3.5 h-3.5 text-ink-2" />
-                <span>Radar</span>
-              </Link>
+              {(isAdvanced || session?.authenticated === true) && (
+                <Link
+                  href="/sources"
+                  className="px-3 py-1.5 bg-card border border-line hover:border-ink text-ink text-xs font-bold rounded-control transition flex items-center gap-1.5 shadow-xs"
+                  title="Source network intake and collector radar"
+                >
+                  <Radio className="w-3.5 h-3.5 text-ink-2" />
+                  <span>Radar</span>
+                </Link>
+              )}
             </div>
           </div>
         </div>
@@ -874,12 +880,14 @@ export function InteractiveTerminal() {
                 </select>
 
                 {/* Sort By */}
-                <button
-                  type="button"
-                  aria-pressed={observedOnly}
-                  onClick={() => dispatchFilters({ type: "toggleObservedOnly" })}
-                  className={cn("rounded-control border px-3 py-2 text-xs font-semibold transition", observedOnly ? "border-ink bg-ink text-white" : "border-line-strong bg-card text-ink-2")}
-                >Source-observed only</button>
+                {(isAdvanced || session?.authenticated === true) && (
+                  <button
+                    type="button"
+                    aria-pressed={observedOnly}
+                    onClick={() => dispatchFilters({ type: "toggleObservedOnly" })}
+                    className={cn("rounded-control border px-3 py-2 text-xs font-semibold transition", observedOnly ? "border-ink bg-ink text-white" : "border-line-strong bg-card text-ink-2")}
+                  >Source-observed only</button>
+                )}
                 <select
                   value={sortBy}
                   onChange={(e) => dispatchFilters({ type: "set", key: "sortBy", value: e.target.value as TerminalSort })}
@@ -1413,7 +1421,7 @@ export function InteractiveTerminal() {
                         onClick={() => setSelectedListing(listing)}
                         className="sm:col-span-2 w-full inline-flex h-10 items-center justify-center whitespace-nowrap rounded-control bg-ink px-3 text-white text-xs font-bold hover:bg-ink-2 transition gap-1.5 shadow-sm"
                       >
-                        <span>{tUi.underwriteDealBtn}</span>
+                        <span>{isAdvanced ? tUi.underwriteDealBtn : "Estimate costs"}</span>
                         <ArrowRight className="w-3.5 h-3.5 shrink-0" />
                       </button>
                       <Link
@@ -1439,11 +1447,13 @@ export function InteractiveTerminal() {
             <div className="mt-10 rounded-card border border-line bg-card p-6 sm:p-8 text-center shadow-card flex flex-col items-center gap-4">
               <div className="max-w-xl space-y-1.5">
                 <span className="text-label font-mono font-bold tracking-wider text-ink-2 uppercase">
-                  INSTITUTIONAL WORKBENCH // {syncTotal > 0 || syncCount > 0 || listings.length > 0 ? `${formatLocaleNumber(locale, syncTotal || syncCount || listings.length)}+ DISPOSITIONS` : "LIVE DISPOSITION DESK"}
+                  {isAdvanced ? `INSTITUTIONAL WORKBENCH // ${syncTotal > 0 || syncCount > 0 || listings.length > 0 ? `${formatLocaleNumber(locale, syncTotal || syncCount || listings.length)}+ DISPOSITIONS` : "LIVE DISPOSITION DESK"}` : "FULL SEARCH"}
                 </span>
-                <h3 className="text-2xl font-bold text-ink">Need the full institutional triage desk?</h3>
+                <h3 className="text-2xl font-bold text-ink">{isAdvanced ? "Need the full institutional triage desk?" : "Want to search every county and filter?"}</h3>
                 <p className="text-xs text-ink-3">
-                  Filter across {Object.keys(SOURCES).length} federal &amp; county source types, calculate statutory cash-to-close carry, and inspect title priority signals nationwide.
+                  {isAdvanced
+                    ? `Filter across ${Object.keys(SOURCES).length} federal & county source types, calculate statutory cash-to-close carry, and inspect title priority signals nationwide.`
+                    : "Search across every active county, state, price range, and sale type in one place."}
                 </p>
               </div>
               <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
@@ -1451,7 +1461,7 @@ export function InteractiveTerminal() {
                   href={terminalFiltersToDiscovery(filters)}
                   className="inline-flex h-11 items-center justify-center gap-2 rounded-control bg-ink px-6 text-xs font-bold text-white shadow-sm hover:bg-ink-2 transition"
                 >
-                  <span>Launch Discovery Workbench</span>
+                  <span>{isAdvanced ? "Launch Discovery Workbench" : "Browse all listings"}</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </Link>
                 <Link

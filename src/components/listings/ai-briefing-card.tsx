@@ -265,7 +265,7 @@ export function AiBriefingCard({ listingId }: { listingId: string }) {
           >
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-catch-ink" aria-hidden />
             <div>
-              <p className="font-bold">{labels.unverifiedNotice}</p>
+              <p className="font-bold">{!isAdvanced && locale === "en" ? "Automated summary from the official notice" : labels.unverifiedNotice}</p>
               <p className="mt-0.5">{labels.unverifiedDetail}</p>
             </div>
           </div>
@@ -287,7 +287,9 @@ export function AiBriefingCard({ listingId }: { listingId: string }) {
                     }}
                     className="inline-flex items-center gap-1.5 rounded-control border border-line bg-paper px-3 py-1.5 text-xs font-semibold text-ink transition hover:bg-line"
                   >
-                    {showAnalysis ? labels.inspectEvidenceHide : labels.inspectEvidenceShow}
+                    {showAnalysis
+                      ? (!isAdvanced && locale === "en" ? "Hide listing facts breakdown" : labels.inspectEvidenceHide)
+                      : (!isAdvanced && locale === "en" ? "Show listing facts breakdown" : labels.inspectEvidenceShow)}
                     {showAnalysis ? (
                       <ChevronUp className="h-3.5 w-3.5 text-ink-3" aria-hidden />
                     ) : (
@@ -308,7 +310,7 @@ export function AiBriefingCard({ listingId }: { listingId: string }) {
             </div>
           ) : (
             <div className="mt-3 space-y-2.5">
-              <p className="text-xs text-ink-3">{labels.noBriefingFallbackNote}</p>
+              <p className="text-xs text-ink-3">{!isAdvanced && locale === "en" ? "Built directly from the published notice — always confirm terms with the seller before bidding." : labels.noBriefingFallbackNote}</p>
               {data.analysis ? (
                 <div>
                   <button
@@ -321,7 +323,9 @@ export function AiBriefingCard({ listingId }: { listingId: string }) {
                     }}
                     className="inline-flex items-center gap-1.5 rounded-control border border-line bg-paper px-3 py-1.5 text-xs font-semibold text-ink transition hover:bg-line"
                   >
-                    {showAnalysis ? labels.inspectEvidenceHide : labels.inspectEvidenceShow}
+                    {showAnalysis
+                      ? (!isAdvanced && locale === "en" ? "Hide listing facts breakdown" : labels.inspectEvidenceHide)
+                      : (!isAdvanced && locale === "en" ? "Show listing facts breakdown" : labels.inspectEvidenceShow)}
                     {showAnalysis ? (
                       <ChevronUp className="h-3.5 w-3.5 text-ink-3" aria-hidden />
                     ) : (

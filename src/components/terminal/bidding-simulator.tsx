@@ -380,7 +380,7 @@ export function BiddingSimulator({ listing, publishedUpsetEstimate }: BiddingSim
   });
   const statutoryCarry = deadlinesAndCarry;
   const reassessmentShock = openingBid !== null ? computeReassessmentShock({ purchasePrice: openingBid, state: listing.state }) : null;
-  const isTaxSale = Boolean(isTaxCandidate || statutoryCarry.stateRedemptionDays > 0);
+  const isTaxSale = Boolean(isTaxCandidate);
   const simulatedDays = holdingMonths * 30;
   const redemptionEv = isTaxSale && openingBid !== null
     ? computeRedemptionExpectedValue({
@@ -455,8 +455,12 @@ export function BiddingSimulator({ listing, publishedUpsetEstimate }: BiddingSim
           body: JSON.stringify(payload),
         },
       );
-      if (res.status === 401 || res.status === 403 || res.status === 503) {
-        setPacketExportNotice("Sign in / unlock operator session for server-signed POST export, or use the direct download links.");
+      if (res.status === 401 || res.status === 402 || res.status === 403 || res.status === 503) {
+        setPacketExportNotice(
+          res.status === 402
+            ? "An active membership is required for server-signed packet exports, or use the direct summary links below."
+            : "Sign in / unlock operator session for server-signed POST export, or use the direct download links.",
+        );
         return;
       }
       if (!res.ok) {
@@ -580,7 +584,7 @@ export function BiddingSimulator({ listing, publishedUpsetEstimate }: BiddingSim
                     onClick={() => updateCustomOpeningBid(String(Math.round(publishedUpset)))}
                     className="rounded-control border border-line-strong bg-card px-2.5 py-1 text-xs font-semibold text-ink-2 transition hover:bg-paper hover:text-ink"
                   >
-                    Upset ({displayMoney(publishedUpset)})
+                    {isAdvanced ? `Upset (${displayMoney(publishedUpset)})` : `Est. min bid (${displayMoney(publishedUpset)})`}
                   </button>
                 )}
                 {publishedJudgment !== null && (
@@ -589,7 +593,7 @@ export function BiddingSimulator({ listing, publishedUpsetEstimate }: BiddingSim
                     onClick={() => updateCustomOpeningBid(String(Math.round(publishedJudgment)))}
                     className="rounded-control border border-line-strong bg-card px-2.5 py-1 text-xs font-semibold text-ink-2 transition hover:bg-paper hover:text-ink"
                   >
-                    Judgment ({displayMoney(publishedJudgment)})
+                    {isAdvanced ? `Judgment (${displayMoney(publishedJudgment)})` : `Court debt (${displayMoney(publishedJudgment)})`}
                   </button>
                 )}
                 <button
@@ -606,7 +610,7 @@ export function BiddingSimulator({ listing, publishedUpsetEstimate }: BiddingSim
                     onClick={() => updateCustomOpeningBid(String(safmrRentFloor))}
                     className="rounded-control border border-line-strong bg-card px-2.5 py-1 text-xs font-semibold text-ink-2 transition hover:bg-paper hover:text-ink"
                   >
-                    Rent-Floor ({displayMoney(safmrRentFloor)})
+                    {isAdvanced ? `Rent-Floor (${displayMoney(safmrRentFloor)})` : `Rent-based est. (${displayMoney(safmrRentFloor)})`}
                   </button>
                 )}
               </div>
