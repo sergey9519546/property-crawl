@@ -547,3 +547,14 @@ test('auditDocketEvidence with ecfFallback=true matches US Courts CM/ECF RSS wit
   assert.equal(res.docketSummary.dockets[0].chapter, '13');
   assert.equal(JSON.stringify(res.docketSummary).includes('Testdebtor'), false);
 });
+
+test('STATE_ECF_COURTS covers all 50 US states + DC and every court ID has a COURT_NAMES entry', () => {
+  const { STATE_ECF_COURTS, COURT_NAMES } = require('../../server/enrichment/uscourts-ecf');
+  assert.equal(Object.keys(STATE_ECF_COURTS).length, 51);
+  for (const [state, courts] of Object.entries(STATE_ECF_COURTS)) {
+    assert.ok(Array.isArray(courts) && courts.length >= 1, `missing courts for ${state}`);
+    for (const courtId of courts) {
+      assert.ok(typeof COURT_NAMES[courtId] === 'string' && COURT_NAMES[courtId].length > 5, `missing COURT_NAMES for ${courtId}`);
+    }
+  }
+});

@@ -163,3 +163,75 @@ test('lookupKartaView normalizes cdn.kartaview.org imagery and DEFAULT_PROVIDERS
   assert.equal(out.candidate.thumbUrl, 'https://cdn.kartaview.org/pr:sharp/demo.jpeg');
   assert.equal(out.candidate.license.id, 'CC-BY-SA-4.0');
 });
+
+test('mode=alternatives includes kartaview in providers and promotes its candidate when panoramax/mapillary are empty', async () => {
+  const { createPropertyImageService } = require('../server/routes/property-image');
+  const mockFetch = async (url) => {
+    const u = String(url);
+    if (u.includes('api.kartaview.org')) {
+      return new Response(JSON.stringify({
+        result: {
+          data: [
+            {
+              id: '777888',
+              status: 'active',
+              visibility: 'public',
+              lat: '42.3313',
+              lng: '-83.0458',
+              heading: '0',
+              sequenceId: '3001',
+              sequenceIndex: '12',
+              shotDate: '2026-03-01 12:00:00.000',
+              imageLthUrl: 'https://cdn.kartaview.org/pr:sharp/alt.jpeg',
+            },
+          ],
+        },
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    return new Response(JSON.stringify({ features: [], data: [] }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  };
+  const dbModule = require('../server/db/client');
+  const origGetById = dbModule.getListingById;
+  dbModule.getListingById = async () => ({
+    id: 'detroit-dlba-test-kv',
+    source: 'detroit-dlba',
+    address: '100 Woodward Ave',
+    city: 'Detroit',
+    state: 'MI',
+    zip: '48226',
+    lat: 42.3314,
+    lng: -83.0458,
+    sourceUrl: 'https://buildingdetroit.org/properties/test-kv',
+    sourceObservedAt: '2026-12-01T00:00:00Z',
+    provenance: {
+      observed: true,
+      origin: 'live',
+      recordKind: 'source_record',
+      publisher: 'Detroit Land Bank Authority',
+      recordId: 'test-kv',
+      sourceUrl: 'https://buildingdetroit.org/properties/test-kv',
+    },
+  });
+  try {
+    const service = createPropertyImageService({
+      env: {},
+      fetchImpl: mockFetch,
+    });
+    const res = await service.resolve({
+      method: 'GET',
+      url: 'http://localhost/api/property-image?listingId=detroit-dlba-test-kv&mode=alternatives',
+      headers: {},
+    });
+    assert.equal(res.status, 200);
+    assert.equal(res.body.provider, 'Panoramax + KartaView + Mapillary');
+    assert.equal(res.body.available, true);
+    assert.equal(res.body.candidate.provider, 'kartaview');
+    assert.equal(res.body.candidate.thumbUrl, 'https://cdn.kartaview.org/pr:sharp/alt.jpeg');
+    assert.equal(res.body.providers.kartaview.available, true);
+  } finally {
+    dbModule.getListingById = origGetById;
+  }
+});

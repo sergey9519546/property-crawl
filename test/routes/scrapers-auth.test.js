@@ -382,7 +382,9 @@ test('action=backup-pg exports Postgres tables, gzips, computes SHA-256, and upl
   const r2Puts = [];
   const prevFetch = globalThis.fetch;
   globalThis.fetch = async (url, init = {}) => {
-    r2Puts.push({ url: String(url), method: init.method, bodyLen: init.body?.length || 0 });
+    if (init.method === 'PUT') {
+      r2Puts.push({ url: String(url), method: init.method, bodyLen: init.body?.length || 0 });
+    }
     return new Response('', { status: 200 });
   };
   try {
@@ -427,4 +429,78 @@ test('action=backup-pg exports Postgres tables, gzips, computes SHA-256, and upl
   } finally {
     globalThis.fetch = prevFetch;
   }
+});
+
+test('pruneOldR2Backups deletes objects older than retentionDays and keeps recent backups', async () => {
+  const { pruneOldR2Backups } = require('../../server/db/r2-backup');
+  const deletedUrls = [];
+  const xml = `<?xml version="1.0" encoding="UTF-8"?><ListBucketResult>
+    <Contents><Key>backups/postgres/automated/2026-10-01/snapshot.json.gz</Key></Contents>
+    <Contents><Key>backups/postgres/automated/2026-10-01/manifest.json</Key></Contents>
+    <Contents><Key>backups/postgres/automated/2026-12-01/snapshot.json.gz</Key></Contents>
+  </ListBucketResult>`;
+  const res = await pruneOldR2Backups({
+    env: {
+      R2_BUCKET: 'test-vault',
+      R2_ENDPOINT: 'https://r2.example.com',
+      R2_ACCESS_KEY_ID: 'key-id',
+      R2_SECRET_ACCESS_KEY: 'secret-key',
+    },
+    now: () => new Date('2026-12-04T00:00:00.000Z'),
+    retentionDays: 30,
+    fetchImpl: async (url, init = {}) => {
+      if (init.method === 'DELETE') {
+        deletedUrls.push(String(url));
+        return new Response(null, { status: 204 });
+      }
+      return new Response(xml, { status: 200, headers: { 'Content-Type': 'application/xml' } });
+    },
+  });
+  assert.equal(res.deletedCount, 2);
+  assert.deepEqual(res.deletedKeys, [
+    'backups/postgres/automated/2026-10-01/snapshot.json.gz',
+    'backups/postgres/automated/2026-10-01/manifest.json',
+  ]);
+  assert.equal(deletedUrls.length, 2);
+});
+
+test('fetchAndVerifyR2Backup verifies SHA-256 and rejects tampered gzip payloads', async () => {
+  const crypto = require('node:crypto');
+  const zlib = require('node:zlib');
+  const { fetchAndVerifyR2Backup } = require('../../server/db/r2-backup');
+  const snapshotObj = { schema: 'property-crawl.pg-backup/v1', totalRows: 1, tables: { listings: [{ id: '1' }] } };
+  const gz = zlib.gzipSync(Buffer.from(JSON.stringify(snapshotObj), 'utf8'));
+  const sha256 = crypto.createHash('sha256').update(gz).digest('hex');
+  const manifestBuf = Buffer.from(JSON.stringify({ sha256, totalRows: 1 }), 'utf8');
+  const env = {
+    R2_BUCKET: 'test-vault',
+    R2_ENDPOINT: 'https://r2.example.com',
+    R2_ACCESS_KEY_ID: 'key-id',
+    R2_SECRET_ACCESS_KEY: 'secret-key',
+  };
+
+  const ok = await fetchAndVerifyR2Backup({
+    dateStr: '2026-12-04',
+    env,
+    fetchImpl: async (url) => {
+      if (String(url).endsWith('manifest.json')) return new Response(manifestBuf, { status: 200 });
+      return new Response(gz, { status: 200 });
+    },
+  });
+  assert.equal(ok.sha256Verified, true);
+  assert.equal(ok.snapshot.totalRows, 1);
+
+  const tampered = Buffer.from(gz);
+  tampered[tampered.length - 1] ^= 0xff;
+  await assert.rejects(
+    () => fetchAndVerifyR2Backup({
+      dateStr: '2026-12-04',
+      env,
+      fetchImpl: async (url) => {
+        if (String(url).endsWith('manifest.json')) return new Response(manifestBuf, { status: 200 });
+        return new Response(tampered, { status: 200 });
+      },
+    }),
+    /SHA-256 mismatch/
+  );
 });

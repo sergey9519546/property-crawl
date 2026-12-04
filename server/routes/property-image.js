@@ -1405,17 +1405,23 @@ function createPropertyImageService(options = {}) {
               observedAddress,
               geocodeConfig,
             });
-          // Panoramax and Mapillary run in parallel; each provider has its
+          // Panoramax, KartaView, and Mapillary run in parallel; each provider has its
           // own cache (provider-keyed) so the lookups do not duplicate work
-          // across the two surfaces. A failure of one provider is isolated —
-          // a Mapillary outage must not turn a successful Panoramax lookup
-          // into a 5xx.
+          // across the surfaces. A failure of one provider is isolated —
+          // one outage must not turn a successful lookup into a 5xx.
           const panoramaxOptions = {
             fetchImpl,
             radiusMeters: clampInteger(env.PANORAMAX_RADIUS_METERS, 1, 100, 100),
             limit: clampInteger(env.PANORAMAX_RESULT_LIMIT, 1, 10, 10),
             timeoutMs: clampInteger(env.PANORAMAX_TIMEOUT_MS, 500, 15_000, 8_000),
             cache: panoramaxCache
+          };
+          const kartaviewOptions = {
+            fetchImpl,
+            radiusMeters: clampInteger(env.KARTAVIEW_RADIUS_METERS, 1, 500, 150),
+            limit: clampInteger(env.KARTAVIEW_RESULT_LIMIT, 1, 10, 10),
+            timeoutMs: clampInteger(env.KARTAVIEW_TIMEOUT_MS, 500, 15_000, 8_000),
+            cache: kartaviewCache
           };
           const mapillaryOptions = {
             fetchImpl,
@@ -1425,42 +1431,47 @@ function createPropertyImageService(options = {}) {
             timeoutMs: clampInteger(env.MAPILLARY_TIMEOUT_MS, 500, 15_000, 8_000),
             cache: mapillaryCache
           };
-          const [panoramaxSettled, mapillarySettled] = await Promise.allSettled([
+          const [panoramaxSettled, kartaviewSettled, mapillarySettled] = await Promise.allSettled([
             lookupPanoramax(coordinates, panoramaxOptions),
+            lookupKartaView(coordinates, kartaviewOptions),
             lookupMapillary(coordinates, mapillaryOptions),
           ]);
           const panoramaxLookup = panoramaxSettled.status === 'fulfilled' ? panoramaxSettled.value : null;
+          const kartaviewLookup = kartaviewSettled.status === 'fulfilled' ? kartaviewSettled.value : null;
           const mapillaryLookup = mapillarySettled.status === 'fulfilled' ? mapillarySettled.value : null;
-          // If BOTH providers' lookups rejected (e.g. invalid input), surface
+          // If ALL providers' lookups rejected (e.g. invalid input), surface
           // a 503 — the alternatives surface cannot answer the question.
-          if (!panoramaxLookup && !mapillaryLookup) {
+          if (!panoramaxLookup && !kartaviewLookup && !mapillaryLookup) {
             throw new PropertyImageError(503, 'alternative_provider_unavailable', 'Alternative imagery providers are temporarily unavailable.');
           }
           const panoramaxCandidate = sanitizePrimaryCandidate(panoramaxLookup?.candidate, publicPanoramaxCandidate);
+          const kartaviewCandidate = sanitizePrimaryCandidate(kartaviewLookup?.candidate, (c) => ({ ...c, viewerUrl: c?.sourcePage || null }));
           const mapillaryCandidate = sanitizePrimaryCandidate(mapillaryLookup?.candidate, publicMapillaryCandidate);
           // Primary candidate stays Panoramax-first for backward compatibility
           // with the existing UI surface; the merged response also exposes a
-          // `providers` sub-block so callers can render both columns.
-          const primaryCandidate = panoramaxCandidate || mapillaryCandidate;
+          // `providers` sub-block so callers can render all columns.
+          const primaryCandidate = panoramaxCandidate || kartaviewCandidate || mapillaryCandidate;
           const directionalSequences = [
             ...sanitizeAlternativeCandidates(panoramaxLookup?.directionalSequences, publicPanoramaxCandidate),
+            ...sanitizeAlternativeCandidates(kartaviewLookup?.directionalSequences, (c) => ({ ...c, viewerUrl: c?.sourcePage || null })),
             ...sanitizeAlternativeCandidates(mapillaryLookup?.directionalSequences, publicMapillaryCandidate),
           ];
           const panoramicMetadata = [
             ...sanitizeAlternativeCandidates(panoramaxLookup?.panoramicMetadata, publicPanoramaxCandidate),
+            ...sanitizeAlternativeCandidates(kartaviewLookup?.panoramicMetadata, (c) => ({ ...c, viewerUrl: c?.sourcePage || null })),
             ...sanitizeAlternativeCandidates(mapillaryLookup?.panoramicMetadata, publicMapillaryCandidate),
           ];
           return {
             status: 200,
             headers: { ...baseHeaders(), 'Content-Type': 'application/json; charset=utf-8' },
             body: {
-              provider: 'Panoramax + Mapillary',
+              provider: 'Panoramax + KartaView + Mapillary',
               available: Boolean(primaryCandidate),
               candidate: primaryCandidate,
               directionalSequences,
               panoramicMetadata,
-              reason: primaryCandidate ? null : (panoramaxLookup?.reason || mapillaryLookup?.reason || 'No alternative imagery providers returned a candidate.'),
-              queriedRadiusMeters: panoramaxLookup?.queriedRadiusMeters || mapillaryLookup?.queriedRadiusMeters || 0,
+              reason: primaryCandidate ? null : (panoramaxLookup?.reason || kartaviewLookup?.reason || mapillaryLookup?.reason || 'No alternative imagery providers returned a candidate.'),
+              queriedRadiusMeters: panoramaxLookup?.queriedRadiusMeters || kartaviewLookup?.queriedRadiusMeters || mapillaryLookup?.queriedRadiusMeters || 0,
               exactPropertyVerified: false,
               coordinateBasis: coordinates.basis,
               providers: {
@@ -1470,6 +1481,13 @@ function createPropertyImageService(options = {}) {
                   reason: panoramaxLookup?.reason || null,
                   queriedRadiusMeters: panoramaxLookup?.queriedRadiusMeters || 0,
                   error: panoramaxSettled.status === 'rejected' ? String(panoramaxSettled.reason?.message || panoramaxSettled.reason) : null,
+                },
+                kartaview: {
+                  available: Boolean(kartaviewCandidate),
+                  candidate: kartaviewCandidate,
+                  reason: kartaviewLookup?.reason || null,
+                  queriedRadiusMeters: kartaviewLookup?.queriedRadiusMeters || 0,
+                  error: kartaviewSettled.status === 'rejected' ? String(kartaviewSettled.reason?.message || kartaviewSettled.reason) : null,
                 },
                 mapillary: {
                   available: Boolean(mapillaryCandidate),
@@ -1485,7 +1503,8 @@ function createPropertyImageService(options = {}) {
       }
       const identity=validateListingForStreetView(listing, mode);
       const fallbackEnabled = (mode === 'metadata' || mode === 'walkthrough') && (
-        env.PROPERTY_IMAGE_GOOGLE_PANORAMAX_FALLBACK === '1'
+        env.PROPERTY_IMAGE_GOOGLE_KARTAVIEW_FALLBACK === '1'
+        || env.PROPERTY_IMAGE_GOOGLE_PANORAMAX_FALLBACK === '1'
         || env.PROPERTY_IMAGE_GOOGLE_MAPILLARY_FALLBACK === '1'
       );
       if (!safeText(env?.GOOGLE_MAPS_API_KEY, 1024) && fallbackEnabled) {
