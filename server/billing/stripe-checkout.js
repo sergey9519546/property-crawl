@@ -18,7 +18,11 @@ function normalizeBillingTier(tier) {
 function resolvePriceId(env = process.env, tier = null) {
   const normalizedTier = normalizeBillingTier(tier);
   if (normalizedTier === 'desk') {
-    return String(env.STRIPE_PRICE_ID_DESK || env.STRIPE_PRICE_ID_TEAM || env.STRIPE_PRICE_ID || '').trim();
+    const deskId = String(env.STRIPE_PRICE_ID_DESK || env.STRIPE_PRICE_ID_TEAM || '').trim();
+    if (deskId) return deskId;
+    // Allow legacy single-price deployments where only STRIPE_PRICE_ID is configured,
+    // but refuse silent Pro-price fallback when multi-tier STRIPE_PRICE_ID_PRO is active.
+    return String(env.STRIPE_PRICE_ID_PRO || '').trim() ? '' : String(env.STRIPE_PRICE_ID || '').trim();
   }
   if (normalizedTier === 'pro') {
     return String(env.STRIPE_PRICE_ID_PRO || env.STRIPE_PRICE_ID || '').trim();
@@ -156,8 +160,6 @@ async function getSubscription(id, { env = process.env, fetchImpl = fetch } = {}
  */
 function deriveBillingTier(subscription, envOrOptions = process.env) {
   if (!subscription || typeof subscription !== 'object') return null;
-  const metaTier = normalizeBillingTier(subscription.metadata?.tier);
-  if (metaTier) return metaTier;
 
   const env = envOrOptions && typeof envOrOptions === 'object' && 'env' in envOrOptions
     ? (envOrOptions.env || process.env)
@@ -178,16 +180,18 @@ function deriveBillingTier(subscription, envOrOptions = process.env) {
   const proPrices = new Set([env.STRIPE_PRICE_ID_PRO].map((v) => String(v || '').trim()).filter(Boolean));
   const legacyPrice = String(env.STRIPE_PRICE_ID || '').trim();
 
+  // Check active subscription price IDs BEFORE metadata so Stripe Billing Portal plan switches take effect immediately.
   for (const priceId of priceIds) {
     if (deskPrices.has(priceId)) return 'desk';
     if (proPrices.has(priceId)) return 'pro';
   }
-  if (legacyPrice && priceIds.includes(legacyPrice)) return 'pro';
-
   for (const item of items) {
     const itemTier = normalizeBillingTier(item?.price?.metadata?.tier);
     if (itemTier) return itemTier;
   }
+  const metaTier = normalizeBillingTier(subscription.metadata?.tier);
+  if (metaTier) return metaTier;
+  if (legacyPrice && priceIds.includes(legacyPrice)) return 'pro';
   return null;
 }
 

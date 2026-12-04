@@ -478,8 +478,18 @@ function applyCitationLockedCandidates(parcelText, baseParsed, rawPayload) {
       if (!corroborated && field === 'sale_date') {
         const isoMatch = val.match(/^(\d{4})-(\d{2})-(\d{2})$/);
         if (isoMatch) {
-          const [, y, , d] = isoMatch;
-          corroborated = normQuote.includes(y) && normQuote.includes(String(Number(d)));
+          const [, y, m, d] = isoMatch;
+          const MONTH_TOKENS = [
+            ['january', 'jan'], ['february', 'feb'], ['march', 'mar'], ['april', 'apr'],
+            ['may'], ['june', 'jun'], ['july', 'jul'], ['august', 'aug'],
+            ['september', 'sept', 'sep'], ['october', 'oct'], ['november', 'nov'], ['december', 'dec'],
+          ];
+          const monthNames = MONTH_TOKENS[Number(m) - 1] || [];
+          const hasYear = new RegExp(`\\b${y}\\b`).test(normQuote);
+          const hasDay = new RegExp(`\\b0?${Number(d)}\\b`).test(normQuote);
+          const hasMonth = new RegExp(`\\b0?${Number(m)}\\b`).test(normQuote)
+            || monthNames.some((tok) => new RegExp(`\\b${tok}\\b`).test(normQuote));
+          corroborated = hasYear && hasMonth && hasDay;
         }
       }
       if (!corroborated) continue;
@@ -591,5 +601,6 @@ module.exports = {
   verifyVerbatimSpan,
   deterministicParse,
   parseLegalNotice,
-  parseLegalNoticeAsync
+  parseLegalNoticeAsync,
+  applyCitationLockedCandidates
 };

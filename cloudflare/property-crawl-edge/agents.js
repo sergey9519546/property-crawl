@@ -1242,7 +1242,7 @@ export class EmailNoticeAgent {
           `UPDATE email_queue SET attempts = 1, next_run_at = ?, last_error = ?, raw_mime = ? WHERE id = ?`,
           nextRunAt,
           String(result.error || result.status).slice(0, 300),
-          raw,
+          r2Key ? '' : raw,
           id,
         );
         await this.scheduleNextAlarm();
@@ -1306,21 +1306,26 @@ export class EmailNoticeAgent {
       }
 
       let raw = item.raw_mime || '';
+      let r2ReadFailed = false;
       if (!raw && item.r2_key && this.env?.VAULT && typeof this.env.VAULT.get === 'function') {
         try {
           const obj = await this.env.VAULT.get(item.r2_key);
           if (obj && typeof obj.text === 'function') raw = await obj.text();
+          if (!raw) r2ReadFailed = true;
         } catch {
           raw = '';
+          r2ReadFailed = true;
         }
       }
 
       const nextAttempt = Number(item.attempts || 0) + 1;
-      const result = await callUpstreamScraperRun(
-        this.env,
-        { action: 'email-ingest', raw, from: item.from_addr || '', to: item.to_addr || '', subject: item.subject || '' },
-        'X-Scraper-Admin-Token',
-      );
+      const result = r2ReadFailed
+        ? { ok: false, status: 503, retryable: true, error: 'vault_read_failed', cpuMs: null, wallMs: 0 }
+        : await callUpstreamScraperRun(
+            this.env,
+            { action: 'email-ingest', raw, from: item.from_addr || '', to: item.to_addr || '', subject: item.subject || '' },
+            'X-Scraper-Admin-Token',
+          );
       if (opsStub) {
         try {
           await opsStub.fetch('https://internal/vercel-budget/record', {

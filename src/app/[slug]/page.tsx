@@ -64,7 +64,7 @@ const INFO_PAGES: Record<string, InfoPage> = {
     title: "Security and responsible use",
     intro: "Here is how we protect the site and your account today.",
     sections: [
-      { title: "What we do", body: "We check what you submit and limit repeated requests. Member sign-in uses a one-time email link, so there is no password to steal. Payments are handled by Stripe, so we never see your card number." },
+      { title: "What we do", body: "We check what you submit, hash member passwords with salted scrypt, and also support Google or one-time email links. Payments are handled by Stripe, so we never see your card number." },
       { title: "What we don't have", body: "We don't hold any security certifications, and we don't run a formal bug-reporting program." },
       { title: "Report a problem", body: "Found a security problem? Use the contact form. It is the only channel we have right now.", link: { label: "Contact us", href: "/contact" } },
     ],

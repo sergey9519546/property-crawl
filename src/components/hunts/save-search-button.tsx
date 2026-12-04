@@ -11,7 +11,8 @@ import { useLocale } from "@/components/i18n/locale-provider";
 
 const MATCH_FILTERS = [
   "q", "state", "county", "source", "type", "program", "lifecycle", "saleFrom", "saleTo",
-  "maxBid", "minScore", "minEquity", "occupancy", "freshness", "hasDocuments", "seniorLien", "redemption",
+  "maxBid", "minScore", "minEquity", "occupancy", "freshness", "hasDocuments", "hasPhoto",
+  "isNew", "priceDropped", "stale", "occupancyKnown", "enrolledOnly", "seniorLien", "redemption",
   "distressStage", "minQuality",
 ] as const;
 

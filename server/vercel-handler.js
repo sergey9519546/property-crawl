@@ -119,6 +119,9 @@ function createServerlessDispatcher({ server, db, env, budgetGuard } = {}) {
   async function ensureDbReady() {
     if (!db || typeof db.verifyConnection !== 'function') return false;
     if (db.postgresReachable && db.isPg) return true;
+    if (!db.pool && typeof db.init === 'function') {
+      db.init();
+    }
     if (!verifyPromise) {
       verifyPromise = Promise.resolve()
         .then(() => db.verifyConnection())

@@ -583,7 +583,11 @@ export default {
         const isCacheablePath = CACHEABLE_PATHS.has(url.pathname) || isPublicAerialImage;
         const isNoStorePath = !isCacheablePath && NO_STORE_PREFIXES.some((p) => url.pathname.startsWith(p));
         const reqCacheControl = (request.headers.get('cache-control') || '').toLowerCase();
-        const bypassCache = !isRead || isWebSocket || request.headers.has('authorization') || isNoStorePath || /\bno-(?:store|cache)\b/.test(reqCacheControl);
+        const hasAuthHeader = request.headers.has('authorization')
+          || request.headers.has('x-scraper-admin-token')
+          || request.headers.has('x-scraper-token')
+          || request.headers.has('cookie');
+        const bypassCache = !isRead || isWebSocket || hasAuthHeader || isNoStorePath || /\bno-(?:store|cache)\b/.test(reqCacheControl);
 
         if (!bypassCache && isCacheablePath) {
           const cache = caches.default;
@@ -632,7 +636,9 @@ export default {
 
           const upstreamRes = upstreamResult.response;
           const vary = (upstreamRes.headers.get('vary') || '').trim();
-          const cacheEligible = upstreamRes.status === 200 && !vary.split(',').some((v) => { const token = v.trim().toLowerCase(); return token === '*' || token === 'origin'; });
+          const upstreamCc = (upstreamRes.headers.get('cache-control') || '').toLowerCase();
+          const upstreamForbidsCache = /\b(?:no-store|private)\b/.test(upstreamCc);
+          const cacheEligible = upstreamRes.status === 200 && !upstreamForbidsCache && !vary.split(',').some((v) => { const token = v.trim().toLowerCase(); return token === '*' || token === 'origin'; });
           if (cacheEligible) {
             const cloned = new Response(upstreamRes.body, upstreamRes);
             cloned.headers.delete('set-cookie');

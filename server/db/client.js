@@ -1400,14 +1400,7 @@ class DatabaseClient {
         enriched.catchSummary ?? null,
       ];
       const queryClient = options.client || this.pool;
-    const seenChunkSources = new Set();
-    for (const l of listings) {
-      const sk = typeof l?.source === 'string' ? l.source.trim().toLowerCase() : '';
-      if (sk && !seenChunkSources.has(sk)) {
-        seenChunkSources.add(sk);
-        await ensureExtensionSourceRow(queryClient, sk);
-      }
-    }
+      await ensureExtensionSourceRow(queryClient, enriched.source);
       const result = await queryClient.query(sql, params);
       if (result.rows[0]) return mapPgListingRow(result.rows[0]);
       // UPSERT WHERE can reject a stale partial refresh (e.g. null observedAt

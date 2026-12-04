@@ -1,6 +1,6 @@
-import { proxyPrivatePropertyApi } from "@/lib/workspace-proxy";
+import { proxyMemberPropertyApi } from "@/lib/workspace-proxy";
 
 export const dynamic = "force-dynamic";
 
-export const GET = (request: Request) => proxyPrivatePropertyApi(request, { permission: "canExportDossier" });
-export const POST = (request: Request) => proxyPrivatePropertyApi(request, { permission: "canExportDossier" });
+export const GET = (request: Request) => proxyMemberPropertyApi(request);
+export const POST = (request: Request) => proxyMemberPropertyApi(request);

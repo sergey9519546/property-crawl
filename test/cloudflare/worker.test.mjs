@@ -179,6 +179,7 @@ test('Cloudflare edge worker scheduled() maps cron expressions to actions, abort
     assert.equal(calls.length, 0);
 
     const env = {
+      ORIGIN_URL: 'https://property-crawl-api.vercel.app',
       API_ORIGIN: 'https://property-crawl-api.vercel.app',
       SCRAPER_ADMIN_TOKEN: 'op-secret',
       EDGE_SHARED_SECRET: 'edge-sec',
@@ -443,6 +444,7 @@ test('EmailNoticeAgent archives raw MIME in R2, queues 504 failures in SQLite, a
   try {
     const doCtx = createDurableObjectCtx();
     const env = {
+      ORIGIN_URL: 'https://property-crawl-api.vercel.app',
       API_ORIGIN: 'https://property-crawl-api.vercel.app',
       SCRAPER_ADMIN_TOKEN: 'op-secret',
       EDGE_SHARED_SECRET: 'edge-sec',
@@ -656,6 +658,7 @@ test('OperationsAgent treats HTTP 200 sourceResults errors as retryable and queu
   try {
     const doCtx = createDurableObjectCtx();
     const env = {
+      ORIGIN_URL: 'https://property-crawl-api.vercel.app',
       API_ORIGIN: 'https://property-crawl-api.vercel.app',
       SCRAPER_ADMIN_TOKEN: 'op-secret',
       ALERT_WEBHOOK_URL: 'https://hooks.example.test/alert',
@@ -784,6 +787,7 @@ test('OperationsAgent trips a 402 billing circuit-breaker without retrying and C
   try {
     const doCtx = createDurableObjectCtx();
     const env = {
+      ORIGIN_URL: 'https://property-crawl-api.vercel.app',
       API_ORIGIN: 'https://property-crawl-api.vercel.app',
       SCRAPER_ADMIN_TOKEN: 'op-secret',
       ALERT_WEBHOOK_URL: 'https://hooks.example.test/alert',
@@ -831,6 +835,89 @@ test('OperationsAgent trips a 402 billing circuit-breaker without retrying and C
     const wranglerToml = fs.readFileSync(path.resolve('cloudflare/property-crawl-edge/wrangler.toml'), 'utf8');
     assert.doesNotMatch(wranglerToml, /"\*\/5 \* \* \* \*"/);
     assert.match(wranglerToml, /"0 0,12 \* \* \*"/);
+  } finally {
+    globalThis.fetch = prevFetch;
+  }
+});
+
+test('Edge proxy never caches operator-token requests or upstream no-store responses, /mcp rejects traversal IDs, and EmailNoticeAgent preserves R2 recovery', async () => {
+  const prevFetch = globalThis.fetch;
+  const kvStore = new Map();
+  let upstreamCalls = 0;
+  globalThis.fetch = async (url) => {
+    upstreamCalls += 1;
+    const u = String(url);
+    if (u.includes('/api/property-intelligence')) {
+      return new Response(JSON.stringify({ secret: 'op-data' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+      });
+    }
+    return new Response(JSON.stringify({ listings: [] }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+    });
+  };
+
+  try {
+    const env = {
+      ORIGIN_URL: 'https://property-crawl-api.vercel.app',
+      API_ORIGIN: 'https://property-crawl-api.vercel.app',
+      SCRAPER_ADMIN_TOKEN: 'op-secret',
+      EDGE_CACHE: {
+        async get(k) { return kvStore.get(k) || null; },
+        async put(k, v) { kvStore.set(k, v); },
+      },
+    };
+
+    const res1 = await worker.fetch(
+      new Request('https://edge.perfectproperty.bid/api/listings?state=NJ', {
+        headers: { 'x-scraper-admin-token': 'op-secret' },
+      }),
+      env,
+      createCtx(),
+    );
+    assert.equal(res1.status, 200);
+    assert.equal(kvStore.size, 0, 'x-scraper-admin-token must bypass edge KV/cache');
+
+    const res2 = await worker.fetch(
+      new Request('https://edge.perfectproperty.bid/api/listings?state=NJ'),
+      env,
+      createCtx(),
+    );
+    assert.equal(res2.status, 200);
+    assert.equal(upstreamCalls, 2);
+    assert.equal(kvStore.size, 0, 'upstream Cache-Control: no-store must never write to EDGE_CACHE KV');
+
+    const mcpTraversal = await worker.fetch(
+      new Request('https://edge.perfectproperty.bid/mcp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'get_listing_dossier', arguments: { listingId: '..' } } }),
+      }),
+      env,
+      createCtx(),
+    );
+    const mcpJson = await mcpTraversal.json();
+    assert.equal(mcpJson.error?.code, -32602, 'path-traversal listingId ".." must be rejected');
+
+    const doCtx = createDurableObjectCtx();
+    const emailAgent = new EmailNoticeAgent(doCtx, {
+      ...env,
+      VAULT: {
+        async get() { throw new Error('transient R2 error'); },
+      },
+    });
+    emailAgent.ensureSchema();
+    doCtx.db.exec(
+      `INSERT INTO email_queue (id, r2_key, from_addr, to_addr, subject, raw_mime, attempts, max_attempts, next_run_at, last_error, created_at)
+       VALUES ('eml_r2_retry', 'private/email-inbox/eml_r2_retry.eml', 'a@b.com', 'c@d.com', 'Notice', '', 1, 5, 1, 'prior', '2026-12-03T00:00:00Z')`,
+    );
+    await emailAgent.alarm();
+    const queuedCount = doCtx.db.prepare('SELECT COUNT(*) AS c FROM email_queue WHERE id = ?').get('eml_r2_retry').c;
+    const dlqCount = doCtx.db.prepare('SELECT COUNT(*) AS c FROM email_dlq WHERE id = ?').get('eml_r2_retry').c;
+    assert.equal(queuedCount, 1, 'transient R2 read failure must keep notice queued for retry');
+    assert.equal(dlqCount, 0, 'transient R2 read failure must not permanently DLQ the notice');
   } finally {
     globalThis.fetch = prevFetch;
   }

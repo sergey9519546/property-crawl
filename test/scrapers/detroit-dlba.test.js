@@ -167,6 +167,10 @@ test('detroit-dlba persists to embedded Postgres without sources(key) FK violati
       const count = await db.createListingsBulk(listings);
       assert.equal(count, 1);
 
+      // Single-row createListing() must also succeed in PG mode without ReferenceError
+      const single = await db.createListing(listings[0]);
+      assert.ok(single && single.id === 'detroit-dlba-16027929');
+
       const obsRes = await recordSourceRun(started.pool, 'detroit-dlba', {
         listings,
         accepted: 1,

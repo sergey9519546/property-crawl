@@ -91,8 +91,9 @@ function computePublicBenchmarkConsensus(listingContext = {}, options = {}) {
       ? Number(rawParcel.assessedValue.land)
       : null;
 
-    const imprvVal = rawParcel?.assessedValue?.improvement != null && Number.isFinite(Number(rawParcel.assessedValue.improvement))
-      ? Number(rawParcel.assessedValue.improvement)
+    const rawImprv = rawParcel?.assessedValue?.improvements ?? rawParcel?.assessedValue?.improvement;
+    const imprvVal = rawImprv != null && Number.isFinite(Number(rawImprv))
+      ? Number(rawImprv)
       : (totalVal !== null && landVal !== null && totalVal >= landVal ? totalVal - landVal : null);
 
     if (totalVal !== null && totalVal > 0) {

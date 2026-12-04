@@ -684,7 +684,7 @@ export const enMessages = {
     s4P1Before: "When you register for coverage alerts or submit an inquiry through our contact portal, your email address and message are stored in plain-text files on the server. You may unsubscribe at any time using our automated ",
     s4P1Link: "Unsubscribe portal",
     s4P1After: ", which removes your address from the stored subscriber list.",
-    s4P2: "A member account stores your email, the hunts, saved searches, and watchlist you create, and the subscription status Stripe reports. Stripe processes card payments; we never see or store card numbers. Sign-in uses a one-time emailed link kept only as a hash until it is used or expires. The pp_member_session cookie keeps you signed in for 30 days.",
+    s4P2: "A member account stores your email, the hunts, saved searches, and watchlist you create, and the subscription status Stripe reports. Stripe processes card payments; we never see or store card numbers. Sign-in supports salted scrypt-hashed passwords, Google sign-in, or a one-time emailed link kept only as a hash until it is used or expires. The pp_member_session cookie keeps you signed in for 30 days.",
     s5Title: "5. California Consumer Privacy Act (CCPA / CPRA) & Data Rights",
     s5P1: "Under California privacy statutes, consumers maintain specific rights regarding personal information:",
     s5Rights: [
@@ -870,7 +870,7 @@ export const enMessages = {
       title: "Security and responsible use",
       intro: "Here is how we protect the site and your account today.",
       sections: [
-        { title: "What we do", body: "We check what you submit and limit repeated requests. Member sign-in uses a one-time email link, so there is no password to steal. Payments are handled by Stripe, so we never see your card number." },
+        { title: "What we do", body: "We check what you submit and limit repeated requests. Member sign-in uses salted scrypt password hashing, Google sign-in, or a one-time emailed link. Payments are handled by Stripe, so we never see your card number." },
         { title: "What we don't have", body: "We don't hold any security certifications, and we don't run a formal bug-reporting program." },
         { title: "Report a problem", body: "Found a security problem? Use the contact form. It is the only channel we have right now." },
       ],

@@ -578,8 +578,20 @@ class SheriffSaleScraper extends BaseScraper {
                 body: rawText,
                 headers: clonedHeaders,
               });
-              if (check && check.isValid === false && check.code === 'UPSTREAM_FORBIDDEN') {
-                return res;
+              if (check && check.isValid === false) {
+                return {
+                  ...res,
+                  ok: false,
+                  status: check.code === 'UPSTREAM_FORBIDDEN'
+                    ? (res.status === 401 || res.status === 403 ? res.status : 403)
+                    : (res.status >= 400 ? res.status : 503),
+                  error: check.error,
+                  code: check.code,
+                  body: rawText,
+                  headers: clonedHeaders,
+                  text: async () => rawText,
+                  json: async () => JSON.parse(rawText),
+                };
               }
               return {
                 ...res,

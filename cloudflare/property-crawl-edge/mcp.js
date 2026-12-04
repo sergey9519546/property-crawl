@@ -160,6 +160,7 @@ async function fetchJsonUpstream(url, init, env, clientIp = null) {
 function validateListingId(raw) {
   const value = String(raw || '').trim();
   if (!SAFE_LISTING_ID_RE.test(value)) return null;
+  if (value === '.' || value === '..' || value.includes('..')) return null;
   return value;
 }
 

@@ -3,6 +3,7 @@ const { CostTracker, CostRecord, MODEL_RATES } = require('../server/ai/cost_trac
 const ModelRouter = require('../server/ai/model_router');
 const SecuritySanitizer = require('../server/security/sanitizer');
 const AiCache = require('../server/ai/cache');
+const { applyCitationLockedCandidates } = require('../server/ai/notice-parser');
 
 console.log('=== RUNNING AI & SECURITY TEST SUITE ===');
 
@@ -138,6 +139,26 @@ test('ModelRouter gatewayModelChain, isFreeGatewayModel, and gatewayBaseUrl enfo
   assert.strictEqual(ModelRouter.gatewayBaseUrl({ AI_GATEWAY_BASE_URL: 'http://insecure.example/v1' }), 'https://ai-gateway.vercel.sh/v1');
   assert.strictEqual(ModelRouter.gatewayBaseUrl({ AI_GATEWAY_BASE_URL: 'https://user:pass@evil.example/v1' }), 'https://ai-gateway.vercel.sh/v1');
   assert.strictEqual(ModelRouter.gatewayBaseUrl({ AI_GATEWAY_BASE_URL: 'https://*.wildcard.example/v1' }), 'https://ai-gateway.vercel.sh/v1');
+});
+
+test('notice-parser citation lock requires matching month for ISO sale_date', () => {
+  const juneText = 'Public notice: Sale scheduled for June 15, 2026 at 10:00 AM.';
+  const mismatched = applyCitationLockedCandidates(juneText, { evidenceSpans: {} }, {
+    sale_date: { value: '2026-05-15', quote: 'June 15, 2026' },
+  });
+  assert.strictEqual(mismatched.sale_date, undefined);
+
+  const mayText = 'Public notice: Sale scheduled for May 15, 2026 at 10:00 AM.';
+  const matchedName = applyCitationLockedCandidates(mayText, { evidenceSpans: {} }, {
+    sale_date: { value: '2026-05-15', quote: 'May 15, 2026' },
+  });
+  assert.strictEqual(matchedName.sale_date, '2026-05-15');
+
+  const numericText = 'Public notice: Sale date 05/15/2026.';
+  const matchedNumeric = applyCitationLockedCandidates(numericText, { evidenceSpans: {} }, {
+    sale_date: { value: '2026-05-15', quote: '05/15/2026' },
+  });
+  assert.strictEqual(matchedNumeric.sale_date, '2026-05-15');
 });
 
 console.log(`--- AI & SECURITY TEST SUMMARY: ${passed} Passed, ${failed} Failed ---`);

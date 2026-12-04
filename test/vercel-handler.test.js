@@ -399,3 +399,34 @@ test('applyForwardedClientIp enforces EDGE_SHARED_SECRET when configured', () =>
   assert.equal(applyForwardedClientIp(reqValid, env), true);
   assert.equal(reqValid.headers['x-forwarded-for'], '203.0.113.5');
 });
+
+test('createServerlessDispatcher re-initializes nulled db.pool on subsequent request after transient failure', async () => {
+  const { createServerlessDispatcher } = require('../server/vercel-handler');
+  let initCalls = 0;
+  let verifyCalls = 0;
+  const fakeServer = {
+    listeners: () => [(_req, res) => { res.statusCode = 200; res.end('ok'); }],
+    _wireStoresAfterVerify() {},
+  };
+  const fakeDb = {
+    isPg: false,
+    postgresReachable: false,
+    pool: null,
+    init() {
+      initCalls += 1;
+      this.pool = { fake: true };
+    },
+    async verifyConnection() {
+      verifyCalls += 1;
+      this.isPg = true;
+      this.postgresReachable = true;
+      return true;
+    },
+  };
+  const handler = createServerlessDispatcher({ server: fakeServer, db: fakeDb, env: {} });
+  let ended = false;
+  await handler({ headers: {}, socket: {} }, { statusCode: 0, end() { ended = true; } });
+  assert.equal(ended, true);
+  assert.equal(initCalls, 1);
+  assert.equal(verifyCalls, 1);
+});

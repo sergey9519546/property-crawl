@@ -10,10 +10,13 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const os = require('node:os');
 const crypto = require('node:crypto');
 const { createLedgerBlock, GENESIS_HASH, appendLedgerToFile, loadLedgerFromFile, getLedgerHealth, getLedgerAnchorStatus } = require('../discovery/evidence-ledger');
 
-const DEFAULT_SNAPSHOT_DIR = path.resolve(/*turbopackIgnore: true*/ __dirname, '../../.cache/discovery-snapshots');
+const DEFAULT_SNAPSHOT_DIR = (process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME || process.env.SERVERLESS)
+  ? path.join(os.tmpdir(), 'property-crawl-discovery-snapshots')
+  : path.resolve(/*turbopackIgnore: true*/ __dirname, '../../.cache/discovery-snapshots');
 
 function decodeHtmlEntities(text) {
   if (!text) return '';

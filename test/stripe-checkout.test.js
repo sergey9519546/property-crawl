@@ -7,6 +7,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const {
   resolvePriceId,
+  deriveBillingTier,
   checkoutConfigured,
   getPrice,
   createCheckoutSession,
@@ -179,4 +180,26 @@ test('multi-tier checkout routes pro and desk price IDs and preserves STRIPE_PRI
   });
   assert.equal(queriedPriceUrl, 'https://api.stripe.com/v1/prices/price_pro');
   assert.equal(priceInfo.tier, 'pro');
+
+  // When STRIPE_PRICE_ID_PRO is set, desk must NOT silently fall back to legacy STRIPE_PRICE_ID
+  assert.equal(
+    resolvePriceId({ STRIPE_PRICE_ID_PRO: 'price_pro', STRIPE_PRICE_ID: 'price_pro' }, 'desk'),
+    ''
+  );
+
+  // deriveBillingTier prioritizes configured priceIds over stale subscription.metadata.tier
+  assert.equal(
+    deriveBillingTier(
+      { metadata: { tier: 'desk' }, items: { data: [{ price: { id: 'price_pro' } }] } },
+      multiEnv
+    ),
+    'pro'
+  );
+  assert.equal(
+    deriveBillingTier(
+      { metadata: { tier: 'pro' }, items: { data: [{ price: { id: 'price_desk' } }] } },
+      multiEnv
+    ),
+    'desk'
+  );
 });

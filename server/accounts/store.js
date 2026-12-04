@@ -277,23 +277,46 @@ function createFileBackend(filePath = process.env.PROPERTY_ACCOUNTS_PATH || DEFA
 const COLUMNS = `id, email, stripe_customer_id AS "stripeCustomerId", subscription_id AS "subscriptionId",
   subscription_status AS "subscriptionStatus", current_period_end AS "currentPeriodEnd", billing_tier AS "billingTier"`;
 
+const pgBackendReadyByPool = new WeakMap();
+let cachedAccountMigrationSql = null;
+function loadAccountMigrationSql() {
+  if (!cachedAccountMigrationSql) {
+    cachedAccountMigrationSql = {
+      m029: fs.readFileSync(path.resolve(__dirname, '../db/migrations/029_accounts.sql'), 'utf8'),
+      m044: fs.readFileSync(path.resolve(__dirname, '../db/migrations/044_account_billing_tier.sql'), 'utf8'),
+    };
+  }
+  return cachedAccountMigrationSql;
+}
+
 function createPgBackend(pool) {
-  let ready = null;
-  // Same DDL as migrations 029 + 044 + durable_kv_cache from 046, so an un-migrated database still works.
-  const ensure = () => (ready ||= (async () => {
-    await pool.query(fs.readFileSync(path.resolve(__dirname, '../db/migrations/029_accounts.sql'), 'utf8'));
-    await pool.query(fs.readFileSync(path.resolve(__dirname, '../db/migrations/044_account_billing_tier.sql'), 'utf8'));
-    await pool.query(`
-      CREATE TABLE IF NOT EXISTS durable_kv_cache (
-        namespace VARCHAR(64) NOT NULL,
-        cache_key TEXT NOT NULL,
-        payload JSONB NOT NULL,
-        expires_at TIMESTAMPTZ NOT NULL,
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-        PRIMARY KEY (namespace, cache_key)
-      )
-    `);
-  })().catch((error) => { ready = null; throw error; }));
+  // Same DDL as migrations 029 + 044 + durable_kv_cache from 046, cached once per Pool
+  // so every member auth check does not run ALTER TABLE accounts (ACCESS EXCLUSIVE lock).
+  const ensure = () => {
+    let p = pgBackendReadyByPool.get(pool);
+    if (!p) {
+      const { m029, m044 } = loadAccountMigrationSql();
+      p = (async () => {
+        await pool.query(m029);
+        await pool.query(m044);
+        await pool.query(`
+          CREATE TABLE IF NOT EXISTS durable_kv_cache (
+            namespace VARCHAR(64) NOT NULL,
+            cache_key TEXT NOT NULL,
+            payload JSONB NOT NULL,
+            expires_at TIMESTAMPTZ NOT NULL,
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            PRIMARY KEY (namespace, cache_key)
+          )
+        `);
+      })().catch((error) => {
+        pgBackendReadyByPool.delete(pool);
+        throw error;
+      });
+      pgBackendReadyByPool.set(pool, p);
+    }
+    return p;
+  };
   const row = (r) => r && {
     ...r,
     currentPeriodEnd: r.currentPeriodEnd ? new Date(r.currentPeriodEnd).toISOString() : null,
