@@ -144,13 +144,25 @@ function readLiveStore() {
 
 const REJECTED_COUNTY_NAMES = new Set(['unknown', 'n/a', 'na', 'none', 'null', 'notice']);
 
+const CANONICAL_COUNTY_ALIASES = {
+  miamidade: 'Miami-Dade',
+  'miami dade': 'Miami-Dade',
+  palmbeach: 'Palm Beach',
+  stlucie: 'St. Lucie',
+  stjohns: 'St. Johns',
+  santarosa: 'Santa Rosa',
+  indianriver: 'Indian River',
+  desoto: 'DeSoto',
+};
+
 function acceptedCountyName(value) {
   if (typeof value !== 'string') return null;
   const label = value.trim();
   if (label.length < 2 || label.length > 60) return null;
   if (REJECTED_COUNTY_NAMES.has(label.toLowerCase())) return null;
   if (!/[A-Za-z]/.test(label)) return null;
-  return label;
+  const alias = CANONICAL_COUNTY_ALIASES[label.toLowerCase()];
+  return alias || label;
 }
 
 function buildLiveStateSourceCoverage() {
@@ -259,7 +271,8 @@ async function buildLiveStateSourceCoverageFromPool(pool) {
     `SELECT UPPER(TRIM(state)) AS state, NULLIF(TRIM(county), '') AS county, source_key AS source,
             MAX(COALESCE(source_observed_at, fetched_at)) AS observed, COUNT(*)::int AS count
        FROM listings
-      WHERE (status = 'active' OR status IS NULL)
+      WHERE COALESCE(NULLIF(LOWER(TRIM(status)), ''), 'active')
+        NOT IN ('closed', 'sold', 'cancelled', 'canceled', 'withdrawn', 'dismissed', 'expired', 'redeemed')
       GROUP BY 1, 2, 3`
   );
   const byStateSource = {};

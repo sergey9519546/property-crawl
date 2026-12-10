@@ -522,9 +522,9 @@ function createScrapersHandler(dependencies = {}) {
           const occupancyRes = await database.pool.query(
             `UPDATE listings
                 SET occupancy = CASE
-                  WHEN UPPER(BTRIM(occupancy)) IN ('UNKNOWN', 'N/A', 'NA', 'TBD', 'NONE', '') OR LOWER(BTRIM(occupancy)) = 'commericial property' THEN NULL
+                  WHEN UPPER(BTRIM(occupancy)) IN ('UNKNOWN', 'N/A', 'NA', 'TBD', 'NONE', '') OR LOWER(BTRIM(occupancy)) = 'commericial property' OR LENGTH(BTRIM(occupancy)) > 48 OR LOWER(occupancy) ~ '(not available|makes no representation|subject to any unpaid)' THEN NULL
                   WHEN LOWER(occupancy) ~ '(^|[^a-z])owner[- ]?occupied($|[^a-z])' THEN 'Owner-Occupied'
-                  WHEN UPPER(BTRIM(occupancy)) IN ('TENANT', 'RENTER') OR LOWER(occupancy) ~ '(^|[^a-z])(tenant[- ]?occupied|renter[- ]?occupied|rental|leased)($|[^a-z])' THEN 'Tenant-Occupied'
+                  WHEN UPPER(BTRIM(occupancy)) IN ('TENANT', 'RENTER') OR LOWER(occupancy) ~ '(^|[^a-z])(tenant[- ]?occupied|renter[- ]?occupied|rental|leased)($|[^a-z])' OR LOWER(BTRIM(occupancy)) ~ '^tenant([^a-z]|$)' THEN 'Tenant-Occupied'
                   WHEN LOWER(occupancy) ~ '(^|[^a-z])(unoccupied|vacant)($|[^a-z])' THEN 'Vacant'
                   WHEN LOWER(occupancy) ~ '(^|[^a-z])occupied($|[^a-z])' THEN 'Occupied'
                   ELSE occupancy
@@ -534,6 +534,9 @@ function createScrapersHandler(dependencies = {}) {
                 AND (
                   UPPER(BTRIM(occupancy)) IN ('UNKNOWN', 'N/A', 'NA', 'TBD', 'NONE', '', 'TENANT', 'RENTER')
                   OR LOWER(BTRIM(occupancy)) = 'commericial property'
+                  OR LENGTH(BTRIM(occupancy)) > 48
+                  OR LOWER(occupancy) ~ '(not available|makes no representation|subject to any unpaid)'
+                  OR LOWER(BTRIM(occupancy)) ~ '^tenant([^a-z]|$)'
                   OR LOWER(occupancy) ~ '(^|[^a-z])(owner[- ]?occupied|tenant[- ]?occupied|renter[- ]?occupied|unoccupied|vacant|occupied)($|[^a-z])'
                 )`
           ).catch(() => ({ rowCount: 0 }));
@@ -979,9 +982,10 @@ function createScrapersHandler(dependencies = {}) {
               return candidates.length > 0 ? Math.min(...candidates) : base;
             };
             const isRecentZeroYieldTrustee = (key) => {
-              if (latestBySource.has(key)) return false;
               const lastRun = runAtBySource.get(key) || sliceLastRunAt.get(key) || 0;
               if (lastRun <= 0) return false;
+              const latestObs = latestBySource.get(key) || 0;
+              if (latestObs > lastRun) return false;
               const accepted = acceptedBySource.get(key) || 0;
               return accepted === 0 && (nowMs - lastRun) < cadenceHours(key) * 3_600_000;
             };

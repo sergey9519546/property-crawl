@@ -66,10 +66,10 @@ export default async function StatesPage() {
       ) : rows.length === 0 ? (
         <p className="mt-6 text-sm text-ink-3">{m.states.emptyList}</p>
       ) : (
-        <ul className="mt-6 divide-y divide-line overflow-hidden rounded-card border border-line bg-card">
+        <ul className="mt-8 grid gap-px overflow-hidden rounded-card border border-line bg-line sm:grid-cols-2 lg:grid-cols-3">
           {rows.map((row) => (
-            <li key={row.state}>
-              <Link href={`/states/${row.state}`} className="flex items-center justify-between px-4 py-3 text-sm hover:bg-paper">
+            <li key={row.state} className="bg-card">
+              <Link href={`/states/${row.state}`} className="flex min-h-14 items-center justify-between gap-3 px-4 py-3 text-sm hover:bg-paper">
                 <span className="font-semibold text-ink">{STATE_NAMES[row.state] ? `${STATE_NAMES[row.state]} (${row.state})` : row.state}</span>
                 <span className="tabular-nums text-ink-3">{row.count} {selectPlural(locale, row.count, m.states.listingWord)}</span>
               </Link>

@@ -99,3 +99,30 @@ test('Listing page logic: watchlist toggle saves to device storage for signed-ou
   const beforeAuthed = toggleBody.slice(0, toggleBody.indexOf('if (busy)'));
   assert.doesNotMatch(beforeAuthed, /requestUnlock/, 'signed-out branch must not call requestUnlock');
 });
+
+test('Research case prioritizes decisions on mobile and provides anchored section navigation', () => {
+  const src = read('src/components/research/research-case.tsx');
+  assert.match(src, /aria-label=\{messages\.detailUi\.sectionNavAria\}/);
+  assert.match(src, /xl:hidden/);
+  assert.match(src, /href=\{`#\$\{id\}`\}/);
+  assert.match(src, /<div className="order-2 space-y-6 xl:order-1">/);
+  assert.match(src, /<aside id="research-decision" className="order-1/);
+  assert.match(src, /xl:order-2 xl:sticky xl:top-24/);
+  for (const id of ['research-title-risk', 'research-evidence', 'research-history']) {
+    assert.match(src, new RegExp(`id="${id}"`));
+  }
+});
+
+test('State directory uses a responsive multi-column collection with readable targets', () => {
+  const src = read('src/app/states/page.tsx');
+  assert.match(src, /sm:grid-cols-2 lg:grid-cols-3/);
+  assert.match(src, /min-h-14/);
+  assert.match(src, /max-w-6xl/);
+});
+
+test('Portfolio hides zero-valued KPI cards until saved positions exist', () => {
+  const src = read('src/components/portfolio/portfolio-view.tsx');
+  assert.match(src, /\{deals\.length > 0 && \(\s*<div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">/);
+  assert.match(src, /pipelineEmptyHeading/);
+  assert.match(src, /watchlistEmptyHeading/);
+});

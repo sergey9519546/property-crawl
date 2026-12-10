@@ -72,9 +72,10 @@ test('scrapers route supports action=next-slice and action=prune', async () => {
   }
 });
 
-test('Cloudflare edge worker no longer caches /api/listings and defines scheduled()', () => {
+test('Cloudflare edge worker caches public /api/listings safely with auth/no-store bypass and defines scheduled()', () => {
   const src = fs.readFileSync(path.resolve(__dirname, '../../cloudflare/property-crawl-edge/worker.js'), 'utf8');
-  assert.doesNotMatch(src.match(/const CACHEABLE_PATHS = new Set\(\[[\s\S]*?\]\)/)[0], /'\/api\/listings'/);
+  assert.match(src.match(/const CACHEABLE_PATHS = new Set\(\[[\s\S]*?\]\)/)[0], /'\/api\/listings'/);
+  assert.match(src, /hasAuthHeader/);
   assert.match(src, /token === 'origin'/);
   assert.match(src, /async scheduled\(controller, env, ctx\)/);
   assert.match(src, /x-edge-secret/);

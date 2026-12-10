@@ -21,8 +21,12 @@ function normalizeOccupancy(value) {
   if (!text) return null;
   const lowered = text.toLowerCase();
   if (/^commericial property$/.test(lowered)) return null;
-  if (/(?:^|[^a-z])owner[- ]?occupied(?:$|[^a-z])/.test(lowered)) return 'Owner-Occupied';
-  if (/^(?:tenant|renter)$/.test(lowered) || /(?:^|[^a-z])(?:tenant[- ]?occupied|renter[- ]?occupied|rental|leased)(?:$|[^a-z])/.test(lowered)) return 'Tenant-Occupied';
+  if (text.length > 48 || /(?:not available|makes no representation|subject to any unpaid)/i.test(lowered)) {
+    if (/^tenant\b/i.test(lowered)) return 'Tenant-Occupied';
+    return null;
+  }
+  if (/^owner\b/i.test(lowered) || /(?:^|[^a-z])owner[- ]?occupied(?:$|[^a-z])/.test(lowered)) return 'Owner-Occupied';
+  if (/^(?:tenant|renter)\b/.test(lowered) || /(?:^|[^a-z])(?:tenant[- ]?occupied|renter[- ]?occupied|rental|leased)(?:$|[^a-z])/.test(lowered)) return 'Tenant-Occupied';
   if (/(?:^|[^a-z])(?:unoccupied|vacant)(?:$|[^a-z])/.test(lowered)) return 'Vacant';
   if (/(?:^|[^a-z])occupied(?:$|[^a-z])/.test(lowered)) return 'Occupied';
   return text;
@@ -335,7 +339,7 @@ function computeTriage(listing = {}, options = {}) {
 
 
 
-  const occupancy = cleanText(listing.occupancy);
+  const occupancy = normalizeOccupancy(listing.occupancy);
   const occupancyKnown = Boolean(occupancy);
 
   const priorBid = numberOrNull(listing.priorOpeningBid, { min: 0 });

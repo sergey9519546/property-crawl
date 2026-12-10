@@ -33,16 +33,26 @@ function normalizeCountyMergeKey(raw: string): string {
   return raw
     .trim()
     .toLowerCase()
-    .replace(/['’]/g, "")
-    .replace(/\.+/g, " ")
+    .replace(/['’.]+/g, "")
     .replace(/\s+(?:county|parish|borough)\s*$/, "")
-    .replace(/\s+/g, " ")
+    .replace(/[-\s]+/g, "")
     .trim();
 }
 
+const CANONICAL_COUNTY_DISPLAY: Record<string, string> = {
+  miamidade: "Miami-Dade",
+  palmbeach: "Palm Beach",
+  stlucie: "St. Lucie",
+  stjohns: "St. Johns",
+  santarosa: "Santa Rosa",
+  indianriver: "Indian River",
+};
+
 function cleanCountyDisplay(raw: string): string {
   const stripped = raw.trim().replace(/\s+(?:county|parish|borough)\s*$/i, "").trim();
-  return stripped || raw.trim();
+  const base = stripped || raw.trim();
+  const compacted = base.toLowerCase().replace(/['’.\-\s]+/g, "");
+  return CANONICAL_COUNTY_DISPLAY[compacted] || base;
 }
 
 function mergeCountyRows(rows: CountyRow[], sourceMap?: Map<string, Set<string>>): CountyRow[] {
@@ -77,7 +87,6 @@ const getCachedStateCounties = cache(async (state: string): Promise<{ total: num
   const [coverageResult, liveFacetResult] = await Promise.all([
     loadStateCountiesImpl(state),
     fetch(`${apiUrl}/api/listings?state=${encodeURIComponent(state)}&limit=1&facets=county`, {
-      cache: "no-store",
       signal: AbortSignal.timeout(4_000),
     })
       .then(async (res) => (res.ok ? (await res.json()) as { total?: unknown; facets?: { county?: Array<{ value?: unknown; count?: unknown }> } } : null))

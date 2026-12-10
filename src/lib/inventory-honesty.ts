@@ -31,7 +31,7 @@ function hasDealScore(value: unknown): boolean {
 
 /** Coverage from the records in hand. Never invents a catalog-wide count. */
 export function summarizeInventoryHonesty(
-  listings: ReadonlyArray<{ openingBid?: unknown; saleDate?: unknown; dealScore?: unknown }>,
+  listings: ReadonlyArray<{ openingBid?: unknown; saleDate?: unknown; dealScore?: unknown; opportunity?: { dealScore?: unknown } | null }>,
 ): InventoryHonesty {
   let openingBidPublished = 0;
   let saleDateMissing = 0;
@@ -39,7 +39,7 @@ export function summarizeInventoryHonesty(
   for (const listing of listings) {
     if (publishedAmount(listing?.openingBid)) openingBidPublished += 1;
     if (!publishedDate(listing?.saleDate)) saleDateMissing += 1;
-    if (hasDealScore(listing?.dealScore)) dealScorePresent += 1;
+    if (hasDealScore(listing?.dealScore ?? listing?.opportunity?.dealScore)) dealScorePresent += 1;
   }
   return {
     shown: listings.length,

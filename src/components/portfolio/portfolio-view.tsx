@@ -486,7 +486,8 @@ export function PortfolioView() {
         </div>
       )}
 
-      {/* KPI Cards */}
+      {/* KPI Cards appear only when saved positions make them meaningful. */}
+      {deals.length > 0 && (
       <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-card border border-line bg-card p-5 shadow-sm">
           <div className="flex items-center justify-between text-xs font-semibold text-ink-3">
@@ -534,6 +535,7 @@ export function PortfolioView() {
           <p className="mt-1 text-label text-ink-3">{pv.kpiUpcomingSalesSub}</p>
         </div>
       </div>
+      )}
 
       {/* Navigation Tabs */}
       <div className="mt-10 flex flex-wrap border-b border-line text-xs font-bold">

@@ -137,9 +137,18 @@ export async function proxyPropertyApi(request: Request, dependencies: {
     const timeoutMs = isHeavyEndpoint
       ? 180_000
       : 30_000;
+    const isPublicCacheableGet = request.method === "GET"
+      && !dependencies.operatorToken
+      && !request.headers.get("authorization")
+      && !request.headers.get("x-scraper-admin-token")
+      && !request.headers.get("x-scraper-token")
+      && !watchlistCookie
+      && (/^\/api\/(?:listings(?:\/map)?|coverage|sources|auction-calendar|neighborhoods|property-image\/providers|parcel-boundary|federal-hazards|enrich|property-intelligence|property-signals)(?:\/|$)/.test(url.pathname)
+        || (url.pathname === "/api/property-image" && ["aerial", "composite"].includes(url.searchParams.get("mode")?.toLowerCase() || "")));
     const upstream = await (dependencies.fetchImpl || fetch)(`${base.replace(/\/$/, "")}${url.pathname}${url.search}`, {
       method: request.method, headers, body: body as BodyInit | undefined,
-      cache: "no-store", redirect: "error", signal: AbortSignal.timeout(timeoutMs),
+      ...(isPublicCacheableGet ? { next: { revalidate: 60 } } : { cache: "no-store" }),
+      redirect: "error", signal: AbortSignal.timeout(timeoutMs),
     });
     const responseHeaders = new Headers({ "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
     for (const name of ["content-type", "content-disposition", "retry-after", "allow", "x-ratelimit-limit", "x-ratelimit-remaining", "x-ratelimit-reset", "referrer-policy", "cross-origin-resource-policy", "x-property-image-provider", "x-property-image-attribution", "x-property-image-distance-meters", "x-property-image-heading", "x-property-image-capture-date", "x-property-image-coordinate-basis", "x-property-image-coordinate-precision", "x-property-image-parcel-locked", "x-content-sha256", "set-cookie"]) {

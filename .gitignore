@@ -129,3 +129,6 @@ scripts/check-render-deploy.js
 .impeccable/
 supabase/
 cookies.txt
+
+.vercel
+.env*

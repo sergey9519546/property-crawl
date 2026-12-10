@@ -309,11 +309,12 @@ async function run() {
     const res = await operatorRequest('/api/scrapers/run', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-async': 'true' },
-      body: JSON.stringify({ sourceIds: ['treasury'] })
+      body: JSON.stringify({ sourceIds: ['treasury'], allowNetwork: false })
     });
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.body.status, 'triggered');
     assert.deepStrictEqual(res.body.options?.sourceIds, ['treasury']);
+    assert.strictEqual(res.body.options?.allowNetwork, false, 'route tests must not leave a live publisher cycle running');
   });
 
   await test('POST /api/scrapers/run rejects invalid sourceIds with 400', async () => {
@@ -727,14 +728,25 @@ async function run() {
   });
 
   await test('API throttling returns retry guidance and cannot be bypassed with forged forwarded headers', async () => {
+    // The limiter is a continuously-refilling token bucket. On a loaded host the
+    // old 121-request loop could take seconds and refill enough tokens to avoid a
+    // 429 even though every request still used the same socket identity. Freeze
+    // only this burst so it deterministically tests exhaustion and XFF spoofing.
+    const originalDateNow = Date.now;
+    const frozenNow = originalDateNow();
     let limited;
-    for (let i = 0; i < 121; i++) {
-      const response = await request('/api/health', { headers: { 'x-forwarded-for': `203.0.113.${i}` } });
-      if (response.status === 429) { limited = response; break; }
+    try {
+      Date.now = () => frozenNow;
+      for (let i = 0; i < 121; i++) {
+        const response = await request('/api/health', { headers: { 'x-forwarded-for': `203.0.113.${i}` } });
+        if (response.status === 429) { limited = response; break; }
+      }
+      assert.ok(limited, 'socket budget must apply despite changing forwarded headers');
+      assert.ok(Number(limited.headers['retry-after']) > 0);
+      assert.strictEqual(limited.headers['x-ratelimit-limit'], '120');
+    } finally {
+      Date.now = originalDateNow;
     }
-    assert.ok(limited, 'socket budget must apply despite changing forwarded headers');
-    assert.ok(Number(limited.headers['retry-after']) > 0);
-    assert.strictEqual(limited.headers['x-ratelimit-limit'], '120');
   });
 
   await new Promise((resolve) => server.close(resolve));

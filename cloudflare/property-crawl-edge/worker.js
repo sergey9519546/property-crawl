@@ -16,6 +16,7 @@ import { runEdgeCollection } from './edge-collectors.js';
 export { OperationsAgent, EmailNoticeAgent };
 
 const CACHEABLE_PATHS = new Set([
+  '/api/listings',
   '/api/coverage',
   '/api/sources',
   '/api/auction-calendar',

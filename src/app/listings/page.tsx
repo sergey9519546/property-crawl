@@ -154,7 +154,6 @@ async function loadInitialListings(raw: Record<string, string | string[] | undef
   const apiUrl = process.env.PROPERTY_API_URL || "http://localhost:3000";
   try {
     const response = await fetch(`${apiUrl}/api/listings?${query}`, {
-      cache: "no-store",
       signal: AbortSignal.timeout(15_000),
     });
     if (!response.ok) return null;

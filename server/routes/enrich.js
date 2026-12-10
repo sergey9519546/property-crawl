@@ -143,8 +143,8 @@ function buildEvidenceSummary(listing) {
   gaps.push('Condition evidence: interior condition and material property defects are not verified by this summary.');
 
   const finePrint = extractFinePrintObservations(listing);
-  const finePrintSection = finePrint.hasText
-    ? `\n\n**Fine-print notice & remarks**\n${finePrint.clauses.length > 0 ? `${finePrint.clauses.map((c) => `- Detected clause: **${c.label}**`).join('\n')}\n` : ''}- Excerpt: ${finePrint.excerpt}`
+  const finePrintSection = finePrint.hasText && (finePrint.clauses.length > 0 || finePrint.excerpt)
+    ? `\n\n**Fine-print notice & remarks**${finePrint.clauses.length > 0 ? `\n${finePrint.clauses.map((c) => `- Detected clause: **${c.label}**`).join('\n')}` : ''}${finePrint.excerpt ? `\n- Excerpt: ${finePrint.excerpt}` : ''}`
     : '';
 
   return `**Evidence summary — unverified**
