@@ -110,7 +110,7 @@ test('GET reads publisher evidence without invoking enrichment or outbound fetch
   const handler = handlerFor(async () => publisherFixture(), async () => { enrichCalls++; throw new Error('GET must not enrich'); });
   const result = await invoke(handler, 'GET');
   assert.equal(result.statusCode, 200);
-  assert.equal(result.headers['Cache-Control'], 'no-store');
+  assert.equal(result.headers['Cache-Control'], 'public, max-age=60, s-maxage=300');
   assert.equal(enrichCalls, 0);
   assert.equal(globalThis.fetch.mock.callCount(), 0);
   assert.equal(result.body.source.status, 'source_observed');

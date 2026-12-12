@@ -189,3 +189,26 @@ test('detroit-dlba persists to embedded Postgres without sources(key) FK violati
     fs.rmSync(dataDir, { recursive: true, force: true });
   }
 });
+
+test('detroit-dlba exposes bounded collectionScope and Migration 014 clean run report', async () => {
+  const { collectionScope } = require('../../server/scrapers/collection-scope');
+  const { sanitizeRunReport } = require('../../server/discovery/run-report');
+  const scraper = new DetroitDlbaScraper({ sleep: async () => {} });
+  const scope = collectionScope(scraper);
+  assert.ok(scope && scope.endpoint.startsWith('https://'));
+  assert.deepEqual(scraper.getCollectionScope(), scope);
+
+  scraper.requestText = async () => JSON.stringify({
+    exceededTransferLimit: false,
+    features: [makeFeature({ parcel_id: '16027929.' })],
+  });
+  const listings = await scraper.scrapeFeed();
+  assert.equal(listings.length, 1);
+  assert.equal(scraper.lastRunReport.complete, true);
+  assert.equal(scraper.lastRunReport.fullSweepComplete, true);
+  assert.equal(scraper.lastRunReport.truncated, false);
+  assert.equal(scraper.lastRunReport.recordsRejected, 0);
+  assert.deepEqual(scraper.lastRunReport.scope, scope);
+  const sanitized = sanitizeRunReport(scraper.lastRunReport, { accepted: 1, ingestionRejected: 0 });
+  assert.deepEqual(sanitized.acquisitionScope, scope);
+});

@@ -231,9 +231,17 @@ class MecklenburgTaxScraper extends BaseScraper {
     });
     this.queryUrl = options.queryUrl || FEATURE_SERVER_QUERY_URL;
     this.defaultMaxRecords = options.maxRecords
-      ?? (process.env.VERCEL === '1' ? 60 : 200);
+      ?? (process.env.VERCEL === '1' ? 60 : 1000);
     this.lastRunReport = null;
     this._rawRecordsById = new Map();
+  }
+
+  getCollectionScope() {
+    return {
+      endpoint: FEATURE_SERVER_QUERY_URL,
+      filters: { assetClass: 'real_estate', state: 'NC', program: 'tax_foreclosure' },
+      pageSize: DEFAULT_PAGE_SIZE,
+    };
   }
 
   standardize(raw) {
@@ -330,13 +338,24 @@ class MecklenburgTaxScraper extends BaseScraper {
       }
     }
 
+    const complete = !truncated;
     this.lastRunReport = {
-      outcome: 'success',
+      outcome: complete ? (listings.length ? 'success' : 'empty') : 'partial',
+      scope: this.getCollectionScope(),
       pagesFetched,
       fetchedFeatures,
+      recordsDiscovered: fetchedFeatures,
+      recordsEmitted: listings.length,
       parsedListings: listings.length,
+      recordsSkipped: skippedFeatures,
       skippedFeatures,
+      recordsRejected: 0,
+      failures: [],
+      complete,
+      fullSweepComplete: complete,
       truncated,
+      partialSweep: truncated,
+      fixtureFallbackUsed: false,
     };
 
     return listings;

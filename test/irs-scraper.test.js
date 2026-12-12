@@ -251,3 +251,45 @@ test('scrapeFeed falls back gracefully when runSpiderBatch fails or returns empt
   assert.equal(fbResults.length, 1);
   assert.equal(fbResults[0].openingBid, 123000);
 });
+
+test('parses minified unquoted Drupal HTML attributes and vacant residential lots', async () => {
+  const scraper = new IrsSeizedScraper({ useScrapling: false, useSpiderBatch: false });
+  scraper.executeWithRetry = (operation) => operation();
+  scraper.crawlJitter = async () => {};
+  scraper.fetchText = async (url) => {
+    if (url.endsWith('/auction/items')) {
+      return liveCard('vacant-res-lot-pa', 'JUDICIAL FORECLOSURE - Vacant Residential Lot in Shippensburg, PA', '8')
+        + liveCard('four-unit-pa', 'JUDICIAL SALE - 4 Unit Apartment Complex in Shippensburg, PA', '8');
+    }
+    if (url.includes('vacant-res-lot-pa')) {
+      return '<html><body>'
+        + '<div class=title>Asset Description</div><div class=field__item><p>Approximately 1.10 acres of woods located on Sunbeam Ct in Shippensburg, PA</p><p>Parcel # 36-33-1869-118</p></div>'
+        + '<address>Sunbeam Ct<br>Shippensburg, 17257 PA<br>United States</address>'
+        + '<div content="25000" class=field__item>25,000</div>'
+        + '<time datetime=2027-01-12T15:00:00Z>Jan 12, 2027 10:00 AM</time>'
+        + '</body></html>';
+    }
+    return '<html><body>'
+      + '<div class=title>Asset Description</div><div class=field__item><p>Apartment complex consisting of 4 units with 1-3 beds and 1 bath each.</p></div>'
+      + '<address>25 Sunbeam Ct<br>Shippensburg, 17257 PA<br>United States</address>'
+      + '<div content="100000" class=field__item>100,000</div>'
+      + '<time datetime=2027-01-12T15:00:00Z>Jan 12, 2027 10:00 AM</time>'
+      + '</body></html>';
+  };
+
+  const results = await scraper.scrapeFeed();
+  assert.equal(results.length, 2);
+  assert.equal(scraper.lastRunReport.complete, true);
+  assert.equal(scraper.lastRunReport.fullSweepComplete, true);
+  assert.equal(scraper.lastRunReport.recordsRejected, 0);
+
+  const [lot, apt] = results;
+  assert.equal(lot.propType, 'Land');
+  assert.equal(lot.openingBid, 25000);
+  assert.equal(lot.saleDate, '2027-01-12');
+  assert.equal(lot.provenance.sourceFacts.apn, '36-33-1869-118');
+
+  assert.equal(apt.propType, 'Multi Family');
+  assert.equal(apt.openingBid, 100000);
+  assert.equal(apt.saleDate, '2027-01-12');
+});

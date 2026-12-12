@@ -50,7 +50,7 @@ export function DetailSectionNav({ ariaLabel, items }: DetailSectionNavProps) {
   return (
     <nav
       aria-label={ariaLabel}
-      className="sticky top-20 z-10 -mx-1 mt-6 flex max-w-full gap-6 overflow-x-auto border-b border-line bg-paper/95 px-1 pt-2 text-sm font-semibold text-ink-3 backdrop-blur-sm"
+      className="sticky top-24 z-10 -mx-1 mt-6 flex max-w-full gap-6 overflow-x-auto border-b border-line bg-paper/95 px-1 pt-2 text-sm font-semibold text-ink-3 backdrop-blur-sm 2xl:top-16"
     >
       {items.map((item) => {
         const isActive = activeId === item.id;

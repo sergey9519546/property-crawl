@@ -29,10 +29,14 @@ function parseIds(searchParams) {
 
 async function loadListings(database, ids) {
   if (!Array.isArray(ids) || ids.length === 0) return [];
+  const clean = ids.filter((id) => typeof id === 'string' && id.trim()).map((id) => id.trim());
+  if (clean.length === 0) return [];
+  if (typeof database.getListingsByIds === 'function') {
+    return (await database.getListingsByIds(clean)).filter(Boolean);
+  }
   const out = [];
-  for (const id of ids) {
-    if (typeof id !== 'string' || !id.trim()) continue;
-    const listing = await database.getListingById(id.trim());
+  for (const id of clean) {
+    const listing = await database.getListingById(id);
     if (listing) out.push(listing);
   }
   return out;

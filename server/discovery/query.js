@@ -116,6 +116,7 @@ const stripCountySuffix = (v) =>
     .replace(/\.+/g, " ")
     .replace(/\s+/g, " ")
     .replace(/\s+(?:county|parish|borough)$/, "")
+    .replace(/[\s-]+/g, "")
     .trim();
 function cursorEncode(v) {
   return Buffer.from(JSON.stringify(v)).toString("base64url");
@@ -768,7 +769,7 @@ function pgWhere(f, start = 1, options = {}) {
     const isCountyCol = col === "county";
     const isTypeCol = col === "prop_type";
     const colExpr = isCountyCol
-      ? "btrim(regexp_replace(regexp_replace(regexp_replace(lower(coalesce(county,'')), '[''’]', '', 'g'), '\\.+', ' ', 'g'), '\\s+(county|parish|borough)\\s*$', ''))"
+      ? "regexp_replace(btrim(regexp_replace(regexp_replace(regexp_replace(lower(coalesce(county,'')), '[''’]', '', 'g'), '\\.+', ' ', 'g'), '\\s+(county|parish|borough)\\s*$', '')), '[\\s\\-]+', '', 'g')"
       : `lower(${sqlCol})`;
     const normFilterPart = (part) => {
       if (isCountyCol) return stripCountySuffix(part);

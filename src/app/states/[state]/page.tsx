@@ -18,6 +18,7 @@ import { getRequestLocale } from "@/lib/i18n/server";
 import { getMessages } from "@/lib/i18n/messages";
 import { interpolate, selectPlural } from "@/lib/i18n/translator";
 import { sourceDisplayText } from "@/lib/source-display";
+import { cleanCountyDisplay, normalizeCountyMergeKey } from "@/lib/county-display";
 import { SOURCES } from "@/data/listings";
 
 const VALID_STATE_CODES = new Set(Object.keys(STATE_NAMES));
@@ -28,32 +29,6 @@ function parseValidStateCode(raw?: string): string | null {
 }
 
 const REJECTED_COUNTY_KEYS = new Set(["unknown", "n/a", "na", "none", "null", "notice"]);
-
-function normalizeCountyMergeKey(raw: string): string {
-  return raw
-    .trim()
-    .toLowerCase()
-    .replace(/['’.]+/g, "")
-    .replace(/\s+(?:county|parish|borough)\s*$/, "")
-    .replace(/[-\s]+/g, "")
-    .trim();
-}
-
-const CANONICAL_COUNTY_DISPLAY: Record<string, string> = {
-  miamidade: "Miami-Dade",
-  palmbeach: "Palm Beach",
-  stlucie: "St. Lucie",
-  stjohns: "St. Johns",
-  santarosa: "Santa Rosa",
-  indianriver: "Indian River",
-};
-
-function cleanCountyDisplay(raw: string): string {
-  const stripped = raw.trim().replace(/\s+(?:county|parish|borough)\s*$/i, "").trim();
-  const base = stripped || raw.trim();
-  const compacted = base.toLowerCase().replace(/['’.\-\s]+/g, "");
-  return CANONICAL_COUNTY_DISPLAY[compacted] || base;
-}
 
 function mergeCountyRows(rows: CountyRow[], sourceMap?: Map<string, Set<string>>): CountyRow[] {
   const merged = new Map<string, { county: string; count: number; sources: Set<string> }>();

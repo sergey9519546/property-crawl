@@ -66,6 +66,17 @@ export async function GET(request: Request) {
     return Response.json({ error: "Listing not found", id }, { status: 404 });
   }
 
+  if (!isEdgeRuntime && typeof listing.source === "string" && listing.source !== "") {
+    try {
+      const { servesListings } = require("@server/sources/catalog");
+      if (!servesListings(listing.source)) {
+        return Response.json({ error: "Listing not found", id }, { status: 404 });
+      }
+    } catch {
+      // Catalog unavailable: the upstream API already enforced the admission gate.
+    }
+  }
+
   const member = session.authenticated ? null : await currentMember(request).catch(() => null);
   const isEntitledCaller = session.authenticated || Boolean(member?.entitled);
   if (isEntitledCaller && !Array.isArray(listing.observations) && !isEdgeRuntime) {

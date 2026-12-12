@@ -216,6 +216,19 @@ test('GET /api/enrichment/:parcelKey returns 404 when the parcelKey has no listi
   assert.equal(res.body.view.found, false);
 });
 
+test('GET /api/enrichment/:parcelKey?optional=1 returns 200 with found=false when the parcelKey has no listings', async () => {
+  const db = fakeDatabase([]);
+  const handler = createEnrichmentHandler({ database: db, env: { SCRAPER_ADMIN_TOKEN: ADMIN_TOKEN } });
+  const req = { method: 'GET', url: '/api/enrichment/CA-LA-MISSING-001?optional=1', headers: {}, body: null };
+  const res = makeRes();
+  await handler(req, res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.parcelKey, 'CA-LA-MISSING-001');
+  assert.equal(res.body.found, false);
+  assert.equal(res.body.sourceCount, 0);
+  assert.deepEqual(res.body.sources, []);
+});
+
 test('GET /api/enrichment/:parcelKey returns the resolved view when listings share the key', async () => {
   const parcelKey = 'CA-LA-1234-008';
   const listings = [

@@ -1024,8 +1024,8 @@ class DatabaseClient {
         params.push(status);
       }
       if (filters.county && filters.county !== 'all') {
-        sql += ` AND county ILIKE $${paramIdx++}`;
-        params.push(String(filters.county));
+        sql += ` AND regexp_replace(lower(county), '[\\s.\\-'']+', '', 'g') = $${paramIdx++}`;
+        params.push(String(filters.county).toLowerCase().replace(/[\s.'-]+/g, ''));
       }
       if (filters.missingAssessorRoll) {
         // The durable roll marker is the authority: `assessed_value` alone can
@@ -1126,7 +1126,7 @@ class DatabaseClient {
       const publishedRedemptionKnown = Number.isFinite(publishedRedemption) ? publishedRedemption : null;
       if (redemption === 'immediate' && publishedRedemptionKnown !== 0) return false;
       if (redemption === 'redemption_active' && !(publishedRedemptionKnown > 0)) return false;
-      if (filters.county && filters.county !== 'all' && String(l.county || '').toUpperCase() !== String(filters.county).toUpperCase()) return false;
+      if (filters.county && filters.county !== 'all' && String(l.county || '').toLowerCase().replace(/[\s.'-]+/g, '') !== String(filters.county).toLowerCase().replace(/[\s.'-]+/g, '')) return false;
       if (filters.missingAssessorRoll && (l.assessorParcel || l?.provenance?.derivedFields?.assessorRoll || (Number(l.assessed) > 0))) return false;
       if (lat != null && lng != null && Number.isFinite(Number(lat)) && Number.isFinite(Number(lng))) {
         const dist = this.calculateDistance(Number(lat), Number(lng), l.lat, l.lng);

@@ -156,9 +156,17 @@ class DetroitDlbaScraper extends BaseScraper {
     });
     this.queryUrl = options.queryUrl || FEATURE_SERVER_QUERY_URL;
     this.defaultMaxRecords = options.maxRecords
-      ?? (process.env.VERCEL === '1' ? 60 : 150);
+      ?? (process.env.VERCEL === '1' ? 60 : 500);
     this.lastRunReport = null;
     this._rawRecordsById = new Map();
+  }
+
+  getCollectionScope() {
+    return {
+      endpoint: FEATURE_SERVER_QUERY_URL,
+      filters: { assetClass: 'real_estate', state: 'MI', status: 'for_sale' },
+      pageSize: DEFAULT_PAGE_SIZE,
+    };
   }
 
   standardize(raw) {
@@ -260,13 +268,24 @@ class DetroitDlbaScraper extends BaseScraper {
       }
     }
 
+    const complete = !truncated;
     this.lastRunReport = {
-      outcome: 'success',
+      outcome: complete ? (listings.length ? 'success' : 'empty') : 'partial',
+      scope: this.getCollectionScope(),
       pagesFetched,
       fetchedFeatures,
+      recordsDiscovered: fetchedFeatures,
+      recordsEmitted: listings.length,
       parsedListings: listings.length,
+      recordsSkipped: skippedFeatures,
       skippedFeatures,
+      recordsRejected: 0,
+      failures: [],
+      complete,
+      fullSweepComplete: complete,
       truncated,
+      partialSweep: truncated,
+      fixtureFallbackUsed: false,
     };
 
     return listings;

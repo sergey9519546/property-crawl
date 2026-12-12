@@ -258,7 +258,7 @@ class IrsSeizedScraper extends BaseScraper {
     // Only the exact publisher title and property-description field may qualify
     // an unnumbered land address. Whole-page text can contain unrelated cards,
     // navigation, or footer content.
-    const descMatch = html.match(/Asset Description<\/div>\s*<div class="field__item">([\s\S]*?)<\/div>/);
+    const descMatch = html.match(/Asset Description<\/div>\s*<div\s+class=(?:"field__item"|'field__item'|field__item)>([\s\S]*?)<\/div>/i);
     const desc = descMatch
       ? descMatch[1].replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim()
       : '';
@@ -275,7 +275,7 @@ class IrsSeizedScraper extends BaseScraper {
       .map(s => s.trim())
       .filter(Boolean);
 
-    const positiveLandEvidence = /\b(?:agricultural\s+land|vacant\s+land|vacant\s+lot|land\s+(?:is\s+)?for\s+sale|\d+(?:\.\d+)?\s+acres?)\b/i.test(`${publisherTitle} ${desc}`);
+    const positiveLandEvidence = /\b(?:agricultural\s+land|vacant\s+land|vacant\s+(?:residential\s+)?lots?|land\s+(?:is\s+)?for\s+sale|\d+(?:\.\d+)?\s+acres?)\b/i.test(`${publisherTitle} ${desc}`);
     if (addrLines.length < 2) return null;
     const parcelPrefixedLand = positiveLandEvidence && /^parcel\s+id\b/i.test(addrLines[0]) && addrLines.length >= 3;
     // Prefer the Scrapling-resolved street when the venv returned one;
@@ -309,16 +309,16 @@ class IrsSeizedScraper extends BaseScraper {
       : (this.firstInt(desc, /built in (\d{4})/i) || null);
 
     // --- Minimum bid: <div content="110665.00" class="field__item">110,665.00</div> ---
-    const bidMatch = html.match(/content="([\d,]+\.\d+)"\s+class="field__item"/);
+    const bidMatch = html.match(/content=(?:"([\d,]+(?:\.\d+)?)"|'([\d,]+(?:\.\d+)?)'|([\d,]+(?:\.\d+)?))\s+class=(?:"field__item"|'field__item'|field__item)/i);
     const openingBid = (scraplingRecord && Number.isFinite(scraplingRecord.minimumBid))
       ? scraplingRecord.minimumBid
-      : (bidMatch ? this.parseMoney(bidMatch[1]) : null);
+      : ((bidMatch && (bidMatch[1] || bidMatch[2] || bidMatch[3])) ? this.parseMoney(bidMatch[1] || bidMatch[2] || bidMatch[3]) : null);
 
     // --- Date of Auction: first <time datetime="2026-09-08T17:30:00Z"> ---
-    const timeMatch = html.match(/<time datetime="([^"]+)"/);
+    const timeMatch = html.match(/<time\b[^>]*\bdatetime=(?:"([^"]+)"|'([^']+)'|([^\s>]+))/i);
     const saleDate = (scraplingRecord && scraplingRecord.saleDate)
       ? scraplingRecord.saleDate.slice(0, 10)
-      : (timeMatch ? timeMatch[1].slice(0, 10) : null);
+      : ((timeMatch && (timeMatch[1] || timeMatch[2] || timeMatch[3])) ? (timeMatch[1] || timeMatch[2] || timeMatch[3]).slice(0, 10) : null);
 
     // --- Defendant / taxpayer: "...seized ... due from Albert W Sperry." ---
     const defMatch = html.match(/due from ([^.]+?)\./i);
@@ -328,7 +328,7 @@ class IrsSeizedScraper extends BaseScraper {
       const adaptive = this.extractWithAdaptiveFallback(html, {
         caseNumber: { selector: 'address', extractor: () => slug },
         openingBid: { selector: '.minimum-bid', extractor: (h) => (h.match(/minimum\s*bid[^$]{0,40}\$([\d,]+(?:\.\d{2})?)/i)?.[1]?.replace(/,/g, '') || null) },
-        saleDateText: { selector: 'time', extractor: (h) => (h.match(/<time[^>]*datetime="([^"]+)"/i)?.[1]?.slice(0, 10) || null) },
+        saleDateText: { selector: 'time', extractor: (h) => { const m = h.match(/<time[^>]*datetime=(?:"([^"]+)"|'([^']+)'|([^\s>]+))/i); return m ? (m[1] || m[2] || m[3]).slice(0, 10) : null; } },
       }, { persistSelectors: false });
       if (adaptive && adaptive.identityPassed) {
         if (resolvedOpeningBid == null && adaptive.fields.openingBid) {
@@ -394,8 +394,9 @@ class IrsSeizedScraper extends BaseScraper {
   classifyPropertyType(desc) {
     if (/commercial/i.test(desc)) return 'Commercial';
     if (/condo/i.test(desc)) return 'Condo';
-    if (/multi.?family|duplex|triplex/i.test(desc)) return 'Multi-Family';
-    if (/single.?family|\bhome\b|\bhouse\b|residential/i.test(desc)) return 'Single Family';
+    if (/multi.?family|duplex|triplex|apartment\s+complex|\b\d+\s*[- ]?unit\b/i.test(desc)) return 'Multi-Family';
+    if (/\bvacant\s+(?:residential\s+)?(?:land|lots?)\b/i.test(desc)) return 'Land';
+    if (/single.?family|\bsfr\b|\bhome\b|\bhouse\b|residential/i.test(desc)) return 'Single Family';
     if (/land|vacant|lot|acre/i.test(desc)) return 'Land';
     return null;
   }

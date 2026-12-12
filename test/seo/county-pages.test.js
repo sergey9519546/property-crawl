@@ -394,3 +394,36 @@ test('County SEO: county page component wires Cadastral GIS Radar and Notice Ale
   assert.match(source, /Open GIS Parcel Viewer/, 'Page must render GIS Parcel link');
   assert.match(source, /subscribe_county_digest|CountyAlertSubscribe/, 'Page must integrate subscription workflow');
 });
+
+test('County Display: cleanCountyDisplay normalizes compacted, all-caps, and suffixed county labels', async () => {
+  const { cleanCountyDisplay, normalizeCountyMergeKey } = await import('../../src/lib/county-display.ts');
+
+  assert.equal(cleanCountyDisplay('Palmbeach'), 'Palm Beach');
+  assert.equal(cleanCountyDisplay('PALM BEACH'), 'Palm Beach');
+  assert.equal(cleanCountyDisplay('Palm Beach County'), 'Palm Beach');
+  assert.equal(cleanCountyDisplay('Stjohns'), 'St. Johns');
+  assert.equal(cleanCountyDisplay('ST. JOHNS'), 'St. Johns');
+  assert.equal(cleanCountyDisplay('Santarosa'), 'Santa Rosa');
+  assert.equal(cleanCountyDisplay('Miamidade'), 'Miami-Dade');
+  assert.equal(cleanCountyDisplay('Stlucie'), 'St. Lucie');
+  assert.equal(cleanCountyDisplay('Indianriver'), 'Indian River');
+  assert.equal(cleanCountyDisplay('CUYAHOGA'), 'Cuyahoga');
+  assert.equal(cleanCountyDisplay('los angeles'), 'Los Angeles');
+  assert.equal(cleanCountyDisplay('McHenry'), 'McHenry');
+
+  assert.equal(normalizeCountyMergeKey('Palmbeach'), 'palmbeach');
+  assert.equal(normalizeCountyMergeKey('Palm Beach'), 'palmbeach');
+  assert.equal(normalizeCountyMergeKey('Palm Beach County'), 'palmbeach');
+  assert.equal(normalizeCountyMergeKey('St. Johns'), 'stjohns');
+  assert.equal(normalizeCountyMergeKey('Stjohns'), 'stjohns');
+});
+
+test('County Display: DiscoveryWorkbench uses shared county display helper while keeping raw DB query values intact', () => {
+  const workbench = fs.readFileSync(path.resolve(__dirname, '../../src/components/listings/discovery-workbench.tsx'), 'utf8');
+  const statePage = fs.readFileSync(path.resolve(__dirname, '../../src/app/states/[state]/page.tsx'), 'utf8');
+
+  assert.match(workbench, /from ["']@\/lib\/county-display["']/, 'DiscoveryWorkbench must reuse shared county-display helper');
+  assert.match(statePage, /from ["']@\/lib\/county-display["']/, 'State counties page must reuse shared county-display helper');
+  assert.match(workbench, /field === "county" \? rawVal : display/, 'County option value must preserve raw DB facet value for /api/listings?county=...');
+  assert.match(workbench, /field === "county"\s*\?\s*facet\.label/, 'County option label must render clean display name');
+});

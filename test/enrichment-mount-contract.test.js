@@ -200,3 +200,8 @@ test('AssessorReading dynamically mounts EnrichmentView when parcelKey is resolv
     'listing detail page must pass hasServerParcelKey={Boolean(listing.parcelKey)} to prevent duplicate EnrichmentView mounts'
   );
 });
+
+test('fetchEnrichmentByParcelKey sends ?optional=1 to prevent expected 404 noise on un-enriched detail pages', () => {
+  const apiSrc = fs.readFileSync(path.join(ROOT, 'src', 'lib', 'enrichment-api.ts'), 'utf8');
+  assert.match(apiSrc, /\/api\/enrichment\/\$\{encodeURIComponent\(parcelKey\)\}\?optional=1/);
+});

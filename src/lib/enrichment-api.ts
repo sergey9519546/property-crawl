@@ -100,7 +100,7 @@ export async function fetchEnrichmentAdapters(options: ApiOptions = {}): Promise
 
 export async function fetchEnrichmentByParcelKey(parcelKey: string, options: ApiOptions = {}): Promise<EnrichmentAggregateResponse | null> {
   if (!/^[A-Za-z0-9._:-]{1,128}$/.test(parcelKey)) throw new Error('parcelKey must match /^[A-Za-z0-9._:-]{1,128}$/');
-  const res = await callApi(`/api/enrichment/${encodeURIComponent(parcelKey)}`, { method: 'GET' }, options);
+  const res = await callApi(`/api/enrichment/${encodeURIComponent(parcelKey)}?optional=1`, { method: 'GET' }, options);
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`Enrichment aggregate request failed: ${res.status}`);
   return res.json();

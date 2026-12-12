@@ -45,3 +45,18 @@ test('Listing detail page mounts DetailSectionNav with all 6 localized section a
     assert.ok(content.includes(`label: ${label}`), `DetailSectionNav must include label ${label}`);
   }
 });
+
+test('DetailSectionNav sticky positioning is not defeated by root overflow-x:hidden and clears the sticky header', () => {
+  const globalsCss = fs.readFileSync(path.join(ROOT, 'src/app/globals.css'), 'utf8');
+  const htmlBlock = globalsCss.match(/html\s*\{[^}]*\}/)?.[0] || '';
+  const bodyBlock = globalsCss.match(/body\s*\{[^}]*\}/)?.[0] || '';
+  assert.match(htmlBlock, /overflow-x:\s*clip;/, 'html must use overflow-x: clip so position: sticky works');
+  assert.doesNotMatch(htmlBlock, /overflow-x:\s*hidden/, 'html must not use overflow-x: hidden');
+  assert.match(bodyBlock, /overflow-x:\s*clip;/, 'body must use overflow-x: clip so position: sticky works');
+  assert.doesNotMatch(bodyBlock, /overflow-x:\s*hidden/, 'body must not use overflow-x: hidden');
+
+  const navContent = fs.readFileSync(path.join(ROOT, 'src/components/listings/detail-section-nav.tsx'), 'utf8');
+  assert.match(navContent, /\bsticky\b/, 'DetailSectionNav must stay sticky');
+  assert.match(navContent, /\btop-24\b/, 'DetailSectionNav must clear the two-row WorkspaceShell header below 2xl');
+  assert.match(navContent, /\b2xl:top-16\b/, 'DetailSectionNav must sit cleanly below the single-row WorkspaceShell header at 2xl+');
+});

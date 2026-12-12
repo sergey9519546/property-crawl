@@ -199,9 +199,16 @@ class CuyahogaLandBankScraper extends BaseScraper {
     });
     this.listingsUrl = options.listingsUrl || LISTINGS_URL;
     this.defaultMaxRecords = options.maxRecords
-      ?? (process.env.VERCEL === '1' ? 60 : 150);
+      ?? (process.env.VERCEL === '1' ? 60 : 500);
     this.lastRunReport = null;
     this._rawRecordsById = new Map();
+  }
+
+  getCollectionScope() {
+    return {
+      endpoint: LISTINGS_URL,
+      filters: { assetClass: 'real_estate', state: 'OH', program: 'land_bank' },
+    };
   }
 
   standardize(raw) {
@@ -234,10 +241,19 @@ class CuyahogaLandBankScraper extends BaseScraper {
 
     if (deadlineAt && Date.now() >= deadlineAt) {
       this.lastRunReport = {
-        outcome: 'success',
+        outcome: 'partial',
+        scope: this.getCollectionScope(),
         pagesFetched: 0,
+        recordsDiscovered: 0,
+        recordsEmitted: 0,
         parsedListings: 0,
+        recordsRejected: 0,
+        failures: [],
+        complete: false,
+        fullSweepComplete: false,
         truncated: true,
+        partialSweep: true,
+        fixtureFallbackUsed: false,
       };
       return [];
     }
@@ -249,12 +265,22 @@ class CuyahogaLandBankScraper extends BaseScraper {
     const truncated = parsed.length > maxRecords;
     const listings = truncated ? parsed.slice(0, maxRecords) : parsed;
 
+    const complete = !truncated;
     this.lastRunReport = {
-      outcome: 'success',
+      outcome: complete ? (listings.length ? 'success' : 'empty') : 'partial',
+      scope: this.getCollectionScope(),
       pagesFetched: 1,
+      recordsDiscovered: parsed.length,
+      recordsEmitted: listings.length,
       totalMatched: parsed.length,
       parsedListings: listings.length,
+      recordsRejected: 0,
+      failures: [],
+      complete,
+      fullSweepComplete: complete,
       truncated,
+      partialSweep: truncated,
+      fixtureFallbackUsed: false,
     };
 
     return listings;

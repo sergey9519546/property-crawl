@@ -52,6 +52,7 @@ import {
   type DiscoveryFilters,
 } from "@/lib/discovery-query";
 import { sourceDisplayText } from "@/lib/source-display";
+import { cleanCountyDisplay, normalizeCountyMergeKey } from "@/lib/county-display";
 import { summarizeInventoryHonesty } from "@/lib/inventory-honesty";
 import { useLocale } from "@/components/i18n/locale-provider";
 import { localizeDisplayDate } from "@/lib/i18n/domain";
@@ -291,7 +292,11 @@ export function DiscoveryWorkbench({ initialPayload = null }: { initialPayload?:
 
     const matchesActiveFilters = (listing: PropertyListing) => {
       if (activeFilters.state && String(listing.state || "").toUpperCase() !== activeFilters.state.toUpperCase()) return false;
-      if (activeFilters.county && !String(listing.county || "").toLowerCase().includes(activeFilters.county.toLowerCase())) return false;
+      if (activeFilters.county) {
+        const listingCountyKey = normalizeCountyMergeKey(String(listing.county || ""));
+        const wantedKeys = activeFilters.county.split(",").map((part) => normalizeCountyMergeKey(part)).filter(Boolean);
+        if (wantedKeys.length > 0 && !wantedKeys.includes(listingCountyKey)) return false;
+      }
       if (activeFilters.source && String(listing.source || "").toLowerCase() !== activeFilters.source.toLowerCase()) return false;
       if (activeFilters.type && String(listing.propType || "").toLowerCase() !== activeFilters.type.toLowerCase()) return false;
       if (activeFilters.program && activeFilters.program !== "all" && String(listing.program || listing.auctionProgram || "").toLowerCase() !== activeFilters.program.toLowerCase()) return false;
@@ -636,7 +641,7 @@ export function DiscoveryWorkbench({ initialPayload = null }: { initialPayload?:
   const normalizeFacetKey = (field: keyof DiscoveryFilters, value: string) => {
     const trimmed = String(value || "").trim().toLowerCase();
     if (!trimmed || trimmed === "unknown" || (field === "type" && ["n/a", "none", "-"].includes(trimmed))) return "unknown";
-    if (field === "county") return trimmed.replace(/\s+(?:county|parish|borough)$/, "").trim() || "unknown";
+    if (field === "county") return normalizeCountyMergeKey(value) || "unknown";
     if (field === "type" && ["single family", "single-family", "single family residence", "single family residential", "sfr"].includes(trimmed)) {
       return "single family home";
     }
@@ -654,43 +659,64 @@ export function DiscoveryWorkbench({ initialPayload = null }: { initialPayload?:
     if (field === "type" && key === "single family home") return "Single Family Home";
     if (field === "type" && key === "multi family") return "Multi Family";
     if (field === "type" && key === "town house") return "Town House";
-    if (field === "county") {
-      const stripped = raw.trim().replace(/\s+(?:county|parish|borough)$/i, "").trim();
-      const base = stripped || raw.trim();
-      if (existing && !/\b(?:county|parish|borough)$/i.test(existing) && existing !== existing.toUpperCase()) return existing;
-      return base;
-    }
+    if (field === "county") return cleanCountyDisplay(raw) || "unknown";
     if (!existing) return raw.trim();
     const isAllCaps = (text: string) => text.length > 2 && text === text.toUpperCase();
     return isAllCaps(existing) && !isAllCaps(raw.trim()) ? raw.trim() : existing;
   };
+  const countyQueryPartKey = (raw: string) =>
+    raw
+      .trim()
+      .toLowerCase()
+      .replace(/['’]/g, "")
+      .replace(/\.+/g, " ")
+      .replace(/\s+/g, " ")
+      .replace(/\s+(?:county|parish|borough)$/, "")
+      .trim();
   const facetOptions = (field: keyof DiscoveryFilters) => {
     const rawOptions = facets[field] || [];
-    const merged = new Map<string, { value: string; count: number | null }>();
+    const merged = new Map<string, { value: string; label: string; count: number | null; rawValues: string[] }>();
     for (const option of rawOptions) {
       const key = normalizeFacetKey(field, option.value);
       const current = merged.get(key);
       const nextCount = typeof option.count === "number" ? option.count : null;
+      const rawVal = String(option.value || "").trim();
       if (!current) {
+        const display = preferredFacetValue(field, option.value);
         merged.set(key, {
-          value: preferredFacetValue(field, option.value),
+          value: field === "county" ? rawVal : display,
+          label: display,
           count: nextCount,
+          rawValues: rawVal ? [rawVal] : [],
         });
       } else {
+        const display = preferredFacetValue(field, option.value, current.label);
+        const nextRawValues = [...current.rawValues];
+        if (
+          field === "county"
+          && rawVal
+          && !nextRawValues.some((existing) => countyQueryPartKey(existing) === countyQueryPartKey(rawVal))
+        ) {
+          nextRawValues.push(rawVal);
+        }
         merged.set(key, {
-          value: preferredFacetValue(field, option.value, current.value),
+          value: field === "county" ? nextRawValues.join(",") : display,
+          label: display,
           count: current.count !== null && nextCount !== null ? current.count + nextCount : current.count ?? nextCount,
+          rawValues: nextRawValues,
         });
       }
     }
-    const options = Array.from(merged.values()).sort(
-      (a, b) => (b.count ?? 0) - (a.count ?? 0) || a.value.localeCompare(b.value),
-    );
+    const options = Array.from(merged.values())
+      .map(({ value, label, count }) => ({ value, label, count }))
+      .sort((a, b) => (b.count ?? 0) - (a.count ?? 0) || a.label.localeCompare(b.label));
     const selected = filters[field];
     if (selected && selected !== "all") {
-      const selectedKey = normalizeFacetKey(field, selected);
-      if (!options.some((option) => normalizeFacetKey(field, option.value) === selectedKey)) {
-        return [{ value: selected, count: payload ? 0 : null }, ...options];
+      const selectedPart = field === "county" ? selected.split(",")[0] : selected;
+      const selectedKey = normalizeFacetKey(field, selectedPart);
+      if (!options.some((option) => normalizeFacetKey(field, field === "county" ? option.value.split(",")[0] : option.value) === selectedKey)) {
+        const fallbackLabel = field === "county" ? cleanCountyDisplay(selectedPart) : selected;
+        return [{ value: selected, label: fallbackLabel, count: payload ? 0 : null }, ...options];
       }
     }
     return options;
@@ -698,9 +724,10 @@ export function DiscoveryWorkbench({ initialPayload = null }: { initialPayload?:
   const selectedFacetValue = (field: keyof DiscoveryFilters) => {
     const selected = filters[field];
     if (!selected || selected === "all") return "all";
-    const key = normalizeFacetKey(field, selected);
+    const selectedPart = field === "county" ? selected.split(",")[0] : selected;
+    const key = normalizeFacetKey(field, selectedPart);
     const options = facetOptions(field);
-    return options.find((option) => normalizeFacetKey(field, option.value) === key)?.value || selected;
+    return options.find((option) => normalizeFacetKey(field, field === "county" ? option.value.split(",")[0] : option.value) === key)?.value || selected;
   };
   const hasFilters = Object.entries(filters).some(
     ([key, value]) => key !== "view" && key !== "sort" && value,
@@ -880,8 +907,10 @@ export function DiscoveryWorkbench({ initialPayload = null }: { initialPayload?:
                     {facet.value === "unknown"
                       ? lUi.unknownLabel
                       : field === "type"
-                        ? (lUi.propTypeLabels[facet.value as keyof typeof lUi.propTypeLabels] || sourceDisplayText(facet.value).replace(/_/g, " "))
-                        : sourceDisplayText(facet.value).replace(/_/g, " ")}{facet.count !== null ? ` (${formatLocaleNumber(locale, facet.count)})` : ""}
+                        ? (lUi.propTypeLabels[facet.value as keyof typeof lUi.propTypeLabels] || sourceDisplayText(facet.label).replace(/_/g, " "))
+                        : field === "county"
+                          ? facet.label
+                          : sourceDisplayText(facet.label).replace(/_/g, " ")}{facet.count !== null ? ` (${formatLocaleNumber(locale, facet.count)})` : ""}
                   </option>
                 ))}
               </select>
@@ -1636,9 +1665,9 @@ function DiscoveryCalendar({
                   type="button"
                   onClick={() =>
                     void loadMarketDrilldown(
-                      `${filters.county}, ${filters.state}`,
+                      `${cleanCountyDisplay(filters.county!.split(",")[0])}, ${filters.state}`,
                       "county",
-                      `${filters.state}-${filters.county}`,
+                      `${filters.state}-${filters.county!.split(",")[0]}`,
                     )
                   }
                   className="ml-2 rounded-md border border-line bg-card px-2 py-0.5 text-xs font-semibold normal-case tracking-normal text-ink-2 hover:bg-paper"

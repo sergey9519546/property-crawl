@@ -127,6 +127,10 @@ function createPropertyIntelligenceHandler(dependencies = {}) {
       const authorized = requireWorkspaceIdentity.isAuthorized
         ? requireWorkspaceIdentity.isAuthorized(req, env)
         : Boolean(snapshotId || req.method === 'POST');
+      if (authorized) {
+        res.setHeader('Cache-Control', 'private, no-store');
+        res.setHeader('Vary', 'Authorization, X-Scraper-Admin-Token, Cookie');
+      }
       const scopedObservations = authorized ? observations : { records: {}, signals: [] };
 
       // Non-PII postponement counts are safe to expose publicly on GET even when

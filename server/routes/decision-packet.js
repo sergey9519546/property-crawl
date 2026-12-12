@@ -25,6 +25,7 @@
 const db = require('../db/client');
 const { buildDecisionPacket, formatDecisionPacketMarkdown } = require('../export/decision-packet');
 const { hasPermission } = require('../security/auth');
+const { servesListings } = require('../sources/catalog');
 const { presentedRunToken, tokensMatch } = require('./scrapers');
 const { resolveOperatorToken, operatorTokenConfigured } = require('../security/operator-token');
 
@@ -165,7 +166,7 @@ async function handleDecisionPacket(req, res, url, dependencies = {}) {
   // Lookup listing
   const database = dependencies.database || db;
   const listing = await database.getListingById(id);
-  if (!listing) {
+  if (!listing || (typeof listing.source === 'string' && listing.source !== '' && !servesListings(listing.source))) {
     return res.status(404).json({ error: 'Listing not found', id });
   }
 

@@ -62,7 +62,7 @@ function stubDb() {
       return out;
     },
     async createSavedSearch(userId, { label, filters }) {
-      const id = `srch_${idSeq++}`;
+      const id = stubUuid(idSeq++);
       const rec = {
         id,
         userId,
@@ -674,7 +674,7 @@ test('run: finds a match that sits past the first 1,000 rows', async () => {
   const handler = createSavedSearchesHandler({
     database: pagedDb({
       async getSavedSearchById() {
-        return { id: 'S1', userId: 'operator', label: 'tx', filters: { states: ['TX'], minScore: 90 } };
+        return { id: '00000000-0000-4000-8000-0000000000a1', userId: 'operator', label: 'tx', filters: { states: ['TX'], minScore: 90 } };
       },
       async recordAlertMatches(userId, searchId, ids) {
         return ids.map((listingId) => ({ listingId }));
@@ -683,9 +683,9 @@ test('run: finds a match that sits past the first 1,000 rows', async () => {
   }).handleSavedSearches;
   const res = makeRes();
   await handler(
-    makeReq('POST', '/api/saved-searches/S1/run'),
+    makeReq('POST', '/api/saved-searches/00000000-0000-4000-8000-0000000000a1/run'),
     res,
-    new URL('http://localhost/api/saved-searches/S1/run')
+    new URL('http://localhost/api/saved-searches/00000000-0000-4000-8000-0000000000a1/run')
   );
 
   assert.equal(res.statusCode, 200);
@@ -705,16 +705,16 @@ test('run: says so when the search could not cover the whole store', async () =>
         return { total: 9831, listings: capped.slice(off, off + 1000) };
       },
       async getSavedSearchById() {
-        return { id: 'S1', userId: 'operator', label: 'tx', filters: { states: ['TX'] } };
+        return { id: '00000000-0000-4000-8000-0000000000a1', userId: 'operator', label: 'tx', filters: { states: ['TX'] } };
       },
       async recordAlertMatches() { return []; },
     },
   }).handleSavedSearches;
   const res = makeRes();
   await handler(
-    makeReq('POST', '/api/saved-searches/S1/run'),
+    makeReq('POST', '/api/saved-searches/00000000-0000-4000-8000-0000000000a1/run'),
     res,
-    new URL('http://localhost/api/saved-searches/S1/run')
+    new URL('http://localhost/api/saved-searches/00000000-0000-4000-8000-0000000000a1/run')
   );
 
   assert.equal(res.body.scanned, 1000);
@@ -883,16 +883,16 @@ test('run: GET is refused with 405 and Allow: POST because the run mutates alert
   let ran = false;
   const handler = createSavedSearchesHandler({
     database: {
-      async getSavedSearchById() { ran = true; return { id: 'S1', userId: 'operator', label: 'tx', filters: { states: ['TX'] } }; },
+      async getSavedSearchById() { ran = true; return { id: '00000000-0000-4000-8000-0000000000a1', userId: 'operator', label: 'tx', filters: { states: ['TX'] } }; },
       async getListings() { ran = true; return { total: 0, listings: [] }; },
       async recordAlertMatches() { ran = true; return []; },
     },
   }).handleSavedSearches;
   const res = makeRes();
   await handler(
-    makeReq('GET', '/api/saved-searches/S1/run'),
+    makeReq('GET', '/api/saved-searches/00000000-0000-4000-8000-0000000000a1/run'),
     res,
-    new URL('http://localhost/api/saved-searches/S1/run')
+    new URL('http://localhost/api/saved-searches/00000000-0000-4000-8000-0000000000a1/run')
   );
 
   assert.equal(res.statusCode, 405);
