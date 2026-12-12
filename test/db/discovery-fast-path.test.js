@@ -352,6 +352,7 @@ test('discovery.search falls back cleanly on synthetic Postgres tables without m
       CREATE TABLE listings (
         id TEXT PRIMARY KEY,
         source_key TEXT,
+        parcel_key TEXT,
         state TEXT,
         county TEXT,
         city TEXT,
@@ -380,7 +381,7 @@ test('discovery.search falls back cleanly on synthetic Postgres tables without m
         occupancy TEXT,
         deposit_terms TEXT,
         photo_url TEXT,
-        images JSONB,
+        images TEXT[],
         source_url TEXT,
         raw_notice TEXT,
         provenance JSONB,
@@ -537,6 +538,7 @@ test('pre-034 Postgres upgrades cleanly through split 034 (DDL) and 035 (backfil
       CREATE TABLE listings (
         id TEXT PRIMARY KEY,
         source_key TEXT,
+        parcel_key TEXT,
         state TEXT,
         county TEXT,
         city TEXT,
@@ -565,7 +567,7 @@ test('pre-034 Postgres upgrades cleanly through split 034 (DDL) and 035 (backfil
         occupancy TEXT,
         deposit_terms TEXT,
         photo_url TEXT,
-        images JSONB,
+        images TEXT[],
         source_url TEXT,
         raw_notice TEXT,
         provenance JSONB,

@@ -169,6 +169,10 @@ function createHuntsHandler(dependencies = {}) {
 
     // A member sees and edits only their own hunts; the operator sees all.
     const owner = memberAccountId(req);
+    const callerRole = String(req?.headers?.['x-pp-role'] || '').trim().toLowerCase();
+    if (!owner && callerRole === 'viewer' && !['GET', 'HEAD'].includes(String(req?.method || 'GET').toUpperCase())) {
+      return res.status(403).json({ error: 'Viewer role cannot modify saved hunts' });
+    }
     if (req.headers['x-pp-account'] && !owner) return res.status(400).json({ error: 'Invalid member account' });
     const isAnalystScope = !owner && String(req.headers['x-pp-role'] || '').toLowerCase() === 'analyst';
     const visible = (hunt) => {

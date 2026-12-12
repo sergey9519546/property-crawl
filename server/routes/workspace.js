@@ -58,6 +58,10 @@ function createWorkspaceHandler(dependencies = {}) {
       requiredConfiguration: 'SCRAPER_ADMIN_TOKEN',
     });
     if (!tokensMatch(presentedRunToken(req), configuredToken)) return res.status(401).json({ error: 'Source operator credential required' });
+    const role = String(req?.headers?.['x-pp-role'] || '').trim().toLowerCase();
+    if (role === 'viewer' && !['GET', 'HEAD'].includes(String(req?.method || 'GET').toUpperCase())) {
+      return res.status(403).json({ error: 'Viewer role cannot modify research workspace cases' });
+    }
 
     const account = memberAccountId(req);
     if (req.headers && req.headers['x-pp-account'] && !account) {

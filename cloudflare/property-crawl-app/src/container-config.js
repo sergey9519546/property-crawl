@@ -104,7 +104,7 @@ export function shouldBlockScannerPath(pathname) {
 
 export function getEdgeCacheTtlSeconds(pathname, method = 'GET', headers = null) {
   const upperMethod = String(method || 'GET').toUpperCase();
-  if (upperMethod !== 'GET') return 0;
+  if (upperMethod !== 'GET' && upperMethod !== 'HEAD') return 0;
 
   const hasAuth = headers && typeof headers.get === 'function'
     ? Boolean(headers.get('authorization') || headers.get('x-scraper-admin-token') || headers.get('x-scraper-token'))

@@ -1327,7 +1327,7 @@ export function InteractiveTerminal() {
                   >
                     <div>
                       {/* Photo + Tags */}
-                      <div className="relative z-20 h-48 w-full bg-paper overflow-hidden">
+                      <div className="relative z-20 h-56 w-full bg-paper overflow-hidden">
                         <ListingThumbnail listingId={listing.id} address={listing.address} propType={listing.propType} source={listing.source} photo={cardPhoto} observed={isObserved} photoProvider={secondaryMedia?.accepted ? secondaryMedia.provider : undefined} photoSourceUrl={secondaryMedia?.accepted ? secondaryMedia.sourceRecordUrl : undefined} />
                         <div className="absolute top-3 left-3 z-20 flex max-w-[calc(100%-4.75rem)] flex-wrap items-center gap-1.5">
                           <span

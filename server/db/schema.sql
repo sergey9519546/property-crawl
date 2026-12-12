@@ -351,7 +351,7 @@ CREATE OR REPLACE FUNCTION find_listings_within_radius(
     p_radius_meters DOUBLE PRECISION DEFAULT 50000
 )
 RETURNS TABLE (
-    id VARCHAR(64),
+    id TEXT,
     address TEXT,
     city VARCHAR(64),
     state VARCHAR(2),

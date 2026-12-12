@@ -159,10 +159,13 @@ function createAccountsHandler(dependencies = {}) {
         return res.json(await accounts.recordWebhookEvent(body.id, body.type));
       }
       if (req.method === 'DELETE' && url.pathname.startsWith('/api/accounts/webhook-event/')) {
-        return res.json(await accounts.releaseWebhookEvent(decodeURIComponent(url.pathname.slice('/api/accounts/webhook-event/'.length))));
+        let eventId;
+        try { eventId = decodeURIComponent(url.pathname.slice('/api/accounts/webhook-event/'.length)); } catch (_) { return res.status(400).json({ error: 'Invalid webhook event ID' }); }
+        return res.json(await accounts.releaseWebhookEvent(eventId));
       }
       if (req.method === 'GET' && url.pathname.startsWith('/api/accounts/webhook-event/')) {
-        const eventId = decodeURIComponent(url.pathname.slice('/api/accounts/webhook-event/'.length));
+        let eventId;
+        try { eventId = decodeURIComponent(url.pathname.slice('/api/accounts/webhook-event/'.length)); } catch (_) { return res.status(400).json({ error: 'Invalid webhook event ID' }); }
         return res.json({ recorded: await accounts.hasWebhookEvent(eventId) });
       }
       const match = url.pathname.match(/^\/api\/accounts\/(acct_[a-f0-9]{24})(\/customer)?$/);

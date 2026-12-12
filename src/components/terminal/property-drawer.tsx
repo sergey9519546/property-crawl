@@ -300,7 +300,7 @@ export function PropertyDrawer({ listing, onClose, isSaved, onToggleSave }: Prop
   };
 
   const handleGenerateAiMemo = async () => {
-    if (!listing || openingBid === null || estHigh === null) {
+    if (!listing || openingBid === null || !hasValuationForMemo) {
       setAiAnalysis(t.memoNeedEvidenceError);
       return;
     }
