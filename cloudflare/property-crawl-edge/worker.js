@@ -646,7 +646,8 @@ export default {
         const isWebSocket = (request.headers.get('upgrade') || '').toLowerCase() === 'websocket';
         const isPublicAerialImage = url.pathname === '/api/property-image'
           && ['aerial', 'composite'].includes((url.searchParams.get('mode') || '').toLowerCase());
-        const isCacheablePath = CACHEABLE_PATHS.has(url.pathname) || isPublicAerialImage;
+        const isListingDetailPath = /^\/api\/listings\/[^/]+$/.test(url.pathname) && url.pathname !== '/api/listings/compare';
+        const isCacheablePath = CACHEABLE_PATHS.has(url.pathname) || isListingDetailPath || isPublicAerialImage;
         const isNoStorePath = !isCacheablePath && NO_STORE_PREFIXES.some((p) => url.pathname.startsWith(p));
         const reqCacheControl = (request.headers.get('cache-control') || '').toLowerCase();
         const hasAuthHeader = request.headers.has('authorization')

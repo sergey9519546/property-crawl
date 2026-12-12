@@ -23,7 +23,6 @@ async function fetchListingPage<T extends RecordIdentity>(
   signal?: AbortSignal,
 ): Promise<{ listings: T[]; total: number }> {
   const response = await fetchImpl(`/api/listings?limit=${limit}&offset=${offset}`, {
-    cache: "no-store",
     signal: signal || AbortSignal.timeout(15_000),
   });
   const payload = await response.json().catch(() => null);

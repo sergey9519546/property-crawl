@@ -987,7 +987,8 @@ function createScrapersHandler(dependencies = {}) {
               const latestObs = latestBySource.get(key) || 0;
               if (latestObs > lastRun) return false;
               const accepted = acceptedBySource.get(key) || 0;
-              return accepted === 0 && (nowMs - lastRun) < cadenceHours(key) * 3_600_000;
+              const backoffHours = key === 'trustee' ? 72 : cadenceHours(key);
+              return accepted === 0 && (nowMs - lastRun) < backoffHours * 3_600_000;
             };
             const stalenessRatio = (key) => {
               const last = effectiveFreshnessMs(key);

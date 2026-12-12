@@ -86,7 +86,7 @@ function createAuctionCalendarHandler(dependencies = {}) {
     if (ttlMs > 0) {
       const hit = cache.get(cacheKey);
       if (hit && currentNow - hit.cachedAtMs >= 0 && currentNow - hit.cachedAtMs < ttlMs) {
-        res.setHeader('Cache-Control', 'no-store');
+        res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300');
         return res.json({
           ...hit.payload,
           cachedAt: new Date(hit.cachedAtMs).toISOString(),
@@ -153,7 +153,7 @@ function createAuctionCalendarHandler(dependencies = {}) {
       cache.set(cacheKey, { cachedAtMs: currentNow, payload });
     }
 
-    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300');
     return res.json({
       ...payload,
       cachedAt: new Date(currentNow).toISOString(),

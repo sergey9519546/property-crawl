@@ -12,7 +12,7 @@ function createPropertySignalsHandler(dependencies = {}) {
   const isAuthorized = dependencies.isAuthorized || ((req) => isWorkspaceAuthorized(req));
 
   return async function handlePropertySignals(req, res) {
-    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Cache-Control', req.method === 'GET' ? 'public, max-age=60, s-maxage=300' : 'no-store');
     if (!['GET', 'POST'].includes(req.method)) {
       return res.status(405).json({ error: 'Use GET or POST to evaluate property opportunity signals' });
     }

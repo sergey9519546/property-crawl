@@ -22,10 +22,10 @@ function createPropertyIntelligenceHandler(dependencies = {}) {
   const cache = new Map();
   const inFlight = new Map();
   return async function handlePropertyIntelligence(req, res) {
-    res.setHeader('Cache-Control', 'no-store');
-    if (!['GET', 'POST'].includes(req.method)) return res.status(405).json({ error: 'Use GET to inspect or POST to research a property' });
     const url = new URL(req.url, 'http://localhost');
     const snapshotId = url.searchParams.get('snapshotId');
+    res.setHeader('Cache-Control', req.method === 'GET' && !snapshotId ? 'public, max-age=60, s-maxage=300' : 'no-store');
+    if (!['GET', 'POST'].includes(req.method)) return res.status(405).json({ error: 'Use GET to inspect or POST to research a property' });
     if ((req.method === 'POST' || snapshotId) && !requireWorkspaceIdentity(req, res, env)) return;
     const id = req.method === 'GET' ? url.searchParams.get('listingId') : req.body?.listingId;
     if (typeof id !== 'string' || !id.trim() || id.length > 160) return res.status(400).json({ error: 'A listing ID is required' });
