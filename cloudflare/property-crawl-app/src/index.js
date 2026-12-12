@@ -86,11 +86,15 @@ export default {
     }
 
     const container = getContainer(env.PROPERTY_CRAWL_CONTAINER, CONTAINER_DEFAULTS.instanceName);
-    const response = await container.fetch(buildForwardedRequest(request));
-    if (cache && cacheKey && response.status === 200) {
+    const response = await container.fetch(buildForwardedRequest(request, env));
+    const vary = (response.headers.get('vary') || '').trim();
+    const varyBlocksCache = vary.split(',').some((v) => { const t = v.trim().toLowerCase(); return t === '*' || t === 'origin'; });
+    if (cache && cacheKey && request.method === 'GET' && response.status === 200 && !varyBlocksCache) {
       const outHeaders = new Headers(response.headers);
       outHeaders.delete('set-cookie');
-      outHeaders.set('Cache-Control', `public, s-maxage=${cacheTtl}`);
+      if (!url.pathname.startsWith('/_next/static/')) {
+        outHeaders.set('Cache-Control', `public, s-maxage=${cacheTtl}`);
+      }
       outHeaders.set('X-App-Edge-Cache', 'MISS');
       const toCache = new Response(response.clone().body, {
         status: response.status,
@@ -98,11 +102,11 @@ export default {
         headers: outHeaders,
       });
       if (ctx && typeof ctx.waitUntil === 'function') {
-        ctx.waitUntil(cache.put(cacheKey, toCache));
+        ctx.waitUntil(cache.put(cacheKey, toCache).catch(() => {}));
       } else {
         await cache.put(cacheKey, toCache);
       }
-      return new Response(request.method === 'HEAD' ? null : response.body, {
+      return new Response(response.body, {
         status: response.status,
         statusText: response.statusText,
         headers: outHeaders,

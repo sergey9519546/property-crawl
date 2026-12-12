@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import * as React from "react";
+import { configureMapLibreWorker } from "@/lib/maplibre-client";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { AERIAL_IMAGERY_STYLE, OPENFREEMAP_POSITRON_STYLE, RASTER_STREET_STYLE } from "@/lib/map-style";
 import { attachBasemapFallback, isBasemapErrorEvent, switchBasemapStyle } from "@/lib/map-controller";
@@ -226,6 +227,7 @@ export function MarketMap({ listings, onUnderwrite, returnTo }: MarketMapProps) 
     let detachFallback: (() => void) | null = null;
 
     void import("maplibre-gl")
+      .then(configureMapLibreWorker)
       .then((maplibre) => {
         if (disposed || !mapContainerRef.current) return;
         const map = new maplibre.Map({

@@ -75,7 +75,10 @@ export async function GET(request: Request) {
     return redirectWithClearedOAuth(`${origin}/sign-in?oauthError=account_unavailable`, request);
   }
 
-  const session = issueMemberSession(account.id);
+  const session = issueMemberSession(account.id, Date.now(), process.env, {
+    sessionVersion: account.sessionVersion,
+    reauthAt: Date.now(),
+  });
   if (!session) {
     return redirectWithClearedOAuth(`${origin}/sign-in?oauthError=unavailable`, request);
   }

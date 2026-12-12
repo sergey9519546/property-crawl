@@ -338,7 +338,9 @@ export function WatchlistModal({ isOpen, onClose, savedListings, onRemove, onSel
                   <div className="rounded-control bg-card border border-line p-2">
                     <span className="block text-label font-bold uppercase text-ink-3">{t.medianDiscount}</span>
                     <strong className="text-sm text-ink">
-                      {portfolioRollup.medianDiscount !== null ? `${Math.round(portfolioRollup.medianDiscount * 100)}%` : t.notModeled}
+                      {typeof portfolioRollup.medianDiscount === "number" && Number.isFinite(portfolioRollup.medianDiscount)
+                        ? `${Math.round(portfolioRollup.medianDiscount * 100)}%`
+                        : t.notModeled}
                     </strong>
                   </div>
                 </div>

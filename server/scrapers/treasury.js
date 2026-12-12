@@ -70,10 +70,11 @@ class TreasuryForfeitureScraper extends BaseScraper {
   }
 
   async scrapeFeed(options = {}) {
+    let runMaxItems = this.maxItems;
     if (options && typeof options === 'object') {
       const cp = options.cursor ?? options.continuationToken ?? options.checkpoint;
       if (cp != null) this.setCheckpoint(cp);
-      if (options.maxItems) this.maxItems = Math.max(1, Number(options.maxItems));
+      if (options.maxItems) runMaxItems = Math.max(1, Number(options.maxItems));
     }
     const deadlineAt = Number(options?.deadlineAt) || 0;
     const runPass = async () => {
@@ -94,7 +95,7 @@ class TreasuryForfeitureScraper extends BaseScraper {
 
       const totalSlugs = slugs.length;
       const startOffset = totalSlugs > 0 ? (this.slugOffset % totalSlugs) : 0;
-      const targetSlugs = totalSlugs > this.maxItems ? slugs.slice(startOffset, startOffset + this.maxItems) : slugs;
+      const targetSlugs = totalSlugs > runMaxItems ? slugs.slice(startOffset, startOffset + runMaxItems) : slugs;
       let deadlineStopped = false;
       if (this.useSpiderBatch && targetSlugs.length > 0 && typeof this.runSpiderBatch === 'function') {
         try {
@@ -142,7 +143,7 @@ class TreasuryForfeitureScraper extends BaseScraper {
         }
       });
 
-      const effectiveStartOffset = totalSlugs > this.maxItems ? startOffset : 0;
+      const effectiveStartOffset = totalSlugs > runMaxItems ? startOffset : 0;
       const partialSweep = (attemptedCount < totalSlugs) || (targetSlugs.length < totalSlugs) || deadlineStopped;
       const hasMoreAhead = totalSlugs > 0 && (deadlineStopped || (effectiveStartOffset + attemptedCount) < totalSlugs);
       const nextOffset = hasMoreAhead ? (effectiveStartOffset + attemptedCount) % totalSlugs : 0;

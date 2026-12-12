@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { configureMapLibreWorker } from "@/lib/maplibre-client";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { OPENFREEMAP_POSITRON_STYLE, RASTER_STREET_STYLE } from "@/lib/map-style";
 import { attachBasemapFallback, isBasemapErrorEvent, switchBasemapStyle } from "@/lib/map-controller";
@@ -442,6 +443,7 @@ export function DealDiscoveryMap() {
       : CLEVELAND_CENTER;
 
     void import("maplibre-gl")
+      .then(configureMapLibreWorker)
       .then((maplibre) => {
         if (disposed || !mapContainerRef.current) return;
         const compactMap = window.innerWidth < 768;

@@ -154,10 +154,22 @@ async function main() {
   const { migrate } = require('./discovery-migrate');
   const { prepareListingForPersistence } = require('../server/db/client');
 
-  const { pool, dataDir } = await startEmbeddedPostgres({
-    log: console.log,
-    dataDir: process.env.PROPERTY_PG_DATA_DIR || undefined,
-  });
+  const dbUrl = !process.argv.includes('--embedded') && process.env.DATABASE_URL
+    ? String(process.env.DATABASE_URL).trim()
+    : '';
+  let pool;
+  let dataDir = 'remote-pg';
+  if (dbUrl) {
+    const { Pool } = require('pg');
+    pool = new Pool({ connectionString: dbUrl });
+  } else {
+    const embedded = await startEmbeddedPostgres({
+      log: console.log,
+      dataDir: process.env.PROPERTY_PG_DATA_DIR || undefined,
+    });
+    pool = embedded.pool;
+    dataDir = embedded.dataDir;
+  }
   await migrate(pool);
   console.log(`[import] migrations applied at ${dataDir}`);
 

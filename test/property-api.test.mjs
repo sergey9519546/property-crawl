@@ -15,14 +15,26 @@ test('Next listing transport resolves the canonical API and preserves exact reco
     apiUrl: 'http://127.0.0.1:3102',
     fetchImpl: async (url, options) => {
       calledUrl = url;
-      assert.equal(options.cache, 'no-store');
+      assert.deepEqual(options.next, { revalidate: 60 });
       assert.equal(options.redirect, 'error');
       return Response.json({ id: 'NEW-123', address: 'Newly collected property' });
     },
   });
   assert.equal(calledUrl, 'http://127.0.0.1:3102/api/listings/NEW-123');
   assert.equal((await response.json()).id, 'NEW-123');
-  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.match(response.headers.get('cache-control') || '', /^public, max-age=60/);
+
+  const authRes = await proxyPropertyApi(
+    new Request('https://app.example/api/listings/NEW-123', { headers: { authorization: 'Bearer op-tok' } }),
+    {
+      apiUrl: 'http://127.0.0.1:3102',
+      fetchImpl: async (_url, options) => {
+        assert.equal(options.cache, 'no-store');
+        return Response.json({ id: 'NEW-123' });
+      },
+    }
+  );
+  assert.equal(authRes.headers.get('cache-control'), 'no-store');
 });
 
 test('cross-origin writes and unrelated paths cannot reach the canonical API', async () => {

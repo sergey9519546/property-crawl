@@ -308,6 +308,7 @@ class DocumentVault {
       method,
       headers: signedHeaders,
       ...(body !== undefined ? { body } : {}),
+      signal: typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(12_000) : undefined,
     });
   }
 
@@ -333,6 +334,7 @@ class DocumentVault {
       method,
       headers: signedHeaders,
       ...(body !== undefined ? { body } : {}),
+      signal: typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(12_000) : undefined,
     });
   }
 

@@ -783,7 +783,7 @@ export default async function ListingPage({ params, searchParams }: Props) {
 
 
           <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-start">
-          <div id="property-facts" className="scroll-mt-6 py-5">
+          <div id="property-facts" className="scroll-mt-24 py-5">
             <h2 className="text-xl font-bold">{dUi.propertyOverviewTitle}</h2>
             <dl className="mt-3 divide-y divide-line border-y border-line">
               {propertyFacts.map(([label, value]) => (
@@ -802,11 +802,11 @@ export default async function ListingPage({ params, searchParams }: Props) {
             {missingOptionalPropertyFacts.length ? <p className="mt-3 text-sm text-ink-3">{interpolate(dUi.notPublishedFields, { fields: missingOptionalPropertyFacts.join(", ") })}</p> : null}
           </div>
 
-          <div className="scroll-mt-6"><SaleMechanics listing={listing} exactSourceUrl={exactSourceUrl} labels={dUi} locale={locale} /></div>
+          <div className="scroll-mt-24"><SaleMechanics listing={listing} exactSourceUrl={exactSourceUrl} labels={dUi} locale={locale} /></div>
           </div>
-          <div className="mt-6 scroll-mt-6"><PropertyDocuments evidence={listing.documentEvidence} publisherUrl={exactSourceUrl} locale={locale} intlLocale={intlLocale} labels={dUi} /></div>
+          <div className="mt-6 scroll-mt-24"><PropertyDocuments evidence={listing.documentEvidence} publisherUrl={exactSourceUrl} locale={locale} intlLocale={intlLocale} labels={dUi} /></div>
 
-          <details id="documents-title" className="mt-6 scroll-mt-6 rounded-card border border-line bg-card px-5 shadow-card">
+          <details id="documents-title" className="mt-6 scroll-mt-24 rounded-card border border-line bg-card px-5 shadow-card">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-3 py-4 text-sm font-bold text-ink"><span>{dUi.publisherRecordSummary}</span><span className={`text-xs font-semibold ${exactSourceUrl ? "text-ink-2" : "text-catch-ink"}`}>{exactSourceUrl ? dUi.exactPageLinked : dUi.exactUrlUnavailable}</span></summary>
             <div className="border-t border-line pb-5 pt-3">
               {sourceIdentifiers.length ? <dl className="divide-y divide-line text-sm">{sourceIdentifiers.map(([label, identifier]) => <div key={label} className="flex justify-between gap-4 py-3"><dt className="text-ink-3">{label}</dt><dd className="break-words text-right font-semibold text-ink">{String(identifier)}</dd></div>)}</dl> : <p className="py-3 text-sm text-ink-3">{dUi.noPublisherIds}</p>}
@@ -815,7 +815,7 @@ export default async function ListingPage({ params, searchParams }: Props) {
             </div>
           </details>
 
-          <div id="market-evidence" className="mt-6 scroll-mt-6 rounded-card border border-line bg-card p-6 shadow-card sm:p-8">
+          <div id="market-evidence" className="mt-6 scroll-mt-24 rounded-card border border-line bg-card p-6 shadow-card sm:p-8">
             <p className="text-xs font-extrabold uppercase tracking-[0.14em] text-ink-2">{dUi.decisionEvidenceEyebrow}</p>
             <h2 className="mt-1 text-xl font-bold">{dUi.marketEvidenceTitle}</h2>
             {positiveNumber(listing.assessed) !== null || (estLow !== null && estHigh !== null) ? (
@@ -861,7 +861,7 @@ export default async function ListingPage({ params, searchParams }: Props) {
             </DetailAdvancedTitleCheck>
           </div>
 
-          <div id="evidence-dossier" className="mt-8 scroll-mt-6">
+          <div id="evidence-dossier" className="mt-8 scroll-mt-24">
             <PropertyIntelligence key={listing.id} listingId={listing.id} lat={listing.lat ?? null} lng={listing.lng ?? null} documentsShown />
             {/* Parcel enrichment, mounted for the records that can actually use
                 it. 114 of 6,539 live records (1.7%) carry a parcelKey - all from

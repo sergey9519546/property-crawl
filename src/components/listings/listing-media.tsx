@@ -14,6 +14,7 @@ import { AERIAL_IMAGERY_STYLE, OPENFREEMAP_POSITRON_STYLE, RASTER_STREET_STYLE }
 import { attachBasemapFallback, isBasemapErrorEvent, switchBasemapStyle, toggleFemaFloodOverlay } from "@/lib/map-controller";
 import { inspectParcelBoundaryInputs } from "@/lib/listing-map-policy";
 import { fetchParcelBoundaryCached } from "@/lib/parcel-boundary-cache";
+import { configureMapLibreWorker } from "@/lib/maplibre-client";
 import "maplibre-gl/dist/maplibre-gl.css";
 
 type ListingMediaProps = {
@@ -187,6 +188,7 @@ export function ListingMedia({ listingId, address, state, county, apn, propType,
     setMapUnavailable(false);
 
     void import("maplibre-gl")
+      .then(configureMapLibreWorker)
       .then((maplibre) => {
         if (disposed || !mapContainerRef.current) return;
         const center: [number, number] = [Number(lng), Number(lat)];

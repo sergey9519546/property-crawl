@@ -47,7 +47,9 @@ function createEnrichmentHandler(dependencies = {}) {
     if (!match) {
       return res.status(404).json({ error: 'Enrichment endpoint not found', provenance: 'enrichment-gateway' });
     }
-    const parcelKeyRaw = decodeURIComponent(match[1]);
+    let parcelKeyRaw;
+    try { parcelKeyRaw = decodeURIComponent(match[1]); }
+    catch { return res.status(400).json({ error: 'Invalid parcel key encoding', provenance: 'enrichment-gateway' }); }
     const isRefreshPath = match[2] === 'refresh';
     if (isRefreshPath && req.method !== 'POST') {
       return res.status(405).json({ error: 'Method not allowed on this enrichment endpoint' });

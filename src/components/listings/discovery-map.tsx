@@ -11,6 +11,7 @@ import { formatUsd } from "@/lib/i18n/translator";
 import { AERIAL_IMAGERY_STYLE, OPENFREEMAP_POSITRON_STYLE, RASTER_STREET_STYLE } from "@/lib/map-style";
 import { attachBasemapFallback, switchBasemapStyle, toggleFemaFloodOverlay } from "@/lib/map-controller";
 import { SOURCES } from "@/components/terminal/property-data";
+import { configureMapLibreWorker } from "@/lib/maplibre-client";
 import "maplibre-gl/dist/maplibre-gl.css";
 
 type MapFeatureProps = {
@@ -348,7 +349,7 @@ export function DiscoveryMap({
     let secondaryTimer: number | null = null;
     let detachFallback: (() => void) | null = null;
 
-    void import("maplibre-gl").then((maplibre) => {
+    void import("maplibre-gl").then(configureMapLibreWorker).then((maplibre) => {
       if (disposed || !ref.current) return;
       maplibreRef.current = maplibre;
       const map = new maplibre.Map({

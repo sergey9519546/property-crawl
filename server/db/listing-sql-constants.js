@@ -116,7 +116,6 @@ const SUMMARY_LISTING_SELECT = `
   source_observed_at::text AS "sourceObservedAt",
   fetched_at::text     AS "fetchedAt",
   status,
-  parcel_key AS "parcelKey",
   triage_priority::int AS "triagePriority",
   triage_priority_refreshed_at::text AS "triagePriorityRefreshedAt",
   catch_summary        AS "catchSummary"

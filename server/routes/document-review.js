@@ -58,6 +58,11 @@ function requireOperator(req, res, env) {
     res.status(401).json({ error: 'Operator credential required for document review' });
     return false;
   }
+  const role = String(req?.headers?.['x-pp-role'] || '').trim().toLowerCase();
+  if (role === 'viewer' && !['GET', 'HEAD'].includes(String(req?.method || 'GET').toUpperCase())) {
+    res.status(403).json({ error: 'Viewer role cannot modify document reviews' });
+    return false;
+  }
   return true;
 }
 
@@ -596,7 +601,12 @@ async function handleDocumentReview(req, res, dependencies = {}) {
   }
 
   if (method === 'GET' && url.pathname.startsWith('/api/document-review/')) {
-    const tail = url.pathname.slice('/api/document-review/'.length).trim();
+    let tail = '';
+    try {
+      tail = decodeURIComponent(url.pathname.slice('/api/document-review/'.length)).trim();
+    } catch {
+      return badRequest(res, 'invalid document id encoding');
+    }
     if (!tail) return badRequest(res, 'document id is required');
     const record = store.pool && typeof store.getByIdPg === 'function'
       ? await store.getByIdPg(tail)

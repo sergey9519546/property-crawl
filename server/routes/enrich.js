@@ -586,7 +586,7 @@ async function handleEnrich(req, res, deps = {}) {
 
   const forceRefresh = Boolean(req.body?.forceRefresh);
   if (!forceRefresh) {
-    const cachedHit = await readCachedNarrative(listing, { db: targetDb, env });
+    const cachedHit = await readCachedNarrative(analysis, { db: targetDb, env });
     if (cachedHit?.narrative) {
       return res.json({
         analysis,

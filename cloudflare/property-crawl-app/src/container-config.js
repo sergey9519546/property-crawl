@@ -104,12 +104,17 @@ export function shouldBlockScannerPath(pathname) {
 
 export function getEdgeCacheTtlSeconds(pathname, method = 'GET', headers = null) {
   const upperMethod = String(method || 'GET').toUpperCase();
-  if (upperMethod !== 'GET' && upperMethod !== 'HEAD') return 0;
+  if (upperMethod !== 'GET') return 0;
 
   const hasAuth = headers && typeof headers.get === 'function'
-    ? Boolean(headers.get('authorization'))
+    ? Boolean(headers.get('authorization') || headers.get('x-scraper-admin-token') || headers.get('x-scraper-token'))
     : Boolean(headers?.authorization || headers?.Authorization);
   if (hasAuth) return 0;
+
+  const rawCookie = headers && typeof headers.get === 'function'
+    ? String(headers.get('cookie') || '')
+    : String(headers?.cookie || headers?.Cookie || '');
+  if (/(?:^|;\s*)(?:pp_member|pp_session|pp_watchlist|pp_workspace)=/.test(rawCookie)) return 0;
 
   const cacheControl = headers && typeof headers.get === 'function'
     ? String(headers.get('cache-control') || '').toLowerCase()
@@ -122,18 +127,20 @@ export function getEdgeCacheTtlSeconds(pathname, method = 'GET', headers = null)
   return 0;
 }
 
-export function buildForwardedRequest(request) {
+export function buildForwardedRequest(request, env = null) {
   const headers = new Headers(request.headers);
   const cfIp = (headers.get('cf-connecting-ip') || '').trim();
   const existingXff = (headers.get('x-forwarded-for') || '').trim();
 
   if (cfIp) {
     headers.set('x-pp-client-ip', cfIp);
-    if (!existingXff) headers.set('x-forwarded-for', cfIp);
+    headers.set('x-forwarded-for', cfIp);
   } else if (existingXff) {
     const firstIp = existingXff.split(',').map((ip) => ip.trim()).find(Boolean);
     if (firstIp) headers.set('x-pp-client-ip', firstIp);
   }
+  const edgeSecret = String(env?.EDGE_SHARED_SECRET || '').trim();
+  if (edgeSecret) headers.set('x-edge-secret', edgeSecret);
 
   try {
     const parsed = new URL(request.url);

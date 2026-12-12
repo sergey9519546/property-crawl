@@ -23,7 +23,7 @@ export default async function VerifyPage() {
     <WorkspaceSessionProvider>
       <div className="min-h-screen bg-paper text-ink">
         <SiteHeader />
-        <main id="main-content" tabIndex={-1} className="mx-auto flex min-h-[70vh] max-w-xl flex-col justify-center px-6 py-16 outline-none">
+        <main id="main-content" tabIndex={-1} className="mx-auto flex min-h-[70vh] max-w-xl flex-col justify-center px-6 pb-16 pt-28 outline-none sm:pt-32">
           <h1 className="text-3xl font-bold tracking-tight text-ink">{m.signIn.confirmSignInTitle}</h1>
           <p className="mt-3 text-sm text-ink-3">{m.signIn.confirmSignInSub}</p>
           <div className="mt-6">

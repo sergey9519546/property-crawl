@@ -80,10 +80,11 @@ class UsdaResalesScraper extends BaseScraper {
   }
 
   async scrapeFeed(options = {}) {
+    let runMaxStates = this.maxStates;
     if (options && typeof options === 'object') {
       const cp = options.cursor ?? options.continuationToken ?? options.checkpoint;
       if (cp != null) this.setCheckpoint(cp);
-      if (options.maxStates) this.maxStates = Math.max(1, Number(options.maxStates));
+      if (options.maxStates) runMaxStates = Math.max(1, Number(options.maxStates));
     }
     const deadlineAt = Number(options?.deadlineAt) || 0;
     return this.executeWithRetry(async () => {
@@ -94,7 +95,7 @@ class UsdaResalesScraper extends BaseScraper {
 
       const totalStates = states.length;
       const startOffset = totalStates > 0 ? (this.stateOffset % totalStates) : 0;
-      const targetStates = totalStates > this.maxStates ? states.slice(startOffset, startOffset + this.maxStates) : states;
+      const targetStates = totalStates > runMaxStates ? states.slice(startOffset, startOffset + runMaxStates) : states;
       let deadlineStopped = false;
 
       // 2. POST a search for each state → parse the summary table.

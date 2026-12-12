@@ -249,13 +249,14 @@ class SheriffSaleScraper extends BaseScraper {
   }
 
   async scrapeFeed(options = {}) {
+    let runMaxCounties = this.maxCounties;
     if (options && typeof options === 'object') {
       const runOffset = parseCountyOffset(
         options.countyOffset ?? options.cursor ?? options.continuationToken ?? options.checkpoint
       );
       if (runOffset != null) this.countyRotationOffset = runOffset;
       if (options.maxCounties) {
-        this.maxCounties = Math.max(1, Number(options.maxCounties));
+        runMaxCounties = Math.max(1, Number(options.maxCounties));
       }
     }
     const deadlineAt = Number(options?.deadlineAt) || 0;
@@ -265,7 +266,7 @@ class SheriffSaleScraper extends BaseScraper {
       const rotationPool = activePool.length > 0 ? activePool : this.counties;
       const totalCounties = rotationPool.length;
       const startOffset = totalCounties > 0 ? (this.countyRotationOffset % totalCounties) : 0;
-      const sliceCount = Math.min(this.maxCounties, totalCounties);
+      const sliceCount = Math.min(runMaxCounties, totalCounties);
       let baseSlice = rotationPool;
       if (sliceCount < totalCounties) {
         baseSlice = [];

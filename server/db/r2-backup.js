@@ -8,7 +8,10 @@ const { setDurableCache } = require('../enrichment/durable-cache');
 const BACKUP_TABLES = Object.freeze([
   'accounts',
   'saved_searches',
-  'hunts',
+  'discovery_hunts',
+  'discovery_hunt_baselines',
+  'discovery_hunt_events',
+  'discovery_checkpoints',
   'research_cases',
   'document_reviews',
   'form_submissions',

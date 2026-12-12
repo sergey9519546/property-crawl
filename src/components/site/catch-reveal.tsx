@@ -163,7 +163,7 @@ export function CatchReveal() {
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={`/api/property-image?listingId=${encodeURIComponent(listing.id)}&mode=aerial`} alt={`Aerial parcel view for ${listing.address || ""}`} loading="lazy" className="relative h-full w-full object-cover" onError={() => setAerialError(true)} />
               ) : null}
-              <span className="absolute left-4 top-4 rounded-full bg-card/90 px-3 py-1 text-label font-semibold text-ink shadow-sm backdrop-blur">
+              <span className="absolute left-4 top-4 max-w-[calc(100%-2rem)] truncate rounded-full bg-card/90 px-3 py-1 text-label font-semibold text-ink shadow-sm backdrop-blur">
                 {showingPhoto
                   ? cr.whatPostsBadge
                   : showingAerial

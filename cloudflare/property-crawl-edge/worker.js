@@ -650,10 +650,12 @@ export default {
         const isCacheablePath = CACHEABLE_PATHS.has(url.pathname) || isListingDetailPath || isPublicAerialImage;
         const isNoStorePath = !isCacheablePath && NO_STORE_PREFIXES.some((p) => url.pathname.startsWith(p));
         const reqCacheControl = (request.headers.get('cache-control') || '').toLowerCase();
+        const rawCookie = request.headers.get('cookie') || '';
+        const hasAuthCookie = /(?:^|;\s*)(?:pp_watchlist|pp_member|pp_session|pp_workspace)=/.test(rawCookie);
         const hasAuthHeader = request.headers.has('authorization')
           || request.headers.has('x-scraper-admin-token')
           || request.headers.has('x-scraper-token')
-          || request.headers.has('cookie');
+          || hasAuthCookie;
         const bypassCache = !isRead || isWebSocket || hasAuthHeader || isNoStorePath || /\bno-(?:store|cache)\b/.test(reqCacheControl);
 
         if (!bypassCache && isCacheablePath) {
@@ -794,7 +796,7 @@ export default {
       console.warn(JSON.stringify({ event: 'edge_cron_skipped', reason: 'missing_scraper_admin_token', cron: controller?.cron || null }));
       return;
     }
-    const apiOrigin = String(env?.API_ORIGIN || 'https://property-crawl-api.vercel.app').replace(/\/+$/, '');
+    const apiOrigin = String(env?.API_ORIGIN || env?.ORIGIN_URL || 'https://property-crawl-api.vercel.app').replace(/\/+$/, '');
     const cron = controller?.cron;
     const shouldEdgeCollect = String(env?.EDGE_NATIVE_COLLECT || '').trim() === '1' && cron === '0 0,12 * * *';
     // Only the cron expressions actually declared in wrangler.toml are mapped
@@ -867,7 +869,7 @@ export default {
       }
     })();
     if (ctx && typeof ctx.waitUntil === 'function') {
-      ctx.waitUntil(task);
+      ctx.waitUntil(task.catch(() => {}));
     } else {
       await task;
     }
@@ -957,7 +959,7 @@ export default {
     })();
 
     if (ctx && typeof ctx.waitUntil === 'function') {
-      ctx.waitUntil(task);
+      ctx.waitUntil(task.catch(() => {}));
     } else {
       await task;
     }

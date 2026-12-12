@@ -1086,7 +1086,7 @@ export function PortfolioView() {
                       <div key={state} className="flex items-center justify-between text-xs">
                         <span className="font-semibold text-ink-2">{state}</span>
                         <span className="rounded bg-line px-2 py-0.5 font-bold text-ink">
-                          {num} ({Math.round((num / count) * 100)}%)
+                          {num}{count > 0 ? ` (${Math.round((num / count) * 100)}%)` : ""}
                         </span>
                       </div>
                     ))

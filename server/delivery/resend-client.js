@@ -247,6 +247,7 @@ async function dispatchEmail({ to, from, subject, html, text, apiKey, fetchFn })
         html,
         text,
       }),
+      signal: typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(8_000) : undefined,
     });
 
     if (!response.ok) {

@@ -916,7 +916,7 @@ export class OperationsAgent {
         body = await request.json();
       } catch {}
       const gate = await this.checkVercelBudgetGate({
-        isCron: Boolean(body?.isCron),
+        isCron: Boolean(body?.isCron || body?.kind === 'cron'),
         estimatedMs: Number(body?.estimatedMs) || 0,
       });
       if (!gate.allowed) {
@@ -939,7 +939,7 @@ export class OperationsAgent {
         cpuMs: body?.cpuMs === null || body?.cpuMs === undefined ? null : Number(body.cpuMs),
         wallMs: Number(body?.wallMs) || 0,
         invocations: Number.isFinite(Number(body?.invocations)) ? Number(body.invocations) : 1,
-        isCron: Boolean(body?.isCron),
+        isCron: Boolean(body?.isCron || body?.kind === 'cron'),
       });
       return agentJson({ ok: true, ...status }, 200);
     }
@@ -1014,7 +1014,9 @@ export class OperationsAgent {
     for (const item of due) {
       const budgetGate = await this.checkVercelBudgetGate({ isCron: true, estimatedMs: 1_000 });
       if (!budgetGate.allowed) {
-        this.sql.exec(`DELETE FROM op_retry_queue WHERE id = ?`, item.id);
+        const retryAt = now + 30 * 60_000;
+        this.sql.exec(`UPDATE op_retry_queue SET next_run_at = ? WHERE id = ?`, retryAt, item.id);
+        await this.scheduleNextAlarm();
         continue;
       }
       let payload;

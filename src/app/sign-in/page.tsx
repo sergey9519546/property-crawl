@@ -3,6 +3,7 @@ import Link from "next/link";
 import { getRequestLocale } from "@/lib/i18n/server";
 import { getMessages } from "@/lib/i18n/messages";
 import { KeyRound } from "lucide-react";
+import { Suspense } from "react";
 import { OperatorUnlockForm } from "@/components/workspace/operator-unlock-form";
 import { MemberSignInForm } from "@/components/account/account-panel";
 import { SiteHeader } from "@/components/site/site-header";
@@ -31,7 +32,7 @@ export default async function SignInPage() {
       <h1 className="mt-2 text-3xl font-bold tracking-tight text-ink">{m.signIn.title}</h1>
       <div className="mt-6 rounded-card border border-line bg-card p-6 shadow-sm">
         <p className="mb-4 text-sm leading-6 text-ink-3">{m.signIn.memberSubtitle}</p>
-        <MemberSignInForm />
+        <Suspense fallback={null}><MemberSignInForm /></Suspense>
       </div>
       <details className="mt-10 rounded-card border border-line bg-card/60 p-4">
         <summary className="cursor-pointer text-sm font-semibold text-ink-2">{m.signIn.staffHeading}</summary>

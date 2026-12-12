@@ -41,7 +41,7 @@ export default function UnsubscribePage() {
   return (
     <div className="min-h-screen bg-paper text-ink">
       <SiteHeader />
-      <main id="main-content" tabIndex={-1} className="mx-auto flex min-h-[70vh] max-w-2xl flex-col justify-center px-6 py-16 outline-none">
+      <main id="main-content" tabIndex={-1} className="mx-auto flex min-h-[70vh] max-w-2xl flex-col justify-center px-6 pb-16 pt-28 outline-none sm:pt-32">
       <p className="text-label font-bold uppercase tracking-[0.14em] text-ink-3">{m.accountUi.unsubscribeEyebrow}</p>
       <h1 className="mt-2 text-3xl font-bold tracking-tight text-ink">{m.accountUi.unsubscribeTitle}</h1>
       <p className="mt-4 text-sm leading-6 text-ink-3">

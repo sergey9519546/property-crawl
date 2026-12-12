@@ -2,16 +2,14 @@ import { persistFormSubmission, sanitize } from "@/lib/form-submissions";
 import { checkFormRateLimit } from "@/lib/form-rate-limit";
 import { rateLimitKey } from "@/lib/client-ip";
 
+import { workspaceMutationAllowed } from "@/lib/workspace-session";
+
 const responseHeaders = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
 
 function isSameOriginMutation(request: Request): boolean {
-  const origin = request.headers.get("origin");
-  if (!origin) return true;
-  try {
-    return new URL(origin).origin === new URL(request.url).origin;
-  } catch {
-    return false;
-  }
+  if (request.headers.get("sec-fetch-site") === "cross-site") return false;
+  if (!request.headers.get("origin")) return true;
+  return workspaceMutationAllowed(request);
 }
 
 export async function POST(request: Request) {

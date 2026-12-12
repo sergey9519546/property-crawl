@@ -217,6 +217,9 @@ function createSavedSearchesHandler(dependencies = {}) {
     if (segments.length >= 3 && segments[0] === 'api' && segments[1] === 'saved-searches') {
       const id = segments[2];
       const action = segments[3];
+      if (!UUID_PATTERN.test(id)) {
+        return res.status(404).json({ error: 'saved_search_not_found' });
+      }
       if (action === 'run') {
         if (method !== 'POST') { res.setHeader('Allow', 'POST'); return res.status(405).json({ error: 'method_not_allowed' }); }
         const search = await database.getSavedSearchById(userId, id);
