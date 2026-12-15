@@ -966,9 +966,10 @@ function createScrapersHandler(dependencies = {}) {
               const base = activityMs(key);
               if (base <= 0) return 0;
               const lastAttempt = attemptMs(key);
-              // Respect a 1h retry cooldown after an attempt so an errored or
-              // partially stale source cannot starve healthy sources every tick.
-              if (lastAttempt > 0 && (nowMs - lastAttempt) < 3_600_000) {
+              // Respect a full cadence cooldown (capped at 24h) after an attempt so an
+              // errored or partially stale source cannot starve overdue sources every tick.
+              const cooldownMs = Math.min(cadenceHours(key), 24) * 3_600_000;
+              if (lastAttempt > 0 && (nowMs - lastAttempt) < cooldownMs) {
                 return base;
               }
               const oldestActive = oldestActiveBySource.get(key) || 0;
@@ -987,7 +988,7 @@ function createScrapersHandler(dependencies = {}) {
               const latestObs = latestBySource.get(key) || 0;
               if (latestObs > lastRun) return false;
               const accepted = acceptedBySource.get(key) || 0;
-              const backoffHours = key === 'trustee' ? 72 : cadenceHours(key);
+              const backoffHours = key === 'trustee' ? 72 : Math.max(24, cadenceHours(key));
               return accepted === 0 && (nowMs - lastRun) < backoffHours * 3_600_000;
             };
             const stalenessRatio = (key) => {
@@ -1004,12 +1005,14 @@ function createScrapersHandler(dependencies = {}) {
                 ? SLICE_PRIORITY.filter((key) => !isRecentZeroYieldTrustee(key))
                 : SLICE_PRIORITY;
               const poolKeys = eligible.length > 0 ? eligible : SLICE_PRIORITY;
-              return poolKeys.reduce((best, key) => {
+              const staleAttemptPool = poolKeys.filter((k) => activityMs(k) === 0 || (nowMs - activityMs(k)) >= 24 * 3_600_000);
+              const selectionPool = staleAttemptPool.length > 0 ? staleAttemptPool : poolKeys;
+              return selectionPool.reduce((best, key) => {
                 const bestRatio = stalenessRatio(best);
                 const keyRatio = stalenessRatio(key);
                 if (keyRatio !== bestRatio) return keyRatio > bestRatio ? key : best;
                 return effectiveFreshnessMs(key) < effectiveFreshnessMs(best) ? key : best;
-              }, poolKeys[0]);
+              }, selectionPool[0]);
             };
             const resumed = SLICE_PRIORITY.find((key) => activeCheckpoints.has(key));
             const starving = latestBySource.size > 0

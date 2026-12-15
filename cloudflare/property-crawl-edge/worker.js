@@ -93,19 +93,25 @@ function sanitizeKey(raw) {
   }
 }
 
-function buildUpstreamHeaders(request, env) {
+async function buildUpstreamHeaders(request, env) {
   const headers = new Headers(request.headers);
   const existingXff = (headers.get('x-forwarded-for') || '').trim();
   const cfIp = (headers.get('cf-connecting-ip') || '').trim();
+  const edgeSecret = String(env?.EDGE_SHARED_SECRET || '').trim();
+  const incomingEdgeSecret = (headers.get('x-edge-secret') || '').trim();
+  const trustedEdgeCaller = Boolean(edgeSecret && incomingEdgeSecret && await timingSafeTokenMatch(incomingEdgeSecret, edgeSecret));
+  const trustedClientIp = trustedEdgeCaller ? (headers.get('x-pp-client-ip') || '').trim() : '';
+
   if (!existingXff && cfIp) headers.set('x-forwarded-for', cfIp);
-  if (cfIp) {
+  if (trustedClientIp) {
+    headers.set('x-pp-client-ip', trustedClientIp);
+  } else if (cfIp) {
     headers.set('x-pp-client-ip', cfIp);
   } else {
     headers.delete('x-pp-client-ip');
     const firstXff = existingXff.split(',').map((ip) => ip.trim()).find(Boolean);
     if (firstXff) headers.set('x-pp-client-ip', firstXff);
   }
-  const edgeSecret = String(env?.EDGE_SHARED_SECRET || '').trim();
   if (edgeSecret) headers.set('x-edge-secret', edgeSecret);
   headers.delete('host');
   return headers;
@@ -656,7 +662,8 @@ export default {
           || request.headers.has('x-scraper-admin-token')
           || request.headers.has('x-scraper-token')
           || hasAuthCookie;
-        const bypassCache = !isRead || isWebSocket || hasAuthHeader || isNoStorePath || /\bno-(?:store|cache)\b/.test(reqCacheControl);
+        const isIdsBatchRequest = url.pathname === '/api/listings' && url.searchParams.has('ids');
+        const bypassCache = !isRead || isWebSocket || hasAuthHeader || isNoStorePath || isIdsBatchRequest || /\bno-(?:store|cache)\b/.test(reqCacheControl);
 
         if (!bypassCache && isCacheablePath) {
           const cache = typeof caches !== 'undefined' && caches?.default ? caches.default : null;
@@ -696,7 +703,7 @@ export default {
             upstreamUrl,
             {
               method: 'GET',
-              headers: buildUpstreamHeaders(request, env),
+              headers: await buildUpstreamHeaders(request, env),
             },
             request.method
           );
@@ -758,7 +765,7 @@ export default {
           upstreamUrl,
           {
             method: request.method,
-            headers: buildUpstreamHeaders(request, env),
+            headers: await buildUpstreamHeaders(request, env),
             body: isRead ? undefined : request.body,
           },
           request.method

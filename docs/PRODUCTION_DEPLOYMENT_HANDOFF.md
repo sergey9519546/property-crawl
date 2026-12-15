@@ -39,7 +39,7 @@ Configure these variables directly in each host dashboard (**do NOT commit live 
 | Variable | Required? | Scope / Example | Purpose |
 |---|---|---|---|
 | `NODE_ENV` | **Yes** | `production` | Enables production optimizations and strict CSP |
-| `PROPERTY_API_URL` | **Yes** (UI) | `https://property-crawl-api.vercel.app` | Canonical backend URL used by Next.js server proxies |
+| `PROPERTY_API_URL` | **Yes** (UI) | `https://edge.perfectproperty.bid` | Cloudflare Edge cache + KV proxy fronting `property-crawl-api.vercel.app` |
 | `PUBLIC_APP_ORIGIN` | **Yes** | `https://perfectproperty.bid` | Canonical UI origin for CORS and redirects (never trusts `Host`) |
 | `CORS_ALLOWED_ORIGINS` | **Yes** | `https://perfectproperty.bid,https://edge.perfectproperty.bid` | Explicit CSV allowlist for API CORS |
 | `DATABASE_URL` | **Yes** (API) | `postgres://...pooler.supabase.com:6543/postgres?sslmode=require` | Supabase PostgreSQL + PostGIS runtime connection |

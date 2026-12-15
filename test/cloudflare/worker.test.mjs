@@ -155,6 +155,37 @@ test('Cloudflare edge worker caches CACHEABLE_PATHS without Vary: Origin, skips 
     // 3. NO_STORE_PREFIXES forces Cache-Control: no-store, max-age=0
     const imgRes = await worker.fetch(new Request('https://edge.perfectproperty.bid/api/property-image/123'), env, createCtx());
     assert.equal(imgRes.headers.get('Cache-Control'), 'no-store, max-age=0');
+
+    // 4. Spoofed x-pp-client-ip without matching x-edge-secret is overwritten by cf-connecting-ip,
+    //    whereas a trusted BFF presenting matching x-edge-secret preserves x-pp-client-ip.
+    const spoofRes = await worker.fetch(
+      new Request('https://edge.perfectproperty.bid/api/health', {
+        headers: { 'cf-connecting-ip': '203.0.113.5', 'x-pp-client-ip': '198.51.100.99' },
+      }),
+      env,
+      createCtx(),
+    );
+    assert.equal(spoofRes.status, 200);
+    assert.equal(lastUpstreamHeaders.get('x-pp-client-ip'), '203.0.113.5');
+
+    const trustedRes = await worker.fetch(
+      new Request('https://edge.perfectproperty.bid/api/health', {
+        headers: {
+          'cf-connecting-ip': '203.0.113.5',
+          'x-edge-secret': 'edge-shared-secret-value',
+          'x-pp-client-ip': '198.51.100.42',
+        },
+      }),
+      env,
+      createCtx(),
+    );
+    assert.equal(trustedRes.status, 200);
+    assert.equal(lastUpstreamHeaders.get('x-pp-client-ip'), '198.51.100.42');
+
+    // 5. /api/listings?ids=... bypasses edge cache
+    const idsRes = await worker.fetch(new Request('https://edge.perfectproperty.bid/api/listings?ids=A,B'), env, createCtx());
+    assert.equal(idsRes.status, 200);
+    assert.equal(idsRes.headers.get('X-Edge-Cache'), null);
   } finally {
     globalThis.caches = prevCaches;
     globalThis.fetch = prevFetch;

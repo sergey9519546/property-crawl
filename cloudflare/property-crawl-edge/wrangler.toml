@@ -9,7 +9,7 @@ API_ORIGIN = "https://property-crawl-api.vercel.app"
 CRONS_PAUSED = "0"
 EDGE_NATIVE_COLLECT = "1"
 EDGE_BACKUP_PG = "1"
-VERCEL_DAILY_MAX_CRONS = "8"
+VERCEL_DAILY_MAX_CRONS = "16"
 
 [[r2_buckets]]
 binding = "VAULT"
