@@ -120,6 +120,7 @@ test('next-slice ignores idle "0" wrap cursors so stale Tier A/B sources do not 
 
 test('next-slice rotates off a recent zero-yield source with old active rows onto 11-day-overdue sources', async () => {
   const { createScrapersHandler } = require('../../server/routes/scrapers');
+  createScrapersHandler._sliceLastRunAt?.clear();
   process.env.SCRAPER_ADMIN_TOKEN = 'test-slice-token-starvation';
   const now = Date.now();
   const twoHoursAgo = new Date(now - 2 * 3600_000).toISOString();
@@ -174,6 +175,73 @@ test('next-slice rotates off a recent zero-yield source with old active rows ont
     assert.equal(res.statusCode, 200);
     assert.notEqual(res.body.source, 'civilview');
     assert.ok(['sheriff', 'cuyahoga-landbank', 'hud', 'servicelink'].includes(res.body.source), `unexpected source ${res.body.source}`);
+    assert.equal(ranWith.slice, true);
+  } finally {
+    delete process.env.SCRAPER_ADMIN_TOKEN;
+  }
+});
+
+test('next-slice skips a recent zero-yield source even when it left an active continuation cursor', async () => {
+  const { createScrapersHandler } = require('../../server/routes/scrapers');
+  createScrapersHandler._sliceLastRunAt?.clear();
+  process.env.SCRAPER_ADMIN_TOKEN = 'test-slice-token-cursor-hijack';
+  const now = Date.now();
+  const oneHourAgo = new Date(now - 3600_000).toISOString();
+  const tenMinutesAgo = new Date(now - 10 * 60_000).toISOString();
+  const fiveDaysAgo = new Date(now - 5 * 24 * 3600_000).toISOString();
+  let ranWith = null;
+  const mockDb = {
+    isPg: true,
+    pool: {
+      async query(sql) {
+        if (sql.includes('discovery_checkpoints')) {
+          return {
+            rows: [
+              { source_key: 'trustee', cursor: { continuationToken: '10' }, updated_at: tenMinutesAgo },
+            ],
+          };
+        }
+        if (sql.includes('GROUP BY source_key')) {
+          return {
+            rows: [
+              { source_key: 'servicelink', latest_at: oneHourAgo, oldest_active_at: oneHourAgo },
+              { source_key: 'hud', latest_at: oneHourAgo, oldest_active_at: oneHourAgo },
+              { source_key: 'sheriff', latest_at: fiveDaysAgo, oldest_active_at: fiveDaysAgo },
+              { source_key: 'civilview', latest_at: oneHourAgo, oldest_active_at: oneHourAgo },
+              { source_key: 'gsa', latest_at: oneHourAgo, oldest_active_at: oneHourAgo },
+              { source_key: 'usda', latest_at: oneHourAgo, oldest_active_at: oneHourAgo },
+              { source_key: 'treasury', latest_at: oneHourAgo, oldest_active_at: oneHourAgo },
+              { source_key: 'irs', latest_at: oneHourAgo, oldest_active_at: oneHourAgo },
+              { source_key: 'trustee', latest_at: fiveDaysAgo, oldest_active_at: fiveDaysAgo },
+              { source_key: 'detroit-dlba', latest_at: oneHourAgo, oldest_active_at: oneHourAgo },
+              { source_key: 'cuyahoga-landbank', latest_at: oneHourAgo, oldest_active_at: oneHourAgo },
+              { source_key: 'mecklenburg-tax', latest_at: oneHourAgo, oldest_active_at: oneHourAgo },
+            ],
+          };
+        }
+        if (sql.includes('FROM source_observation_runs')) {
+          return {
+            rows: [
+              { source_key: 'trustee', last_run_at: tenMinutesAgo, last_success_at: fiveDaysAgo, accepted_count: 0, error: null },
+              { source_key: 'sheriff', last_run_at: fiveDaysAgo, last_success_at: fiveDaysAgo, accepted_count: 200, error: null },
+            ],
+          };
+        }
+        if (sql.includes('FROM durable_kv_cache')) return { rows: [] };
+        return { rows: [] };
+      },
+    },
+  };
+  const handler = createScrapersHandler({
+    database: mockDb,
+    scheduler: { database: mockDb, async runAll(opts) { ranWith = opts; return { totalIngested: 0 }; } },
+  });
+  const res = { statusCode: 200, body: null, status(c) { this.statusCode = c; return this; }, json(b) { this.body = b; return this; } };
+  try {
+    await handler({ method: 'POST', url: '/api/scrapers/run', headers: { authorization: 'Bearer test-slice-token-cursor-hijack' }, body: { action: 'next-slice' } }, res);
+    assert.equal(res.statusCode, 200);
+    assert.notEqual(res.body.source, 'trustee');
+    assert.equal(res.body.source, 'sheriff');
     assert.equal(ranWith.slice, true);
   } finally {
     delete process.env.SCRAPER_ADMIN_TOKEN;

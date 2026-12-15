@@ -983,6 +983,7 @@ function createScrapersHandler(dependencies = {}) {
               return candidates.length > 0 ? Math.min(...candidates) : base;
             };
             const isRecentZeroYieldTrustee = (key) => {
+              if (!runAtBySource.has(key)) return false;
               const lastRun = runAtBySource.get(key) || sliceLastRunAt.get(key) || 0;
               if (lastRun <= 0) return false;
               const latestObs = latestBySource.get(key) || 0;
@@ -1014,7 +1015,7 @@ function createScrapersHandler(dependencies = {}) {
                 return effectiveFreshnessMs(key) < effectiveFreshnessMs(best) ? key : best;
               }, selectionPool[0]);
             };
-            const resumed = SLICE_PRIORITY.find((key) => activeCheckpoints.has(key));
+            const resumed = SLICE_PRIORITY.find((key) => activeCheckpoints.has(key) && !isRecentZeroYieldTrustee(key));
             const starving = latestBySource.size > 0
               ? SLICE_PRIORITY
                 .filter((key) => !isRecentZeroYieldTrustee(key))
