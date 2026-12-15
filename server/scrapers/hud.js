@@ -94,7 +94,7 @@ class HudHomeScraper extends BaseScraper {
       : (this.inventoryUrl === HUD_REO_LAYER ? HUD_REO_AGOL_LAYER : null);
     this._activeInventoryUrl = null;
     this.states = configuredStates(options.states ?? process.env.HUD_STATES);
-    const defaultHudMaxStates = (process.env.VERCEL === '1' || process.env.NOW_REGION) ? 6 : this.states.length;
+    const defaultHudMaxStates = (process.env.VERCEL === '1' || process.env.NOW_REGION) ? 4 : this.states.length;
     this.maxStates = positiveInt(options.maxStates ?? process.env.HUD_MAX_STATES, defaultHudMaxStates, ALL_HUD_JURISDICTIONS.length);
     this.maxPagesPerState = positiveInt(options.maxPagesPerState ?? process.env.HUD_MAX_PAGES_PER_STATE, DEFAULT_MAX_PAGES_PER_STATE, 20);
     this.pageSize = positiveInt(options.pageSize ?? process.env.HUD_PAGE_SIZE, DEFAULT_PAGE_SIZE, 100);
@@ -309,14 +309,23 @@ class HudHomeScraper extends BaseScraper {
       const reqTimeoutMs = deadlineAt > 0
         ? Math.min(this.timeoutMs, Math.max(2500, deadlineAt - Date.now() - 1500))
         : this.timeoutMs;
+      const canFailover = Boolean(this.fallbackInventoryUrl && activeLayer !== this.fallbackInventoryUrl && pagesFetched === 0 && startPage === 1);
+      const primaryTimeoutMs = canFailover ? Math.min(reqTimeoutMs, 2500) : reqTimeoutMs;
       let payload;
       try {
-        payload = await this.requestText(`${activeLayer}/query?${query}`, { headers: this.jsonHeaders(), timeoutMs: reqTimeoutMs });
+        payload = await this.requestText(`${activeLayer}/query?${query}`, {
+          headers: this.jsonHeaders(),
+          timeoutMs: primaryTimeoutMs,
+          ...(canFailover ? { circuitBreaker: this.getScopedCircuitBreaker('hud-primary-probe') } : {}),
+        });
       } catch (err) {
-        if (this.fallbackInventoryUrl && activeLayer !== this.fallbackInventoryUrl && pagesFetched === 0 && startPage === 1) {
+        if (canFailover) {
           activeLayer = this.fallbackInventoryUrl;
           this._activeInventoryUrl = activeLayer;
-          payload = await this.requestText(`${activeLayer}/query?${query}`, { headers: this.jsonHeaders(), timeoutMs: reqTimeoutMs });
+          const fallbackTimeoutMs = deadlineAt > 0
+            ? Math.min(this.timeoutMs, Math.max(2500, deadlineAt - Date.now() - 1500))
+            : this.timeoutMs;
+          payload = await this.requestText(`${activeLayer}/query?${query}`, { headers: this.jsonHeaders(), timeoutMs: fallbackTimeoutMs });
         } else {
           throw err;
         }

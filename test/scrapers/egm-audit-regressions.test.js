@@ -848,6 +848,7 @@ test('civilview empty-county and deadline-aborted slices return cleanly without 
 test('HudHomeScraper fails over to HUD_REO_AGOL_LAYER when egis.hud.gov throws TLS/network error and cites fallback layer', async () => {
   const { HudHomeScraper, HUD_REO_LAYER, HUD_REO_AGOL_LAYER } = require('../../server/scrapers/hud');
   const requestedUrls = [];
+  const primaryTimeouts = [];
   const hud = new HudHomeScraper({
     inventoryUrl: HUD_REO_LAYER,
     states: ['AL', 'OH'],
@@ -857,9 +858,10 @@ test('HudHomeScraper fails over to HUD_REO_AGOL_LAYER when egis.hud.gov throws T
     useScrapling: false,
   });
   hud.crawlJitter = async () => {};
-  hud.requestText = async (url) => {
+  hud.requestText = async (url, reqOpts) => {
     requestedUrls.push(url);
     if (url.startsWith(HUD_REO_LAYER)) {
+      primaryTimeouts.push(reqOpts?.timeoutMs);
       throw new Error('fetch failed UNABLE_TO_VERIFY_LEAF_SIGNATURE');
     }
     const state = url.includes("STATE_CODE+%3D+%27OH%27") || url.includes("STATE_CODE='OH'") ? 'OH' : 'AL';
@@ -887,6 +889,8 @@ test('HudHomeScraper fails over to HUD_REO_AGOL_LAYER when egis.hud.gov throws T
   assert.equal(requestedUrls.filter((u) => u.startsWith(HUD_REO_AGOL_LAYER)).length, 2);
   assert.ok(listings[0].sourceUrl.startsWith(HUD_REO_AGOL_LAYER));
   assert.equal(listings[0].provenance.sourceLayer, HUD_REO_AGOL_LAYER);
+  assert.ok(primaryTimeouts.length === 1 && primaryTimeouts[0] <= 2500, 'primary probe must be capped at <= 2500ms');
+  assert.equal(hud.circuitBreaker.isOpen(), false, 'primary failover must not trip main HUD circuit breaker');
 });
 
 test('SheriffSaleScraper slice mode caps counties at 2 and treats SLICE_DEADLINE as skippedDeadline', async () => {
