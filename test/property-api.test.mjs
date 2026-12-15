@@ -35,6 +35,30 @@ test('Next listing transport resolves the canonical API and preserves exact reco
     }
   );
   assert.equal(authRes.headers.get('cache-control'), 'no-store');
+
+  const noStoreRes = await proxyPropertyApi(
+    new Request('https://app.example/api/listings?limit=5', { headers: { 'cache-control': 'no-store' } }),
+    {
+      apiUrl: 'http://127.0.0.1:3102',
+      fetchImpl: async (_url, options) => {
+        assert.equal(options.cache, 'no-store');
+        return Response.json({ listings: [] });
+      },
+    }
+  );
+  assert.equal(noStoreRes.headers.get('cache-control'), 'no-store');
+
+  const idsRes = await proxyPropertyApi(
+    new Request('https://app.example/api/listings?ids=A1,B2'),
+    {
+      apiUrl: 'http://127.0.0.1:3102',
+      fetchImpl: async (_url, options) => {
+        assert.equal(options.cache, 'no-store');
+        return Response.json({ listings: [] });
+      },
+    }
+  );
+  assert.equal(idsRes.headers.get('cache-control'), 'no-store');
 });
 
 test('cross-origin writes and unrelated paths cannot reach the canonical API', async () => {

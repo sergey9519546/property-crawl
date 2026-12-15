@@ -99,27 +99,26 @@ function createPropertyIntelligenceHandler(dependencies = {}) {
         evidence = await inFlight.get(key);
       }
       let observations = { records: {}, signals: [] }, historyUnavailable = false, stored = null;
+      let countyStats = null;
+      let peerListings = [];
+      const shouldLoadCountyStats = !NON_AUCTION_REO_SOURCES.has(String(listing?.source || '').trim().toLowerCase())
+        && Boolean(database.isPg && database.pool && listing.state && listing.county);
+      const shouldLoadPeerListings = Boolean(database.isPg && database.pool && listing.state && (listing.zip || listing.county));
       if (database.isPg && database.pool) {
-        stored = await evidenceStore.loadEvidence(database.pool, listing);
-        // source_observations (migrations 025 + 027) is the operational
-        // history. While it is still filling for a record, the durable
-        // discovery-evidence timeline supplies the evaluator's history — both
-        // are Postgres, and both replay the same compareSnapshots classifier,
-        // so a transition cannot be classified two different ways.
-        const pgHistory = await loadObservationsForRecord(database.pool, listing);
+        const [loadedStored, pgHistory, loadedCountyStats, loadedPeers] = await Promise.all([
+          evidenceStore.loadEvidence(database.pool, listing),
+          loadObservationsForRecord(database.pool, listing),
+          shouldLoadCountyStats ? countyStatsLoader(database.pool, { state: listing.state, county: listing.county }).catch(() => null) : Promise.resolve(null),
+          shouldLoadPeerListings ? peerListingsLoader(database.pool, listing).catch(() => []) : Promise.resolve([]),
+        ]);
+        stored = loadedStored;
         observations = Object.keys(pgHistory.records).length ? pgHistory : (stored.observations || observations);
+        countyStats = loadedCountyStats;
+        peerListings = loadedPeers;
       } else {
         // No Postgres: observation history is unavailable, and the dossier
         // must not read a stale local file to pretend otherwise.
         historyUnavailable = true;
-      }
-      let countyStats = null;
-      if (!NON_AUCTION_REO_SOURCES.has(String(listing?.source || '').trim().toLowerCase()) && database.isPg && database.pool && listing.state && listing.county) {
-        try {
-          countyStats = await countyStatsLoader(database.pool, { state: listing.state, county: listing.county });
-        } catch {
-          countyStats = null;
-        }
       }
       const { observations: _observations, ...extensions } = stored || {};
       // Anonymous GET must never leak operator-funded research, durable
@@ -164,14 +163,6 @@ function createPropertyIntelligenceHandler(dependencies = {}) {
           })
         : null;
 
-      let peerListings = [];
-      if (database.isPg && database.pool && listing.state && (listing.zip || listing.county)) {
-        try {
-          peerListings = await peerListingsLoader(database.pool, listing);
-        } catch {
-          peerListings = [];
-        }
-      }
       const rawPublicRecords = authorized ? (evidence?.result || null) : null;
       const persistedExecution = evidence?.enrichmentExecution || rawPublicRecords?._enrichmentExecution || null;
       const sanitizedPublicRecords = rawPublicRecords && typeof rawPublicRecords === 'object' && Object.hasOwn(rawPublicRecords, '_enrichmentExecution')

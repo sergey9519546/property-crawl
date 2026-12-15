@@ -61,3 +61,15 @@ export function cleanCountyDisplay(raw: string): string {
   }
   return base;
 }
+
+export function formatSentenceCase(raw: string): string {
+  const trimmed = String(raw || "").trim();
+  if (!trimmed) return "";
+  return trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
+}
+
+export function formatSlugLabel(raw: string): string {
+  const spaced = String(raw || "").trim().replace(/[_-]+/g, " ").replace(/\s+/g, " ");
+  if (!spaced) return "";
+  return formatSentenceCase(spaced);
+}

@@ -643,10 +643,11 @@ async function repairLiveEnrichment(options = {}) {
         [catchLimit],
       );
       const catchRows = Array.isArray(catchQuery?.rows) ? catchQuery.rows : [];
-      await runWithConcurrency(catchRows, 20, async (row) => {
+      const catchUpdates = [];
+      for (const row of catchRows) {
         if (budgetExpired()) {
           report.timedOut = true;
-          return;
+          break;
         }
         let persistedTitleWarnings = Array.isArray(row?.provenance?.derivedFields?.catchWarnings)
           ? row.provenance.derivedFields.catchWarnings
@@ -666,15 +667,26 @@ async function repairLiveEnrichment(options = {}) {
           }
         }
         const summary = computeCatchSummary(row, persistedTitleWarnings, persistedRiskLevel);
-        if (!summary) return;
+        if (summary) catchUpdates.push({ id: row.id, summary });
+      }
+      const CATCH_BATCH_SIZE = 200;
+      for (let i = 0; i < catchUpdates.length; i += CATCH_BATCH_SIZE) {
+        if (budgetExpired()) {
+          report.timedOut = true;
+          break;
+        }
+        const chunk = catchUpdates.slice(i, i + CATCH_BATCH_SIZE);
+        const ids = chunk.map((u) => u.id);
+        const summaries = chunk.map((u) => u.summary);
         await pool.query(
-          `UPDATE listings
-              SET catch_summary = $2
-            WHERE id = $1`,
-          [row.id, summary],
+          `UPDATE listings AS l
+              SET catch_summary = v.summary
+             FROM UNNEST($1::text[], $2::text[]) AS v(id, summary)
+            WHERE l.id = v.id`,
+          [ids, summaries],
         );
-        report.catchBackfilled += 1;
-      });
+        report.catchBackfilled += chunk.length;
+      }
     } catch (err) {
       report.errors.push(`catchBackfill: ${err?.message || err}`);
     }

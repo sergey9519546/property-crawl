@@ -52,7 +52,7 @@ import {
   type DiscoveryFilters,
 } from "@/lib/discovery-query";
 import { sourceDisplayText } from "@/lib/source-display";
-import { cleanCountyDisplay, normalizeCountyMergeKey } from "@/lib/county-display";
+import { cleanCountyDisplay, formatSentenceCase, formatSlugLabel, normalizeCountyMergeKey } from "@/lib/county-display";
 import { summarizeInventoryHonesty } from "@/lib/inventory-honesty";
 import { useLocale } from "@/components/i18n/locale-provider";
 import { localizeDisplayDate } from "@/lib/i18n/domain";
@@ -910,7 +910,7 @@ export function DiscoveryWorkbench({ initialPayload = null }: { initialPayload?:
                         ? (lUi.propTypeLabels[facet.value as keyof typeof lUi.propTypeLabels] || sourceDisplayText(facet.label).replace(/_/g, " "))
                         : field === "county"
                           ? facet.label
-                          : sourceDisplayText(facet.label).replace(/_/g, " ")}{facet.count !== null ? ` (${formatLocaleNumber(locale, facet.count)})` : ""}
+                          : formatSlugLabel(sourceDisplayText(facet.label))}{facet.count !== null ? ` (${formatLocaleNumber(locale, facet.count)})` : ""}
                   </option>
                 ))}
               </select>
@@ -947,7 +947,7 @@ export function DiscoveryWorkbench({ initialPayload = null }: { initialPayload?:
             {(["source", "program", "lifecycle", "occupancy", "freshness"] as const).map((field) => (
               <select key={field} aria-label={filterLabels[field]} value={selectedFacetValue(field)} onChange={(event) => selectValue(field, event.target.value)} className="min-h-10 rounded-lg border border-line-strong bg-card px-3 text-sm">
                 <option value="all">{localizedDefaults[field]}</option>
-                {facetOptions(field).map((facet) => <option key={facet.value} value={facet.value}>{facet.value === "unknown" ? "Unknown" : (field === "source" ? formatSourceFacetLabel(facet.value) : sourceDisplayText(facet.value).replace(/_/g, " "))}{facet.count !== null ? ` (${facet.count})` : ""}</option>)}
+                {facetOptions(field).map((facet) => <option key={facet.value} value={facet.value}>{facet.value === "unknown" ? lUi.unknownLabel : (field === "source" ? formatSourceFacetLabel(facet.value) : formatSlugLabel(sourceDisplayText(facet.value)))}{facet.count !== null ? ` (${facet.count})` : ""}</option>)}
               </select>
             ))}
             <label className="rounded-control border border-line-strong bg-card px-3 py-2 text-xs font-semibold focus-within:border-yours focus-within:ring-2 focus-within:ring-yours/20">{lUi.saleFrom}<input type="date" value={filters.saleFrom || ""} onChange={(event) => setFilters({ saleFrom: event.target.value || undefined })} className="mt-1 block w-full bg-transparent text-sm outline-none focus-visible:shadow-none" /></label>
@@ -1158,18 +1158,18 @@ export function DiscoveryWorkbench({ initialPayload = null }: { initialPayload?:
           >
             <option value="score">{isAdvanced ? "Deal Score" : lUi.simpleSortBiggestDiscount}</option>
             {(isAdvanced || ["quality", "opportunity", "equity"].includes(filters.sort || "")) ? (
-              <option value="quality">{lUi.sortOptions.quality}</option>
+              <option value="quality">{formatSentenceCase(lUi.sortOptions.quality)}</option>
             ) : null}
             {(isAdvanced || ["quality", "opportunity", "equity"].includes(filters.sort || "")) ? (
-              <option value="opportunity">{lUi.sortOptions.opportunity}</option>
+              <option value="opportunity">{formatSentenceCase(lUi.sortOptions.opportunity)}</option>
             ) : null}
-            <option value="triage">{isAdvanced ? lUi.sortOptions.triage : lUi.simpleSortRecommended}</option>
+            <option value="triage">{isAdvanced ? formatSentenceCase(lUi.sortOptions.triage) : lUi.simpleSortRecommended}</option>
             {(isAdvanced || ["quality", "opportunity", "equity"].includes(filters.sort || "")) ? (
-              <option value="equity">{lUi.sortOptions.equity}</option>
+              <option value="equity">{formatSentenceCase(lUi.sortOptions.equity)}</option>
             ) : null}
-            <option value="date">{isAdvanced ? lUi.sortOptions.date : lUi.simpleSortSoonest}</option>
-            <option value="bid-asc">{isAdvanced ? lUi.sortOptions.bidAsc : lUi.simpleSortLowestBid}</option>
-            <option value="images">{isAdvanced ? lUi.sortOptions.images : lUi.simpleSortMostPhotos}</option>
+            <option value="date">{isAdvanced ? formatSentenceCase(lUi.sortOptions.date) : lUi.simpleSortSoonest}</option>
+            <option value="bid-asc">{isAdvanced ? formatSentenceCase(lUi.sortOptions.bidAsc) : lUi.simpleSortLowestBid}</option>
+            <option value="images">{isAdvanced ? formatSentenceCase(lUi.sortOptions.images) : lUi.simpleSortMostPhotos}</option>
           </select>
           {(isAdvanced || Boolean(filters.minQuality)) ? (
           <select

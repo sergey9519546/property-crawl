@@ -10,6 +10,8 @@ import { cn } from "@/lib/utils";
 import { useLocale } from "@/components/i18n/locale-provider";
 import { formatUsd } from "@/lib/i18n/translator";
 import type { Locale } from "@/lib/i18n/config";
+import { SOURCES } from "@/components/terminal/property-data";
+import { formatSlugLabel } from "@/lib/county-display";
 
 const US_STATES = [
   "AL", "AK", "AZ", "AR", "CA", "CO", "CT", "DE", "DC", "FL",
@@ -622,9 +624,9 @@ export function AnyAddressUnderwriter() {
                     <h2 className="mt-1 text-lead font-semibold text-ink">{uw.termsTitle}</h2>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <Badge variant="neutral">{result.inputSummary.saleType.toUpperCase()}</Badge>
+                    <Badge variant="neutral">{formatSlugLabel(result.inputSummary.saleType)}</Badge>
                     {result.inputSummary.source && (
-                      <Badge variant="neutral">{result.inputSummary.source.toUpperCase()}</Badge>
+                      <Badge variant="neutral">{SOURCES[result.inputSummary.source]?.label || formatSlugLabel(result.inputSummary.source)}</Badge>
                     )}
                   </div>
                 </div>

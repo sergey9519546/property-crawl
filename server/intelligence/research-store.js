@@ -344,6 +344,14 @@ async function listCasesPg(database, ownerId, filters = {}) {
     params.push(filters.state);
     sql += ` AND state = $${params.length}`;
   }
+  if (filters.sourceId) {
+    params.push(filters.sourceId);
+    sql += ` AND payload->'sourceRef'->>'sourceId' = $${params.length}`;
+  }
+  if (filters.listingId) {
+    params.push(filters.listingId);
+    sql += ` AND (payload->>'listingId' = $${params.length} OR (payload->'listingAliases') ? $${params.length})`;
+  }
   const result = await db.pool.query(sql, params);
   const eventPriority = { material_change: 0, new_match: 1, hunt_match: 2, evaluation_unknown: 3, browser_import: 4, manual: 5 };
   const deadline = (item) => {
@@ -767,9 +775,16 @@ async function previewBrowserImportPg(database, ownerId, listingIds, options = {
   const accepted = [];
   const rejected = [];
   const ts = resolveTimestampIso(options.now);
+  const byId = new Map();
+  if (typeof db.getListingsByIds === 'function') {
+    const batch = await db.getListingsByIds(ids);
+    for (const item of Array.isArray(batch) ? batch : []) {
+      if (item && item.id) byId.set(item.id, item);
+    }
+  }
   for (const listingId of ids) {
     try {
-      const listing = await db.getListingById(listingId);
+      const listing = byId.has(listingId) ? byId.get(listingId) : (typeof db.getListingsByIds === 'function' ? null : await db.getListingById(listingId));
       if (!listing) { rejected.push({ listingId, reason: 'listing_not_found' }); continue; }
       const sourceRef = sourceRefFromListing(listing, ts);
       const key = identityKey(sourceRef);
@@ -811,8 +826,16 @@ async function commitBrowserImportPg(database, ownerId, listingIds, previewHash,
   const created = [];
   const existing = [];
   const { buildPropertyDossier } = require('./dossier');
+  const acceptedIds = preview.accepted.map((c) => c.listingId);
+  const byId = new Map();
+  if (typeof db.getListingsByIds === 'function' && acceptedIds.length > 0) {
+    const batch = await db.getListingsByIds(acceptedIds);
+    for (const item of Array.isArray(batch) ? batch : []) {
+      if (item && item.id) byId.set(item.id, item);
+    }
+  }
   for (const candidate of preview.accepted) {
-    const listing = await db.getListingById(candidate.listingId);
+    const listing = byId.has(candidate.listingId) ? byId.get(candidate.listingId) : await db.getListingById(candidate.listingId);
     const timestamp = resolveTimestampIso(options.now);
     const dossier = typeof options.buildDossier === 'function'
       ? await options.buildDossier(listing, timestamp)

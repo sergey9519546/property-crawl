@@ -19,7 +19,7 @@ const SITEMAP_BATCH_CONCURRENCY = 4;
 
 export const revalidate = 300;
 
-type ListingRecord = { id: string; saleDate?: string | null; status?: string | null; lifecycleStatus?: string | null };
+type ListingRecord = { id: string; saleDate?: string | null; status?: string | null; lifecycleStatus?: string | null; observed?: boolean };
 
 const CONCLUDED_SITEMAP_STATUSES = new Set([
   'sold', 'cancelled', 'canceled', 'withdrawn', 'removed', 'closed', 'archived', 'concluded',
@@ -141,6 +141,7 @@ async function buildSitemapEntries(): Promise<MetadataRoute.Sitemap> {
   const appendRecords = (records: ListingRecord[]) => {
     for (const typed of records) {
       if (seenListingIds.has(typed.id)) continue;
+      if (typed.observed === false) continue;
       if (isPastOrConcludedListing(typed, nowMs)) continue;
       seenListingIds.add(typed.id);
       listingPages.push({

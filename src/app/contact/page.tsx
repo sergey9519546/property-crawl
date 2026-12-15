@@ -54,7 +54,7 @@ export default function ContactPage() {
   }
 
   return (
-    <div className="relative min-h-screen max-w-full overflow-x-hidden bg-paper text-ink">
+    <div className="relative min-h-screen max-w-full overflow-x-clip bg-paper text-ink">
       <SiteHeader />
       <main id="main-content" tabIndex={-1} className="outline-none">
         <section className="px-5 pt-28 pb-8 sm:pt-32 sm:pb-10">

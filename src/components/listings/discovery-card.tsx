@@ -12,6 +12,7 @@ import { CaseAction } from "@/components/research/case-action";
 import { SOURCES, type PropertyListing } from "@/components/terminal/property-data";
 import { displayDate, knownNumber } from "@/lib/listing-display";
 import { sourceDisplayText } from "@/lib/source-display";
+import { formatSlugLabel } from "@/lib/county-display";
 import { bandForScore } from "@/lib/score-bands";
 import { useLocale } from "@/components/i18n/locale-provider";
 import { useExperienceMode } from "@/components/ui/experience-mode";
@@ -123,7 +124,7 @@ export const DiscoveryCard = React.memo(function DiscoveryCard({ listing, href, 
     <div className="flex flex-1 flex-col p-4 sm:p-5">
       <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-label text-ink-3">
         <span className="font-medium text-ink-3">{sourceDisplayText(SOURCES[listing.source]?.label || listing.source)}</span>
-        {lifecycle && !(lifecycle.trim().toLowerCase() === "scheduled" && listing.triage?.distressStage === "scheduled") ? <><span aria-hidden>·</span><span>{sourceDisplayText(lifecycle.replace(/_/g, " "))}</span></> : null}
+        {lifecycle && !(lifecycle.trim().toLowerCase() === "scheduled" && listing.triage?.distressStage === "scheduled") ? <><span aria-hidden>·</span><span>{formatSlugLabel(sourceDisplayText(lifecycle))}</span></> : null}
         {!observed ? <span className="rounded bg-catch-wash px-1.5 py-0.5 text-catch-ink">{archived ? m.listingsUi.datedArchive : m.listingsUi.demoUnverified}</span> : null}
         {(() => {
           const verdict = listing.sourceFreshness?.status;

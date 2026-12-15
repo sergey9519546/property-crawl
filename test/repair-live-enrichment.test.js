@@ -129,6 +129,19 @@ function makeFakePool(initialRows) {
         }
         return { rowCount: target ? 1 : 0, rows: [] };
       }
+      if (normalizedSql.startsWith('UPDATE listings AS l SET catch_summary = v.summary')) {
+        const [ids = [], summaries = []] = params;
+        let count = 0;
+        for (let i = 0; i < ids.length; i += 1) {
+          const target = rows.find((r) => r.id === ids[i]);
+          if (target) {
+            target.catchSummary = summaries[i];
+            updates.push({ kind: 'catch_summary', id: ids[i], summary: summaries[i] });
+            count += 1;
+          }
+        }
+        return { rowCount: count, rows: [] };
+      }
       if (normalizedSql.startsWith('SELECT') && normalizedSql.includes('triage_priority IS NULL')) {
         const limit = Number(params[0]) || 300;
         return {

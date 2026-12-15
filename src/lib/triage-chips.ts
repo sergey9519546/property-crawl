@@ -53,12 +53,13 @@ function isObservedWithinWindow(
  */
 export function computeTriageChips(
   listing: Pick<PropertyListing, "triage" | "sourceObservedAt">,
-  options: { now?: number } = {},
+  options: { now?: number | null } = {},
 ): TriageChipDescriptor[] {
   const chips: TriageChipDescriptor[] = [];
   const triage = listing.triage;
+  const effectiveNow = options.now === null ? null : (options.now ?? Date.now());
 
-  if (isObservedWithinWindow(listing.sourceObservedAt, options.now ?? Date.now(), NEW_OBSERVATION_WINDOW_MS)) {
+  if (effectiveNow !== null && isObservedWithinWindow(listing.sourceObservedAt, effectiveNow, NEW_OBSERVATION_WINDOW_MS)) {
     chips.push({ key: "isNew", label: "New", tone: "green", icon: "Sparkles" });
   }
   if (triage?.priceDropped) {

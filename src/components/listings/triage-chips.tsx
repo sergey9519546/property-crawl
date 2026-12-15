@@ -21,7 +21,11 @@ type Props = {
 
 export function TriageChips({ listing, className, iconSize = 11 }: Props) {
   const { locale, messages: m } = useLocale();
-  const chips = computeTriageChips(listing);
+  const [clientNow, setClientNow] = React.useState<number | null>(null);
+  React.useEffect(() => {
+    setClientNow(Date.now());
+  }, []);
+  const chips = computeTriageChips(listing, { now: clientNow });
   if (chips.length === 0) return null;
 
   const listClass = ["flex flex-wrap items-center gap-1.5", className].filter(Boolean).join(" ");

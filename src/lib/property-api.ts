@@ -137,7 +137,11 @@ export async function proxyPropertyApi(request: Request, dependencies: {
     const timeoutMs = isHeavyEndpoint
       ? 180_000
       : 30_000;
+    const reqCacheControl = (request.headers.get("cache-control") || "").toLowerCase();
+    const bypassesCache = /\bno-(?:store|cache)\b/.test(reqCacheControl)
+      || (url.pathname === "/api/listings" && url.searchParams.has("ids"));
     const isPublicCacheableGet = request.method === "GET"
+      && !bypassesCache
       && !dependencies.operatorToken
       && !request.headers.get("authorization")
       && !request.headers.get("x-scraper-admin-token")

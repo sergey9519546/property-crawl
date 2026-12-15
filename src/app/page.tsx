@@ -32,7 +32,7 @@ export default async function PerfectPropertyPage() {
 
   return (
     <WorkspaceSessionProvider>
-    <div className="relative min-h-screen max-w-full overflow-x-hidden bg-paper text-ink">
+    <div className="relative min-h-screen max-w-full overflow-x-clip bg-paper text-ink">
       <GrainOverlay />
       <SiteHeader />
       <main id="main-content" tabIndex={-1} className="outline-none">

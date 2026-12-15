@@ -754,7 +754,7 @@ async function handleListings(req, res, dbOverride = null, options = {}) {
         page,
         revision: result.revision || null,
         facets: result.facets || {},
-        listings: result.listings.map(({ id, source, state, county, saleDate, status, lifecycleStatus }) => ({
+        listings: result.listings.map(({ id, source, state, county, saleDate, status, lifecycleStatus, provenance }) => ({
           id,
           source,
           state,
@@ -762,6 +762,7 @@ async function handleListings(req, res, dbOverride = null, options = {}) {
           saleDate: saleDate ?? null,
           status: status ?? null,
           lifecycleStatus: lifecycleStatus ?? null,
+          observed: provenance?.origin === 'live' || provenance?.origin === 'email_notice',
         })),
         dataMode: typeof db.dataMode === 'function' ? db.dataMode() : (db.isPg ? 'postgres' : 'unavailable'),
         postgresReachable: db.postgresReachable === true,

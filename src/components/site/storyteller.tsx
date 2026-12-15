@@ -23,6 +23,7 @@ import { Fact, YoursTag, type FactFormat } from "@/components/evidence/fact";
 import { factText } from "@/lib/evidence";
 import { getSourceLinkPresentation } from "@/lib/listing-links";
 import { SOURCES } from "@/components/terminal/property-data";
+import { cleanCountyDisplay, formatSlugLabel } from "@/lib/county-display";
 import { useLocale } from "@/components/i18n/locale-provider";
 
 /**
@@ -481,10 +482,10 @@ function VerificationPanel() {
             listing?.address || (status === "loading" ? "Loading a sample listing" : "No listing to show yet")
           )}
         </h4>
-        <p className="relative mt-1 text-meta font-medium text-white/75">{[listing?.county, listing?.state].filter(Boolean).join(", ") || listing?.source || "Details from the listing"}</p>
+        <p className="relative mt-1 text-meta font-medium text-white/75">{[listing?.county ? cleanCountyDisplay(listing.county) : "", listing?.state].filter(Boolean).join(", ") || (listing?.source ? (SOURCES[listing.source]?.label || formatSlugLabel(listing.source)) : "Details from the listing")}</p>
 
         <dl className="relative mt-8 grid grid-cols-2 gap-px overflow-hidden rounded-control bg-white/10">
-          <EvidenceFact label="Source" value={listing?.source} />
+          <EvidenceFact label="Source" value={listing?.source ? (SOURCES[listing.source]?.label || formatSlugLabel(listing.source)) : listing?.source} />
           <EvidenceFact label="Opening" value={listing?.openingBid} format="money" />
           <EvidenceFact label="Sale date" value={listing?.saleDate} format="date" />
           <EvidenceFact label="Deposit" value={listing?.deposit} />
@@ -683,7 +684,7 @@ function UnderwritePanel() {
         </div>
         <div className="mt-auto space-y-3">
           <div className="rounded-control border border-catch/30 bg-catch/10 p-4">
-            <p className="text-label font-bold text-catch-ink">Occupancy</p>
+            <p className="text-label font-bold text-white">Occupancy</p>
             <p className="mt-1 text-label leading-[1.5] text-white/75">
               {factText(listing?.occupancy) ? `Occupancy: ${factText(listing?.occupancy)}.` : "The listing does not say if anyone lives there."}
             </p>
@@ -781,7 +782,7 @@ function ActionPanel() {
               <ul className="mt-3 space-y-2">
                 {[
                   listing?.saleDate ? `Sale date ${listing.saleDate}` : "No sale date listed",
-                  listing?.source ? `Source ${listing.source}` : "No source listed",
+                  listing?.source ? `Source ${SOURCES[listing.source]?.label || formatSlugLabel(listing.source)}` : "No source listed",
                   listing?.parcelKey ? `Parcel ${listing.parcelKey}` : "No parcel number listed",
                 ].map((item) => (
                   <li key={item} className="flex items-center gap-2 text-label font-semibold text-ink-2">

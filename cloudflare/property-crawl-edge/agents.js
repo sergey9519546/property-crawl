@@ -1011,7 +1011,14 @@ export class OperationsAgent {
       now,
     ).toArray();
 
+    const alarmDeadline = Date.now() + 20_000;
+    let processed = 0;
     for (const item of due) {
+      if (processed > 0 && Date.now() >= alarmDeadline) {
+        await this.scheduleNextAlarm();
+        break;
+      }
+      processed += 1;
       const budgetGate = await this.checkVercelBudgetGate({ isCron: true, estimatedMs: 1_000 });
       if (!budgetGate.allowed) {
         const retryAt = now + 30 * 60_000;
@@ -1286,7 +1293,14 @@ export class EmailNoticeAgent {
       ? this.env.OPS_AGENT.get(this.env.OPS_AGENT.idFromName('global'))
       : null;
 
+    const alarmDeadline = Date.now() + 20_000;
+    let processed = 0;
     for (const item of due) {
+      if (processed > 0 && Date.now() >= alarmDeadline) {
+        await this.scheduleNextAlarm();
+        break;
+      }
+      processed += 1;
       if (opsStub) {
         try {
           const gateRes = await opsStub.fetch('https://internal/vercel-budget/gate', {

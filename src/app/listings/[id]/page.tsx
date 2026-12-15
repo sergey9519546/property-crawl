@@ -10,6 +10,7 @@ import { safeImageUrl } from "@/lib/listing-display";
 import { combineStatusTones, listingOfferAvailability, listingStatusClass, listingStatusTone } from "@/lib/listing-status";
 import { serializeJsonLd } from "@/lib/json-ld";
 import { formatCountyDisplayName, getCountyCadastralGisLink } from "@/lib/county-seo";
+import { cleanCountyDisplay } from "@/lib/county-display";
 import { redemptionLabel } from "@/lib/underwriting";
 import { Fact } from "@/components/evidence/fact";
 import { GapLedger } from "@/components/evidence/gap-ledger";
@@ -440,7 +441,7 @@ export default async function ListingPage({ params, searchParams }: Props) {
   const propertyFacts = [
     [dUi.typeLabel, <Fact key="propType" origin={listingFactOrigin(listing, "propType")} value={localizePropType(listing.propType, m, locale)} />],
     [locale === "en" ? "Occupancy" : m.detailUi.occupancyPublishedAs.split(":")[0], <Fact key="occupancy" origin={listingFactOrigin(listing, "occupancy")} value={localizeOccupancy(listing.occupancy, m, locale)} />],
-    ["County", <Fact key="county" origin={listingFactOrigin(listing, "county")} value={listing.county} />],
+    ["County", <Fact key="county" origin={listingFactOrigin(listing, "county")} value={listing.county ? cleanCountyDisplay(listing.county) : listing.county} />],
   ] as [string, React.ReactNode][];
   const optionalPropertyFacts: [string, string | null][] = [
     ["Bedrooms", positiveNumber(listing.beds) !== null ? formatLocaleNumber(locale, positiveNumber(listing.beds)!) : null],

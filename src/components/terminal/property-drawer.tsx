@@ -3,6 +3,7 @@
 import { useLocale } from "@/components/i18n/locale-provider";
 import { formatUsd, formatLocaleDate, formatLocaleNumber } from "@/lib/i18n/translator";
 import { localizeRedemption } from "@/lib/i18n/domain";
+import { cleanCountyDisplay } from "@/lib/county-display";
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -495,7 +496,7 @@ export function PropertyDrawer({ listing, onClose, isSaved, onToggleSave }: Prop
             </div>
             <p className="text-sm text-ink-3 flex items-center gap-1.5 mt-1">
               <MapPin className="w-4 h-4 text-ink-3" />
-              {displayText(listing.city)}, {listing.state} {displayText(listing.zip, "")} · {displayText(listing.county, t.countyNotPublished)}
+              {displayText(listing.city)}, {listing.state} {displayText(listing.zip, "")} · {listing.county ? cleanCountyDisplay(listing.county) : displayText(listing.county, t.countyNotPublished)}
             </p>
           </div>
 
