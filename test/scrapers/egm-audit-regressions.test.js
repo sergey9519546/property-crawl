@@ -942,3 +942,13 @@ test('SheriffSaleScraper normalizes FL multi-word county names while preserving 
   assert.equal(sjListings[0]?.county, 'St. Johns');
   assert.match(sjListings[0]?.id || '', /^SHERIFF-FL-STJ-/);
 });
+
+test('TreasuryForfeitureScraper does not copy site acreage into living sqft for residential structures', async () => {
+  const { TreasuryForfeitureScraper } = require('../../server/scrapers/treasury');
+  const scraper = new TreasuryForfeitureScraper({ useScrapling: false });
+  scraper.fetchText = async () => '<html><head><title>662 Highway 95 S, Elgin, Texas 78261</title></head><body>Single Family Residence. 1 bedroom, 1 bath. Site Area: 12.04 acres. Starting Bid: $150,000.00 Sale Number: 26-01</body></html>';
+  const item = await scraper.fetchDetail('elgin.shtml');
+  assert.equal(item.propType, 'Single Family');
+  assert.equal(item.sqft, null);
+  assert.equal(item.sourceFacts.siteAcres, 12.04);
+});

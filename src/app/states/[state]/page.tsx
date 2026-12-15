@@ -333,7 +333,7 @@ export default async function StateCountiesPage({ params }: { params: Promise<{ 
             </div>
 
             <div className="rounded-control border border-line bg-paper p-4">
-              <div className="text-xs font-semibold uppercase tracking-wider text-ink-3">{m.states.sheriffPoundageLabel}</div>
+              <div className="text-xs font-semibold uppercase tracking-wider text-ink-3">{state === "FL" ? "Clerk / Auction Fee" : m.states.sheriffPoundageLabel}</div>
               <div className="mt-1 text-sm font-semibold text-ink">
                 {feeSchedule.sheriffPoundageCitation}
               </div>
@@ -348,6 +348,24 @@ export default async function StateCountiesPage({ params }: { params: Promise<{ 
               {feeSchedule.citations.map((cite, idx) => (
                 <li key={idx}>{cite}</li>
               ))}
+              {(() => {
+                const countySum = counties.reduce((acc, r) => acc + r.count, 0);
+                const unassigned = Math.max(0, total - countySum);
+                return unassigned > 0 ? (
+                  <li key="__unassigned">
+                    <Link
+                      href={`/listings?state=${state}`}
+                      className="block px-5 py-4 text-sm hover:bg-paper transition-colors bg-paper/40"
+                    >
+                      <span className="flex items-center justify-between gap-4">
+                        <span className="font-semibold text-ink-2">Statewide / County not specified</span>
+                        <span className="tabular-nums text-ink-3">{unassigned} {selectPlural(locale, unassigned, m.states.listingWord)}</span>
+                      </span>
+                      <span className="mt-1 block text-xs text-ink-3">Federal, HUD, or statewide records without a county label</span>
+                    </Link>
+                  </li>
+                ) : null;
+              })()}
             </ul>
           </div>
         </div>
@@ -393,6 +411,24 @@ export default async function StateCountiesPage({ params }: { params: Promise<{ 
                   </Link>
                 </li>
               ))}
+              {(() => {
+                const countySum = counties.reduce((acc, r) => acc + r.count, 0);
+                const unassigned = Math.max(0, total - countySum);
+                return unassigned > 0 ? (
+                  <li key="__unassigned">
+                    <Link
+                      href={`/listings?state=${state}`}
+                      className="block px-5 py-4 text-sm hover:bg-paper transition-colors bg-paper/40"
+                    >
+                      <span className="flex items-center justify-between gap-4">
+                        <span className="font-semibold text-ink-2">Statewide / County not specified</span>
+                        <span className="tabular-nums text-ink-3">{unassigned} {selectPlural(locale, unassigned, m.states.listingWord)}</span>
+                      </span>
+                      <span className="mt-1 block text-xs text-ink-3">Federal, HUD, or statewide records without a county label</span>
+                    </Link>
+                  </li>
+                ) : null;
+              })()}
             </ul>
           )}
         </div>

@@ -22,6 +22,15 @@ const HYPHENATED_COUNTIES = new Set(['miami-dade', 'jo-daviess', 'matanuska-susi
  *      "Cuyahoga" -> "Cuyahoga"
  *      "prince-george-s" -> "Prince George's"
  */
+const FL_COMPACT_COUNTY_NAMES = {
+  indianriver: 'Indian River',
+  miamidade: 'Miami-Dade',
+  palmbeach: 'Palm Beach',
+  santarosa: 'Santa Rosa',
+  stjohns: 'St. Johns',
+  stlucie: 'St. Lucie',
+};
+
 function normalizeCountySlug(raw) {
   if (!raw || typeof raw !== 'string') return '';
   let decoded = raw;
@@ -33,6 +42,9 @@ function normalizeCountySlug(raw) {
   if (!trimmed) return '';
 
   const lowerSlug = trimmed.toLowerCase().replace(/['’]/g, '');
+  if (FL_COMPACT_COUNTY_NAMES[lowerSlug]) {
+    return FL_COMPACT_COUNTY_NAMES[lowerSlug];
+  }
 
   // Check known hyphenated county names
   const baseSlugWithoutCounty = lowerSlug.replace(/[-_\s]+(?:county|parish|borough)$/i, '');
@@ -331,8 +343,6 @@ function getStatutoryFeeSchedule(stateCode, baselinePrice = 150000) {
     transferTaxCitation = 'Fla. Stat. § 201.02: Documentary stamp tax $0.70 per $100 ($7.00 per $1,000 of consideration).';
     sheriffPoundageCitation = 'Fla. Stat. § 28.24(10): Clerk registry electronic auction fee (3% on first $500, 1.5% balance).';
     citations.push(
-      'Fla. Stat. § 28.24(10): Clerk registry electronic auction fees.',
-      'Fla. Stat. § 201.02: Documentary stamp taxes on conveyances.',
       'Fla. Stat. § 45.031(3): 5% statutory judicial auction deposit at sale.'
     );
   } else if (code === 'PA') {

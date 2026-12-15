@@ -103,8 +103,8 @@ export function AssessorReading({ listingId, hasServerParcelKey = false }: { lis
         <div className="rounded-2xl bg-paper p-4">
           <dt className="text-xs font-bold uppercase tracking-wide text-ink-3">{m.detailUi.openingDivCompLabel}</dt>
           <dd className="mt-1 text-lg font-bold text-ink">
-            {reading.dealScore != null ? formatLocaleNumber(locale, reading.dealScore) : "—"}
-            {reading.ratio != null ? <span className="ml-2 text-sm font-semibold text-ink-3">{reading.ratio.toFixed(2)}</span> : null}
+            {reading.ratio != null ? `${(reading.ratio * 100).toFixed(1)}% of comparison` : "—"}
+            {reading.dealScore != null ? <span className="ml-2 text-sm font-semibold text-ink-3">({formatLocaleNumber(locale, reading.dealScore)}/99)</span> : null}
           </dd>
         </div>
       </dl>

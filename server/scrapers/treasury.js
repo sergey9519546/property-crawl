@@ -306,6 +306,7 @@ class TreasuryForfeitureScraper extends BaseScraper {
       apn: parcelNo || null,
     };
 
+    const propType = this.classifyPropertyType(body);
     return {
       id: saleNumber ? `TRSY-${saleNumber}` : `TRSY-${baseName.toUpperCase()}`,
       state: addrParts.state,
@@ -317,9 +318,9 @@ class TreasuryForfeitureScraper extends BaseScraper {
       lng: null,
       beds: beds || null,
       baths: baths || null,
-      sqft: sqft || landSqft || null,
+      sqft: sqft || (propType === 'Land' && !beds && !baths ? landSqft : null),
       year: year || null,
-      propType: this.classifyPropertyType(body),
+      propType,
       openingBid: resolvedOpeningBid || null,
       estLow: null,
       estHigh: null,

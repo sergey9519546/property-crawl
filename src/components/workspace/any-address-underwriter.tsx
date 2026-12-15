@@ -199,6 +199,31 @@ type UnderwriteResponse = {
   };
 };
 
+function humanizeEnum(value: string | null | undefined, fallback = "Not identified") {
+  if (!value || !value.trim()) return fallback;
+  const upper = value.trim().toUpperCase();
+  const map: Record<string, string> = {
+    UNKNOWN: fallback,
+    MODERATE: "Moderate",
+    LOW: "Low",
+    MEDIUM: "Medium",
+    HIGH: "High",
+    CRITICAL: "Critical",
+    SHERIFF: "Sheriff sale",
+    TAX_DEED: "Tax deed",
+    TAX_LIEN: "Tax lien",
+    TRUSTEE: "Trustee sale",
+    REO: "REO",
+  };
+  return map[upper] || formatSlugLabel(value);
+}
+
+function humanizeCarryBasis(value: string) {
+  return value
+    .replace(/\bannualPropertyTax_or_annualTaxRate\b/g, "annual property tax")
+    .replace(/\bmonthlyInsurance\b/g, "monthly insurance");
+}
+
 function fmtUsd(value: number | null | undefined, locale: Locale, notPublished: string): string {
   if (typeof value !== "number" || !Number.isFinite(value)) return notPublished;
   return formatUsd(locale, value);
@@ -841,7 +866,7 @@ export function AnyAddressUnderwriter() {
                         : "neutral"
                     }
                   >
-                    {uw.titleRiskBadge} {result.riskAndCarry.titleRisk.riskLevel}
+                    {uw.titleRiskBadge} {humanizeEnum(result.riskAndCarry.titleRisk.riskLevel, uw.unknownValue)}
                   </Badge>
                 </div>
 
@@ -851,7 +876,7 @@ export function AnyAddressUnderwriter() {
                     <dl className="mt-2 space-y-2 text-meta">
                       <div className="flex justify-between gap-3">
                         <dt className="text-ink-3">{uw.plaintiffTypeLabel}</dt>
-                        <dd className="font-mono font-semibold text-ink">{result.riskAndCarry.titleRisk.plaintiffType}</dd>
+                        <dd className="font-semibold text-ink">{humanizeEnum(result.riskAndCarry.titleRisk.plaintiffType, "Not identified")}</dd>
                       </div>
                       <div className="flex justify-between gap-3">
                         <dt className="text-ink-3">{uw.firstMortgageSurvivesLabel}</dt>
@@ -883,10 +908,10 @@ export function AnyAddressUnderwriter() {
                     <dl className="mt-2 space-y-2 text-meta">
                       <div className="flex justify-between gap-3">
                         <dt className="text-ink-3">{uw.saleTypeLabel}</dt>
-                        <dd className="font-mono font-semibold text-ink">
+                        <dd className="font-semibold text-ink">
                           {result.riskAndCarry.possessionTimeline.isPostForeclosureReo
                             ? uw.postForeclosureReo
-                            : String(result.riskAndCarry.possessionTimeline.saleType || "sheriff").toUpperCase()}
+                            : humanizeEnum(result.riskAndCarry.possessionTimeline.saleType || "sheriff", "Sheriff sale")}
                         </dd>
                       </div>
                       <div className="flex justify-between gap-3">
@@ -910,7 +935,7 @@ export function AnyAddressUnderwriter() {
                       {result.riskAndCarry.possessionTimeline.writOfPossession.statutory || uw.consultCounsel}
                     </p>
                     <p className="mt-2 text-xs text-ink-3">
-                      {result.riskAndCarry.possessionTimeline.carryCost.basis}
+                      {humanizeCarryBasis(result.riskAndCarry.possessionTimeline.carryCost.basis)}
                     </p>
                   </div>
                 </div>

@@ -18,6 +18,7 @@ import { useLocale } from "@/components/i18n/locale-provider";
 import { useExperienceMode } from "@/components/ui/experience-mode";
 import { localizeDisplayDate, localizeNumberText } from "@/lib/i18n/domain";
 import { formatUsd } from "@/lib/i18n/translator";
+import { STATE_NAMES } from "@/lib/hero-market-suggestions";
 import { isNominalStartingBid, publisherValuationOf } from "@server/intelligence/nominal-bid";
 
 const DISTRESS_STAGE_BADGE: Record<string, { label: string; className: string }> = {
@@ -34,11 +35,18 @@ function readable(value: string) {
 }
 function addressLines(listing: PropertyListing) {
   const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const suffix = listing.city && listing.state
-    ? new RegExp(`,?\\s+${escape(listing.city)}[,\\s]+${escape(listing.state)}(?:[,\\s]+\\d{5}(?:-\\d{4})?)?\\s*$`, "i") : null;
-  const street = suffix ? listing.address.replace(suffix, "").trim().replace(/,$/, "") : listing.address;
+  const statePattern = listing.state && STATE_NAMES[listing.state]
+    ? `(?:${escape(listing.state)}|${escape(STATE_NAMES[listing.state])})`
+    : (listing.state ? escape(listing.state) : "");
+  const suffix = listing.city && statePattern
+    ? new RegExp(`,?\\s+${escape(listing.city)}[,\\s]+${statePattern}(?:[,\\s]+\\d{5}(?:-\\d{4})?)?\\s*$`, "i") : null;
+  const rawStreet = suffix ? listing.address.replace(suffix, "").trim().replace(/,$/, "") : listing.address;
+  const normalizedStreet = readable(rawStreet || listing.address);
+  const displayStreet = /^n\/a$/i.test(normalizedStreet.trim())
+    ? (listing.apn ? `Parcel ${listing.apn}` : `${listing.county ? formatSlugLabel(listing.county) : listing.state} Record #${listing.id.slice(-6)}`)
+    : normalizedStreet;
   return {
-    street: readable(street || listing.address),
+    street: displayStreet,
     locality: [listing.city && readable(listing.city), [listing.state, listing.zip].filter(Boolean).join(" ")].filter(Boolean).join(", "),
   };
 }
@@ -124,7 +132,7 @@ export const DiscoveryCard = React.memo(function DiscoveryCard({ listing, href, 
     <div className="flex flex-1 flex-col p-4 sm:p-5">
       <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-label text-ink-3">
         <span className="font-medium text-ink-3">{sourceDisplayText(SOURCES[listing.source]?.label || listing.source)}</span>
-        {lifecycle && !(lifecycle.trim().toLowerCase() === "scheduled" && listing.triage?.distressStage === "scheduled") ? <><span aria-hidden>·</span><span>{formatSlugLabel(sourceDisplayText(lifecycle))}</span></> : null}
+        {lifecycle && !/^(?:unknown|n\/a)$/i.test(lifecycle.trim()) && !(lifecycle.trim().toLowerCase() === "scheduled" && listing.triage?.distressStage === "scheduled") ? <><span aria-hidden>·</span><span>{formatSlugLabel(sourceDisplayText(lifecycle))}</span></> : null}
         {!observed ? <span className="rounded bg-catch-wash px-1.5 py-0.5 text-catch-ink">{archived ? m.listingsUi.datedArchive : m.listingsUi.demoUnverified}</span> : null}
         {(() => {
           const verdict = listing.sourceFreshness?.status;
@@ -147,7 +155,12 @@ export const DiscoveryCard = React.memo(function DiscoveryCard({ listing, href, 
           if (!stage || stage === "unknown") return null;
           const badge = DISTRESS_STAGE_BADGE[stage];
           if (!badge) return null;
-          const simpleStageLabel = stage === "reo" ? m.listingsUi.programPlainLabels.reo : stage === "pre_foreclosure" ? m.listingsUi.programPlainLabels.pre_fc : stage === "scheduled" ? m.listingsUi.programPlainLabels.scheduled : stage === "tax_sale" ? m.listingsUi.programPlainLabels.tax_sale : null;
+          const federalNonBank = ["gsa", "treasury", "irs", "usda"].includes(listing.source);
+          const simpleStageLabel = stage === "reo"
+            ? (federalNonBank ? "Federal Sale" : m.listingsUi.programPlainLabels.reo)
+            : stage === "pre_foreclosure" ? m.listingsUi.programPlainLabels.pre_fc
+            : stage === "scheduled" ? m.listingsUi.programPlainLabels.scheduled
+            : stage === "tax_sale" ? m.listingsUi.programPlainLabels.tax_sale : null;
           const stageLabel = !isAdvanced && simpleStageLabel
             ? simpleStageLabel
             : locale === "en"

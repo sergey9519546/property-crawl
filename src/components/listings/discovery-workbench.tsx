@@ -216,14 +216,18 @@ export function DiscoveryWorkbench({ initialPayload = null }: { initialPayload?:
     [search],
   );
   const queryKey = discoverySearchParams(filters).toString();
+  const dataQueryKey = discoverySearchParams({
+    ...filters,
+    view: filters.view === "calendar" ? "calendar" : undefined,
+  }).toString();
   const [loadedResult, setLoadedResult] = React.useState<{ key: string; payload: Payload } | null>(null);
   const [loading, setLoading] = React.useState(initialPayload == null);
   const [error, setError] = React.useState("");
   const [cursorStack, setCursorStack] = React.useState<string[]>([]);
-  const [paging, setPaging] = React.useState<{ key: string; cursor?: string }>({ key: queryKey });
-  const cursor = paging.key === queryKey ? paging.cursor : undefined;
-  const setCursor = React.useCallback((value?: string) => setPaging({ key: queryKey, cursor: value }), [queryKey]);
-  const requestKey = `${queryKey}\n${cursor || ""}`;
+  const [paging, setPaging] = React.useState<{ key: string; cursor?: string }>({ key: dataQueryKey });
+  const cursor = paging.key === dataQueryKey ? paging.cursor : undefined;
+  const setCursor = React.useCallback((value?: string) => setPaging({ key: dataQueryKey, cursor: value }), [dataQueryKey]);
+  const requestKey = `${dataQueryKey}\n${cursor || ""}`;
   // The server already loaded this URL. Keep those rows in the first HTML
   // response, including a county filter, before the browser refetch lands.
   const payload = loadedResult?.key === requestKey ? loadedResult.payload : loadedResult ? null : initialPayload;
@@ -421,13 +425,15 @@ export function DiscoveryWorkbench({ initialPayload = null }: { initialPayload?:
     }),
     [filters.isNew, filters.priceDropped, filters.hasDocuments, filters.stale, filters.occupancyKnown, filters.enrolledOnly],
   );
-  React.useEffect(() => setCursorStack([]), [queryKey]);
+  React.useEffect(() => setCursorStack([]), [dataQueryKey]);
 
   const setFilters = React.useCallback(
     (change: Partial<DiscoveryFilters>) => {
       setCursor(undefined);
       setCursorStack([]);
-      router.replace(discoveryUrl({ ...filters, ...change }));
+      React.startTransition(() => {
+        router.replace(discoveryUrl({ ...filters, ...change }), { scroll: false });
+      });
     },
     [filters, router, setCursor],
   );
@@ -444,7 +450,6 @@ export function DiscoveryWorkbench({ initialPayload = null }: { initialPayload?:
         cursor,
       });
       const response = await fetch(`/api/listings?${params}`, {
-        cache: "no-store",
         signal: request.controller.signal,
       });
       const result = (await response.json()) as Payload;
@@ -481,6 +486,10 @@ export function DiscoveryWorkbench({ initialPayload = null }: { initialPayload?:
   React.useEffect(() => {
     if (!skippedInitialFetchRef.current && initialRequestKeyRef.current === requestKey) {
       skippedInitialFetchRef.current = true;
+      return;
+    }
+    if (filters.view === "map" && payload) {
+      setLoading(false);
       return;
     }
     const delay = filters.q ? 250 : 0;
@@ -678,6 +687,7 @@ export function DiscoveryWorkbench({ initialPayload = null }: { initialPayload?:
     const merged = new Map<string, { value: string; label: string; count: number | null; rawValues: string[] }>();
     for (const option of rawOptions) {
       const key = normalizeFacetKey(field, option.value);
+      if (field === "county" && (!key || key.length < 2 || /^(unknown|n\/a|na|none|null|notice)$/i.test(key))) continue;
       const current = merged.get(key);
       const nextCount = typeof option.count === "number" ? option.count : null;
       const rawVal = String(option.value || "").trim();

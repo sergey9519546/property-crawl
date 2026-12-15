@@ -135,7 +135,18 @@ export function DataModeBanner() {
     // Say how much is stale, not how fresh the newest row is. Collection is
     // bounded, so a fresh sweep makes the newest record minutes old while the
     // rest is untouched - "last observed 0 hours ago" would be true and useless.
-    parts.push(format(dm.staleBody, { hours: freshness?.staleAfterHours ?? 24 }));
+    const staleHours = freshness?.staleAfterHours ?? 24;
+    if (
+      locale === "en"
+      && typeof freshness?.freshListings === "number"
+      && freshness.freshListings > 0
+      && typeof freshness?.ageHours === "number"
+      && freshness.ageHours < staleHours
+    ) {
+      parts.push(`${freshness.freshListings.toLocaleString()} of ${(freshness.listings ?? 0).toLocaleString()} listings were refreshed within the last ${staleHours} hours while older county feeds cycle.`);
+    } else {
+      parts.push(format(dm.staleBody, { hours: staleHours }));
+    }
   }
   return (
     <div

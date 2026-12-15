@@ -447,8 +447,12 @@ function coverageSummary(source: Source) {
   return "Open the workflow to review access and evidence requirements.";
 }
 
-function coverageDescription(coverage: Source["coverage"]) {
-  if (coverage == null) return "No operational collection coverage recorded.";
+function coverageDescription(coverage: Source["coverage"], observedRecords = 0) {
+  if (coverage == null) {
+    return observedRecords > 0
+      ? `${observedRecords.toLocaleString()} observed records currently active in store.`
+      : "No operational collection coverage recorded.";
+  }
   if (typeof coverage === "string") return sourceDisplayText(coverage);
   const discovered = Number.isFinite(coverage.discovered) ? coverage.discovered : null;
   const accepted = Number.isFinite(coverage.accepted) ? coverage.accepted : null;
@@ -533,7 +537,10 @@ function collectionProblem(source: Source) {
     : null;
   const lastRunError = typeof source.lastRun?.error === "string" ? source.lastRun.error.trim() : null;
   const error = lastRunError || coverageError;
-  if (error) return `Latest collection failed: ${error}`;
+  if (error) {
+    const cleanErr = error.replace(/^CIRCUIT_BREAKER_TRIPPED:\s*/i, "");
+    return `Latest collection failed: ${cleanErr}`;
+  }
   if (status === "blocked") return "The publisher could not be accessed. Use the fallback workflow before relying on coverage.";
   if (status === "attention") return "The latest collection needs review before this source can support coverage claims.";
   if (status === "partial") return "Only part of the configured source scope was collected. Review the latest run before relying on coverage.";
@@ -1548,7 +1555,7 @@ export function SourceNetwork() {
                           {source.label}
                         </h3>
                         <p className="mt-2 line-clamp-2 min-h-10 text-xs leading-5 text-ink-2">
-                          {coverageDescription(source.coverage)}
+                          {coverageDescription(source.coverage, source.observedRecords)}
                         </p>
                         <div className="mt-4 flex items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-1.5">

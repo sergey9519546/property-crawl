@@ -333,7 +333,8 @@ export function DiscoveryMap({
       const collection = toGeoJsonCollection(payload.features);
       collectionRef.current = collection;
       ensureDiscoveryLayers(map, collection, floodOverlayRef.current);
-      setNotice(`${collection.features.length} visible map ${payload.truncated ? "clusters (coverage capped)" : "records"}.`);
+      const visibleTotal = collection.features.reduce((sum, f) => sum + (Number(f.properties?.count) || 1), 0);
+      setNotice(`${visibleTotal.toLocaleString()} visible map ${payload.truncated ? "records (coverage capped)" : "records"} (${collection.features.length} ${collection.features.length === 1 ? "pin" : "pins/clusters"}).`);
     } catch (caught) {
       if (caught instanceof DOMException && caught.name === "AbortError") return;
       if (requestRef.current?.id !== request.id) return;

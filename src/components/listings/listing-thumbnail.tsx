@@ -297,6 +297,11 @@ export function ListingThumbnail({ listingId, address, propType, source, photo, 
     return (
       <div className="flex h-full flex-col bg-paper" data-testid="listing-thumbnail-aerial">
         <div className={frame}>
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-cover bg-center opacity-80"
+            style={{ backgroundImage: `url("${placeholder.imageSrc}")` }}
+          />
           <img
             src={`/api/property-image?listingId=${encodeURIComponent(listingId)}&mode=composite`}
             alt={`Parcel-locked aerial view for ${address}`}

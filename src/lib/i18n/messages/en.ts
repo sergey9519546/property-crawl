@@ -3899,7 +3899,7 @@ export const enMessages = {
     judgmentCard: "Court Judgment",
     assessedCard: "Assessed Figure",
     arvCard: "ARV / Deal Score",
-    arvUnpublished: "Unpublished (estLow / estHigh / dealScore = null)",
+    arvUnpublished: "Not published — enter your own estimate",
     notInNotice: "Not in the notice",
     suppliedBadge: "Supplied",
     missingBadge: "Missing",

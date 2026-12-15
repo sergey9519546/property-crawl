@@ -82,6 +82,7 @@ import { terminalFiltersToDiscovery } from "@/lib/discovery-query";
 import { useLocale } from "@/components/i18n/locale-provider";
 import { localizeDisplayDate } from "@/lib/i18n/domain";
 import { formatLocaleNumber } from "@/lib/i18n/translator";
+import { STATE_NAMES } from "@/lib/hero-market-suggestions";
 
 function isObservedSourceRecord(listing: PropertyListing) {
   const provenance = listing.provenance;
@@ -856,7 +857,7 @@ export function InteractiveTerminal() {
                   )}
                   {availableStates.map((state) => (
                     <option key={state} value={state}>
-                      {STATE_LABELS[state] ? `${STATE_LABELS[state]} (${state})` : state}
+                      {STATE_NAMES[state] ? `${STATE_NAMES[state]} (${state})` : (STATE_LABELS[state] ? `${STATE_LABELS[state]} (${state})` : state)}
                     </option>
                   ))}
                 </select>

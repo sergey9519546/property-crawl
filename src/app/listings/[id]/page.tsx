@@ -460,7 +460,9 @@ export default async function ListingPage({ params, searchParams }: Props) {
       })
     : null;
 
-  const scoreBand = bandForScore(listing.dealScore);
+  const effectiveDealScore = finiteNumber(listing.dealScore) ?? finiteNumber((listing as { opportunity?: { dealScore?: unknown } }).opportunity?.dealScore);
+  const scoreBand = bandForScore(effectiveDealScore);
+  const valuationBasis = (listing as { opportunity?: { valuationBasis?: unknown } }).opportunity?.valuationBasis;
   const assessedValue = positiveNumber(listing.assessed);
   const safmrRent = positiveNumber(listing.hudSafmr?.fairMarketRent);
   const hasAssessorEnrollment = hasParcelBoundaryCoverage(listing.state, listing.county);
@@ -477,7 +479,7 @@ export default async function ListingPage({ params, searchParams }: Props) {
     benchmarkHints.push(`${isNonRes ? "Residential 2BR " : ""}Typical local rent (HUD) ${formatMoney(safmrRent, locale, m.common.notPublished)}/mo${listing.hudSafmr?.zip ? ` (ZIP ${listing.hudSafmr.zip})` : ""}`);
   }
   if (hasStateHpi && stateCode) {
-    benchmarkHints.push("State home price trend");
+    benchmarkHints.push(`${stateCode} home price trend available below`);
   }
   // Federal/agency REO dispositions are not mortgage or tax foreclosures, so a
   // state redemption baseline would misstate them. An IRS lien is the exception.
@@ -732,7 +734,7 @@ export default async function ListingPage({ params, searchParams }: Props) {
             <div className="flex flex-wrap items-center gap-3">
               {scoreBand ? (
                 <span data-testid="deal-score-badge" className="rounded-full px-3 py-1 text-sm font-bold" style={{ background: `${scoreBand.color}${scoreBand.alpha}`, color: scoreBand.color }}>
-                  {interpolate(dUi.dealScoreBadge, { score: Math.round(Number(listing.dealScore)), label: scoreBand.label })}
+                  {interpolate(dUi.dealScoreBadge, { score: Math.round(Number(effectiveDealScore)), label: scoreBand.label })}{listing.dealScore == null && valuationBasis === "enrolled_assessor_registry" ? " (Assessor basis)" : ""}
                 </span>
               ) : (
                 <span data-testid="deal-score-badge" className="rounded-full bg-line px-3 py-1 text-sm font-bold text-ink-2">{dUi.dealScoreUnavailable}</span>

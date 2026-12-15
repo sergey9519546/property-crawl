@@ -338,7 +338,7 @@ export function ListingMedia({ listingId, address, state, county, apn, propType,
         };
         const checkReady = () => {
           if (disposed) return;
-          if (!tileErrorAfterFallback && (map.loaded() || (!fallbackApplied && map.isStyleLoaded()))) {
+          if (!tileErrorAfterFallback && (map.loaded() || map.isStyleLoaded())) {
             markReady();
             map.off("styledata", checkReady);
             map.off("idle", checkReady);
@@ -743,14 +743,7 @@ export function ListingMedia({ listingId, address, state, county, apn, propType,
               </span>
             ) : null}
           </div>
-          {!canShowPhoto && normalizedListingId ? (
-            <div className="absolute right-4 top-4 z-10 rounded-control border border-white/70 bg-card/90 p-2 shadow backdrop-blur">
-              <button type="button" disabled={streetView.status === "loading"} onClick={loadStreetView} className="inline-flex items-center gap-2 rounded-control px-2 py-1 text-label font-semibold text-ink-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-3 disabled:opacity-60">
-                <Camera className="h-3.5 w-3.5" aria-hidden /> {streetView.status === "loading" ? m.detailUi.mediaCheckingStreetView : streetView.status === "unavailable" ? m.detailUi.mediaRetryStreetView : m.detailUi.mediaCheckStreetView}
-              </button>
-              {streetView.status === "unavailable" ? <p role="status" className="mt-1 max-w-52 text-meta leading-snug text-ink-3">{streetView.reason}</p> : null}
-            </div>
-          ) : null}
+          {!canShowPhoto && normalizedListingId ? null : null}
         </div>
       ) : (
         <div className="grid h-[calc(100%-56px)] place-items-center px-6 text-center">

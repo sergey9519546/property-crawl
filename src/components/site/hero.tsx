@@ -11,6 +11,7 @@ import { useLocale } from "@/components/i18n/locale-provider";
 import {
   buildMarketSuggestions,
   mergeMarketListings,
+  STATE_NAMES,
   type ListingMarket,
   type MarketSuggestion,
 } from "@/lib/hero-market-suggestions";
@@ -135,6 +136,14 @@ export function Hero() {
       }
       if (selectedMarket.kind === "country") return "/listings";
       return `/listings?q=${encodeURIComponent(selectedMarket.query)}`;
+    }
+    const cityStateMatch = label.match(/^(.+?),\s*([A-Z]{2})(?:\s+\d{5})?$/i);
+    if (cityStateMatch && STATE_NAMES[cityStateMatch[2].toUpperCase()]) {
+      const params = new URLSearchParams({
+        q: cityStateMatch[1].trim(),
+        state: cityStateMatch[2].toUpperCase(),
+      });
+      return `/listings?${params.toString()}`;
     }
     return `/listings?q=${encodeURIComponent(label)}`;
   })();

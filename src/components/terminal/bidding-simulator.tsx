@@ -147,7 +147,7 @@ export function BiddingSimulator({ listing, publishedUpsetEstimate }: BiddingSim
   // publishedUpsetEstimate is supplied by the detail SSR page to keep the grid payload stripped.
   const publishedJudgment = positiveNumber(listing.judgment);
   const customOpeningBidNum = (() => { const val = enteredAmount(customOpeningBid); return val !== null && val > 0 ? val : null; })();
-  const openingBid = publishedOpeningBid ?? customOpeningBidNum;
+  const openingBid = customOpeningBidNum ?? publishedOpeningBid;
   const isCustomOpeningBid = publishedOpeningBid === null && customOpeningBidNum !== null;
   const customValuationNum = enteredAmount(customValuation);
   const estimatedValue = customValuationNum ?? publisherValuation;
