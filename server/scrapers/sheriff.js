@@ -26,14 +26,27 @@ const {
   getNextTexasTaxSaleDate,
 } = require('./adapters/texas-tax-sale');
 
+const FL_COUNTY_DISPLAY_NAMES = Object.freeze({
+  indianriver: 'Indian River',
+  miamidade: 'Miami-Dade',
+  palmbeach: 'Palm Beach',
+  santarosa: 'Santa Rosa',
+  stjohns: 'St. Johns',
+  stlucie: 'St. Lucie',
+});
+
+function countyIdCode(name) {
+  return String(name || '').replace(/[^a-zA-Z0-9]/g, '').slice(0, 3).toUpperCase();
+}
+
 const DEFAULT_FL_COUNTIES = [
   ...REALAUCTION_FLORIDA_COUNTIES.map((c) => ({
-    name: c.charAt(0).toUpperCase() + c.slice(1),
+    name: FL_COUNTY_DISPLAY_NAMES[c] || (c.charAt(0).toUpperCase() + c.slice(1)),
     domain: `${c}.realforeclose.com`,
     state: 'FL',
   })),
   ...REALAUCTION_FLORIDA_TAXDEED_COUNTIES.map((c) => ({
-    name: c.charAt(0).toUpperCase() + c.slice(1),
+    name: FL_COUNTY_DISPLAY_NAMES[c] || (c.charAt(0).toUpperCase() + c.slice(1)),
     domain: `${c}.realtaxdeed.com`,
     state: 'FL',
   })),
@@ -44,8 +57,8 @@ const TOP_FL_COUNTIES = Object.freeze([
   { name: 'Hillsborough', domain: 'hillsborough.realtaxdeed.com', state: 'FL' },
   { name: 'Orange', domain: 'orange.realforeclose.com', state: 'FL' },
   { name: 'Orange', domain: 'orange.realtaxdeed.com', state: 'FL' },
-  { name: 'PalmBeach', domain: 'palmbeach.realforeclose.com', state: 'FL' },
-  { name: 'PalmBeach', domain: 'palmbeach.realtaxdeed.com', state: 'FL' },
+  { name: 'Palm Beach', domain: 'palmbeach.realforeclose.com', state: 'FL' },
+  { name: 'Palm Beach', domain: 'palmbeach.realtaxdeed.com', state: 'FL' },
   { name: 'Broward', domain: 'broward.realforeclose.com', state: 'FL' },
   { name: 'Broward', domain: 'broward.realtaxdeed.com', state: 'FL' },
   { name: 'Miami-Dade', domain: 'miamidade.realforeclose.com', state: 'FL' },
@@ -858,7 +871,7 @@ class SheriffSaleScraper extends BaseScraper {
         const appraisal = appraisalMatch ? parseInt(appraisalMatch[1].replace(/,/g, ''), 10) : null;
         const saleDate = saleDateMatch ? this.normalizeSaleDate(saleDateMatch[1]) : null;
         const caseNum = caseMatch[1] || caseMatch[0];
-        const id = `SHERIFF-${county.state}-${county.name.slice(0, 3).toUpperCase()}-${caseNum.replace(/[^a-zA-Z0-9-]/g, '')}`;
+        const id = `SHERIFF-${county.state}-${countyIdCode(county.name)}-${caseNum.replace(/[^a-zA-Z0-9-]/g, '')}`;
         const sourceUrl = linkMatch[1].startsWith('http')
           ? linkMatch[1]
           : new URL(linkMatch[1], `https://${county.domain}`).toString();
@@ -928,7 +941,7 @@ class SheriffSaleScraper extends BaseScraper {
             }
           }
         }
-        const id = `SHERIFF-${county.state}-${county.name.slice(0, 3).toUpperCase()}-${String(refId).replace(/[^a-zA-Z0-9-]/g, '')}`;
+        const id = `SHERIFF-${county.state}-${countyIdCode(county.name)}-${String(refId).replace(/[^a-zA-Z0-9-]/g, '')}`;
 
         let sourceFacts = null;
         if (parsed.assessed != null || parsed.certificateNumber || parsed.homestead != null || parsed.status || parsed.cancellationReason || parsed.priorPostponements != null || parsed.statutoryStayExhausted != null) {
@@ -1034,7 +1047,7 @@ class SheriffSaleScraper extends BaseScraper {
       const openingBid = bidMatch ? parseInt(bidMatch[1].replace(/,/g, ''), 10) : null;
       const appraisal = appraisalMatch ? parseInt(appraisalMatch[1].replace(/,/g, ''), 10) : null;
       const saleDate = saleDateMatch ? this.normalizeSaleDate(saleDateMatch[1]) : null;
-      const id = `SHERIFF-${county.state}-${county.name.slice(0, 3).toUpperCase()}-${caseNum.replace(/[^a-zA-Z0-9-]/g, '')}`;
+      const id = `SHERIFF-${county.state}-${countyIdCode(county.name)}-${caseNum.replace(/[^a-zA-Z0-9-]/g, '')}`;
       let sourceUrl = `${baseUrl}#case-${encodeURIComponent(caseNum)}`;
       try {
         const u = new URL(baseUrl);
@@ -1103,7 +1116,7 @@ class SheriffSaleScraper extends BaseScraper {
         const address = addrParts.address || addressMatch[1].trim();
         const openingBid = bidMatch ? parseInt(bidMatch[1].replace(/,/g, ''), 10) : null;
         const caseNum = caseMatch[1];
-        const id = `SHERIFF-${county.state}-${county.name.slice(0, 3).toUpperCase()}-${caseNum.replace(/[^a-zA-Z0-9-]/g, '')}`;
+        const id = `SHERIFF-${county.state}-${countyIdCode(county.name)}-${caseNum.replace(/[^a-zA-Z0-9-]/g, '')}`;
         const sourceUrl = linkMatch[1].startsWith('http')
           ? linkMatch[1]
           : new URL(linkMatch[1], 'https://www.publicnoticesohio.com').toString();

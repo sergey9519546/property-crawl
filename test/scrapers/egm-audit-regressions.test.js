@@ -925,3 +925,20 @@ test('SheriffSaleScraper slice mode caps counties at 2 and treats SLICE_DEADLINE
   assert.equal(out.nextContinuationToken, '1');
   assert.equal(scraper.lastRunReport.failures.length, 0);
 });
+
+test('SheriffSaleScraper normalizes FL multi-word county names while preserving SHERIFF ID codes', () => {
+  const { SheriffSaleScraper } = require('../../server/scrapers/sheriff');
+  const scraper = new SheriffSaleScraper({ useScrapling: false });
+  const palmBeach = scraper.counties.find((c) => c.domain === 'palmbeach.realforeclose.com');
+  const stJohns = scraper.counties.find((c) => c.domain === 'stjohns.realforeclose.com');
+  assert.equal(palmBeach?.name, 'Palm Beach');
+  assert.equal(stJohns?.name, 'St. Johns');
+
+  const html = '<tr class="table-row"><td>Case # 2026-CA-001234</td><td class="address">100 Ocean Blvd, Palm Beach, FL 33480</td><td>Opening Bid: $50,000</td><td><a href="/index.cfm?zaction=AUCTION&Zmethod=PREVIEW&aid=99">View</a></td></tr>';
+  const pbListings = scraper.parseRealauctionHtml(html, palmBeach);
+  const sjListings = scraper.parseRealauctionHtml(html, stJohns);
+  assert.equal(pbListings[0]?.county, 'Palm Beach');
+  assert.match(pbListings[0]?.id || '', /^SHERIFF-FL-PAL-/);
+  assert.equal(sjListings[0]?.county, 'St. Johns');
+  assert.match(sjListings[0]?.id || '', /^SHERIFF-FL-STJ-/);
+});

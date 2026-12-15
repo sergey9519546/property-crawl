@@ -326,7 +326,7 @@ test('ScraperScheduler queries and saves PostgreSQL checkpoint when discoverySto
   assert.equal(runRes.totalIngested, 1);
   assert.equal(loadedCheckpoints.length, 1);
   assert.equal(loadedCheckpoints[0]?.cursor, 'saved-pg-cursor');
-  assert.ok(pgQueries.some(q => q.sql.includes('INSERT INTO discovery_checkpoints') && q.sql.includes('to_jsonb($2::text)') && q.params[1] === 'next-pg-cursor'));
+  assert.ok(pgQueries.some((q) => q.sql.includes('INSERT INTO discovery_checkpoints') && q.sql.includes('$2::jsonb') && (() => { try { return JSON.parse(q.params[1]).continuationToken === 'next-pg-cursor'; } catch { return false; } })()));
 });
 
 test('ScraperScheduler safely unpacks JSONB object cursors from discovery_checkpoints', async () => {
@@ -380,7 +380,7 @@ test('ScraperScheduler safely unpacks JSONB object cursors from discovery_checkp
   assert.equal(cp?.continuationToken, 'obj-token-123');
   assert.equal(cp?.cursor, 'obj-token-123');
   assert.equal(cp?.pagesCommitted, 2);
-  assert.ok(pgQueries.some(q => q.sql.includes('to_jsonb($2::text)') && q.params[1] === 'next-token-456'));
+  assert.ok(pgQueries.some((q) => q.sql.includes('INSERT INTO discovery_checkpoints') && q.sql.includes('$2::jsonb') && (() => { try { return JSON.parse(q.params[1]).continuationToken === 'next-token-456'; } catch { return false; } })()));
 });
 
 test('a stalled scraper times out instead of wedging the cycle, and the next run proceeds', async () => {
