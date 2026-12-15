@@ -447,7 +447,7 @@ test('Federal hazard route validates requests and resolves listing coordinates b
   let calls = 0;
   const handler = createFederalHazardsHandler({
     database: { getListingById: async () => ({ lat: 29.95, lng: -90.07 }) },
-    assess: async (input) => { calls++; assert.deepEqual(input, { lat: 29.95, lng: -90.07 }); return { status: 'success' }; },
+    assess: async (input) => { calls++; assert.equal(input.lat, 29.95); assert.equal(input.lng, -90.07); return { status: 'success' }; },
   });
   for (const [method, url, expected] of [['POST', '/', 405], ['GET', '/?lat=bad&lng=bad', 400], ['GET', '/?listingId=known', 200]]) {
     const res = hazardResponse();

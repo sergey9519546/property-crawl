@@ -89,7 +89,7 @@ const SOURCE_HOSTS = Object.freeze({
   'local-surplus': ['www.usa.gov'],
   freddie: ['homesteps.com'],
   gsa: ['realestatesales.gov', 'www.gsa.gov'],
-  hud: ['hudhomestore.gov', 'egis.hud.gov'],
+  hud: ['hudhomestore.gov', 'egis.hud.gov', 'services.arcgis.com'],
   'hud-usps-vacancy': ['hudgis-hud.opendata.arcgis.com', 'services.arcgis.com', 'www.huduser.gov'],
   irs: ['irsauctions.gov'],
   landbank: ['landbanksearch.com'],
@@ -256,10 +256,14 @@ function hasSourceRecordShape(source, url) {
         && url.searchParams.has('property_id');
     }
     case 'hud':
-      if (url.hostname.toLowerCase() === 'egis.hud.gov') {
+      const host = url.hostname.toLowerCase();
+      if (host === 'egis.hud.gov' || host === 'services.arcgis.com') {
+        const expectedPath = host === 'egis.hud.gov'
+          ? '/arcgis/rest/services/cpdmaps/hudsfreo/mapserver/1/query'
+          : '/vtyq9soqvukalitt/arcgis/rest/services/sf_reo/featureserver/0/query';
         const allowed = new Set(['where', 'outFields', 'f', 'returnGeometry', 'outSR']);
         const entries = [...url.searchParams.keys()];
-        return path === '/arcgis/rest/services/cpdmaps/hudsfreo/mapserver/1/query'
+        return path === expectedPath
           && /^CASE_NUM\s*=\s*'[0-9]{3}-[0-9]{6}'$/.test(url.searchParams.get('where') || '')
           && entries.every((key) => allowed.has(key)) && new Set(entries).size === entries.length
           && ['json', 'pjson'].includes(url.searchParams.get('f') || '')

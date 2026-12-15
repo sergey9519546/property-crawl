@@ -8,7 +8,7 @@
 // happen, or block legitimate ones.
 //
 //   - MODEL_RATES frozen shape: input + output rate per model
-//   - CostTracker.calculateCost: pricing formula, fallback to gpt-4o-mini
+//   - CostTracker.calculateCost: pricing formula, conservative fallback to gpt-4o
 //   - CostRecord: frozen record with cost coercion
 //   - CostTracker: totalCost / totalInputTokens / totalOutputTokens / isOverBudget
 //   - .add() returns a new frozen tracker, not mutation
@@ -74,9 +74,9 @@ test('CostTracker.calculateCost: gpt-4o (the most expensive model)', () => {
   assert.equal(cost, 12.50);
 });
 
-test('CostTracker.calculateCost: unknown model falls back to gpt-4o-mini rate', () => {
+test('CostTracker.calculateCost: unknown model falls back conservatively to gpt-4o rate', () => {
   const unknown = CostTracker.calculateCost('not-a-model', 1_000_000, 0);
-  const expected = CostTracker.calculateCost('gpt-4o-mini', 1_000_000, 0);
+  const expected = CostTracker.calculateCost('gpt-4o', 1_000_000, 0);
   assert.equal(unknown, expected);
 });
 

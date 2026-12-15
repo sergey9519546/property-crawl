@@ -32,7 +32,16 @@ async function loadListings(database, ids) {
   const clean = ids.filter((id) => typeof id === 'string' && id.trim()).map((id) => id.trim());
   if (clean.length === 0) return [];
   if (typeof database.getListingsByIds === 'function') {
-    return (await database.getListingsByIds(clean)).filter(Boolean);
+    const uniqueClean = [...new Set(clean)];
+    const rows = (await database.getListingsByIds(uniqueClean)).filter(Boolean);
+    const byId = new Map(rows.map((row) => [String(row.id), row]));
+    for (const id of uniqueClean) {
+      if (!byId.has(id) && typeof database.getListingById === 'function') {
+        const aliased = await database.getListingById(id);
+        if (aliased) byId.set(id, aliased);
+      }
+    }
+    return clean.map((id) => byId.get(id)).filter(Boolean);
   }
   const out = [];
   for (const id of clean) {

@@ -25,7 +25,7 @@ const PUBLISHER_HOSTS = Object.freeze({
   'U.S. Department of the Treasury': ['treasury.gov'],
   'Internal Revenue Service': ['irsauctions.gov'],
   'ServiceLink Auction': ['servicelinkauction.com'],
-  'HUD eGIS — Single Family REO': ['egis.hud.gov', 'hudhomestore.gov'],
+  'HUD eGIS — Single Family REO': ['egis.hud.gov', 'hudhomestore.gov', 'services.arcgis.com'],
   'General Services Administration': ['realestatesales.gov'],
   'CivilView': ['salesweb.civilview.com'],
 });

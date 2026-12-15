@@ -20,6 +20,7 @@ const ALL_HUD_JURISDICTIONS = Object.freeze([
   'WI', 'WY', 'DC', 'PR'
 ]);
 const HUD_REO_LAYER = 'https://egis.hud.gov/arcgis/rest/services/cpdmaps/HudSfReo/MapServer/1';
+const HUD_REO_AGOL_LAYER = 'https://services.arcgis.com/VTyQ9soqVukalItT/arcgis/rest/services/SF_REO/FeatureServer/0';
 const CHECKPOINT_VERSION = 1;
 const MAX_CHECKPOINT_BYTES = 16_384;
 // Collection depth knobs (env-overridable; bounded).
@@ -88,6 +89,10 @@ class HudHomeScraper extends BaseScraper {
     // Accept either the ArcGIS layer URL or its query endpoint, but keep one
     // canonical layer base so requests and scope evidence never gain /query/query.
     this.inventoryUrl = options.inventoryUrl ? String(options.inventoryUrl).replace(/\/query\/?$/i, '').replace(/\/$/, '') : null;
+    this.fallbackInventoryUrl = options.fallbackInventoryUrl !== undefined
+      ? (options.fallbackInventoryUrl ? String(options.fallbackInventoryUrl).replace(/\/query\/?$/i, '').replace(/\/$/, '') : null)
+      : (this.inventoryUrl === HUD_REO_LAYER ? HUD_REO_AGOL_LAYER : null);
+    this._activeInventoryUrl = null;
     this.states = configuredStates(options.states ?? process.env.HUD_STATES);
     const defaultHudMaxStates = (process.env.VERCEL === '1' || process.env.NOW_REGION) ? 6 : this.states.length;
     this.maxStates = positiveInt(options.maxStates ?? process.env.HUD_MAX_STATES, defaultHudMaxStates, ALL_HUD_JURISDICTIONS.length);
@@ -144,6 +149,7 @@ class HudHomeScraper extends BaseScraper {
   async scrapeFeed(options = {}) {
     const deadlineAt = Number(options?.deadlineAt) || 0;
     return this.executeWithRetry(async () => {
+      this._activeInventoryUrl = null;
       if (this.states.length === 0) throw new HudScrapeError('No valid HUD jurisdictions configured', this.createRunReport([]));
       const checkpoint = this.checkpointState();
       const pendingStates = this.states.filter((state) => !checkpoint.completedStates.has(state));
@@ -299,7 +305,22 @@ class HudHomeScraper extends BaseScraper {
         orderByFields: 'OBJECTID ASC',
         f: 'json',
       });
-      const payload = await this.requestText(`${this.inventoryUrl}/query?${query}`, { headers: this.jsonHeaders() });
+      let activeLayer = this._activeInventoryUrl || this.inventoryUrl;
+      const reqTimeoutMs = deadlineAt > 0
+        ? Math.min(this.timeoutMs, Math.max(2500, deadlineAt - Date.now() - 1500))
+        : this.timeoutMs;
+      let payload;
+      try {
+        payload = await this.requestText(`${activeLayer}/query?${query}`, { headers: this.jsonHeaders(), timeoutMs: reqTimeoutMs });
+      } catch (err) {
+        if (this.fallbackInventoryUrl && activeLayer !== this.fallbackInventoryUrl && pagesFetched === 0 && startPage === 1) {
+          activeLayer = this.fallbackInventoryUrl;
+          this._activeInventoryUrl = activeLayer;
+          payload = await this.requestText(`${activeLayer}/query?${query}`, { headers: this.jsonHeaders(), timeoutMs: reqTimeoutMs });
+        } else {
+          throw err;
+        }
+      }
       let data;
       try { data = JSON.parse(payload); } catch (error) {
         throw new Error(`HUD REO feature layer returned invalid JSON for ${state} page ${pageNo}: ${error.message}`);
@@ -309,7 +330,7 @@ class HudHomeScraper extends BaseScraper {
       pagesFetched += 1;
       sourceRows += data.features.length;
       for (const feature of data.features) {
-        const listing = this.mapArcGisFeature(feature, state, { pageUrl: `${this.inventoryUrl}/query?${query}` });
+        const listing = this.mapArcGisFeature(feature, state, { pageUrl: `${activeLayer}/query?${query}`, layerUrl: activeLayer });
         if (listing) listings.push(listing);
         else malformedRows += 1;
       }
@@ -352,7 +373,8 @@ class HudHomeScraper extends BaseScraper {
     const lng = lngValue == null ? null : Number(lngValue);
     const objectId = Number(p.OBJECTID);
     if (!Number.isInteger(objectId) || !Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
-    const sourceUrl = `${this.inventoryUrl}/query?${new URLSearchParams({ where: `CASE_NUM = '${caseNum}'`, outFields: '*', f: 'pjson' })}`;
+    const layerBase = options.layerUrl || this._activeInventoryUrl || this.inventoryUrl;
+    const sourceUrl = `${layerBase}/query?${new URLSearchParams({ where: `CASE_NUM = '${caseNum}'`, outFields: '*', f: 'pjson' })}`;
     const observedAt = new Date().toISOString();
     const documents = buildDocumentReferences([
       options.pageUrl && { kind: 'parcel', url: options.pageUrl, label: `HUD REO ${state} feature page (OBJECTID ${objectId})` },
@@ -372,7 +394,7 @@ class HudHomeScraper extends BaseScraper {
       provenance: {
         origin: 'live', observed: true, publisher: 'HUD eGIS — Single Family REO',
         recordId: caseNum, objectId, caseStepNumber: 6,
-        observedStatus: 'publicly listed', sourceLayer: this.inventoryUrl,
+        observedStatus: 'publicly listed', sourceLayer: layerBase,
         sourceFacts: {
           auctionProgram: 'HUD REO',
           lifecycleStatus: 'publicly_listed',
@@ -667,3 +689,4 @@ module.exports.HudHomeScraper = HudHomeScraper;
 module.exports.HudScrapeError = HudScrapeError;
 module.exports.ALL_HUD_JURISDICTIONS = ALL_HUD_JURISDICTIONS;
 module.exports.HUD_REO_LAYER = HUD_REO_LAYER;
+module.exports.HUD_REO_AGOL_LAYER = HUD_REO_AGOL_LAYER;

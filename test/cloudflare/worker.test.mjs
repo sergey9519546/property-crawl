@@ -1179,6 +1179,26 @@ test('edge collectors respect OPS_AGENT budget gate, do not advance KV cursor on
   assert.equal(hudOut.listings.length, 1);
   assert.equal(hudOut.listings[0].zip, '07102');
 
+  // HUD failover to services.arcgis.com when egis.hud.gov returns HTTP 526
+  const hudFailoverUrls = [];
+  const hudFailoverOut = await collectHud({
+    maxRecords: 5,
+    fetchImpl: async (u) => {
+      hudFailoverUrls.push(u);
+      if (String(u).includes('egis.hud.gov')) {
+        return new Response('SSL handshake failed', { status: 526 });
+      }
+      return Response.json({
+        features: [{ attributes: { OBJECTID: 12, CASE_STEP_NUMBER: 6, CASE_NUM: '011-662347', ADDRESS: '2220 E Tuscaloosa', CITY: 'Gadsden', STATE_CODE: 'OH', DISPLAY_ZIP_CODE: '43215', MAP_LATITUDE: 39.96, MAP_LONGITUDE: -82.99 } }],
+      });
+    },
+  });
+  assert.equal(hudFailoverUrls.length, 2);
+  assert.match(hudFailoverUrls[0], /egis\.hud\.gov/);
+  assert.match(hudFailoverUrls[1], /services\.arcgis\.com\/VTyQ9soqVukalItT\/arcgis\/rest\/services\/SF_REO\/FeatureServer\/0\/query/);
+  assert.equal(hudFailoverOut.listings.length, 1);
+  assert.match(hudFailoverOut.listings[0].sourceUrl, /services\.arcgis\.com\/VTyQ9soqVukalItT\/arcgis\/rest\/services\/SF_REO\/FeatureServer\/0\/query/);
+
   // ServiceLink interiorSqFt, raw notice, websiteUrl, truncated
   const slOut = await collectServiceLink({
     maxRecords: 5,

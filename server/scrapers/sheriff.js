@@ -228,11 +228,11 @@ class SheriffSaleScraper extends BaseScraper {
       seenCountyKeys.add(dedupeKey);
       this.counties.push(c);
     }
-    this.timeoutMs = 30000;
+    this.timeoutMs = Number(options.timeoutMs) > 0 ? Number(options.timeoutMs) : 30000;
     this.useScrapling = options.useScrapling ?? isScraplingEnabled('sheriff');
     this.extract = options.extractImpl || extractWithScrapling;
     this.lastRunReport = null;
-    const defaultCountyBudget = (process.env.VERCEL === '1' || process.env.NOW_REGION) ? 4 : ((process.env.RENDER === 'true' || process.env.NODE_ENV === 'production') ? 20 : this.counties.length);
+    const defaultCountyBudget = (process.env.VERCEL === '1' || process.env.NOW_REGION) ? 2 : ((process.env.RENDER === 'true' || process.env.NODE_ENV === 'production') ? 20 : this.counties.length);
     this.maxCounties = Math.max(1, Number(options.maxCounties || process.env.SHERIFF_MAX_COUNTIES || defaultCountyBudget || 1));
     const initialOffset = parseCountyOffset(options.countyOffset ?? options.checkpoint ?? process.env.SHERIFF_COUNTY_OFFSET ?? 0);
     this.countyRotationOffset = initialOffset != null ? initialOffset : 0;
@@ -261,6 +261,10 @@ class SheriffSaleScraper extends BaseScraper {
     }
     const deadlineAt = Number(options?.deadlineAt) || 0;
     const isSliceMode = Boolean(options?.slice);
+    const sliceTimeoutMs = Number(options?.timeoutMs) > 0 ? Number(options.timeoutMs) : this.timeoutMs;
+    if (isSliceMode && deadlineAt > 0 && !options?.maxCounties) {
+      runMaxCounties = Math.min(runMaxCounties, 2);
+    }
     return this.executeWithRetry(async () => {
       const activePool = this.counties.filter((c) => c?.scrapeEnabled !== false);
       const rotationPool = activePool.length > 0 ? activePool : this.counties;
@@ -303,14 +307,17 @@ class SheriffSaleScraper extends BaseScraper {
       this._lastExtraction = null;
       const concurrency = Math.max(1, Math.min(4, Number(process.env.SHERIFF_COUNTY_CONCURRENCY) || 3));
       const countyResults = await mapWithConcurrency(targetCounties, concurrency, async (c) => {
-        if (deadlineAt && Date.now() >= deadlineAt - 2000) {
+        if (deadlineAt && Date.now() >= deadlineAt - 3000) {
           return { county: c, ok: false, skippedDeadline: true, listings: [] };
         }
         const unit = `${c.name},${c.state}`;
         try {
-          const countyListings = await this.scrapeCounty(c, report);
+          const countyListings = await this.scrapeCounty(c, report, { deadlineAt, timeoutMs: sliceTimeoutMs });
           return { county: c, ok: true, listings: countyListings };
         } catch (err) {
+          if (err?.code === 'SLICE_DEADLINE') {
+            return { county: c, ok: false, skippedDeadline: true, listings: [] };
+          }
           recordUnitFailure(report, unit, err, 'county');
           console.warn(`[${this.name}] Warning for ${c.name} County: ${err.message}`);
           return { county: c, ok: false, listings: [] };
@@ -452,7 +459,7 @@ class SheriffSaleScraper extends BaseScraper {
     if (isTx) {
       return this.fetchCountyTexasTaxSale(c, runReport, options);
     }
-    const listings = await this.fetchCountyRealauction(c);
+    const listings = await this.fetchCountyRealauction(c, options);
     if (runReport) {
       const unit = `${c.name},${c.state}`;
       recordUnitSuccess(runReport, unit, listings.length);
@@ -469,8 +476,18 @@ class SheriffSaleScraper extends BaseScraper {
 
     let html = options.html || c.html;
     if (!html) {
+      const deadlineAt = Number(options?.deadlineAt) || 0;
+      if (deadlineAt > 0 && (deadlineAt - Date.now()) <= 2000) {
+        const err = new Error('Sheriff slice deadline reached');
+        err.code = 'SLICE_DEADLINE';
+        throw err;
+      }
+      const reqTimeoutMs = deadlineAt > 0
+        ? Math.min(Number(options?.timeoutMs) || this.timeoutMs, Math.max(1000, deadlineAt - Date.now() - 1500))
+        : (Number(options?.timeoutMs) || this.timeoutMs);
       const ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36';
       html = await this.requestText(targetUrl, {
+        timeoutMs: reqTimeoutMs,
         circuitBreaker: this.getCountyCircuitBreaker(c),
         headers: {
           'User-Agent': ua,
@@ -535,7 +552,11 @@ class SheriffSaleScraper extends BaseScraper {
     return getNextTexasTaxSaleDate(fromDate);
   }
 
-  async fetchCountyRealauction(county) {
+  async fetchCountyRealauction(county, options = {}) {
+    const deadlineAt = Number(options?.deadlineAt) || 0;
+    const configuredTimeout = Number(options?.timeoutMs) > 0 ? Number(options.timeoutMs) : this.timeoutMs;
+    const remainingMs = () => (deadlineAt > 0 ? deadlineAt - Date.now() : Infinity);
+    const hasTimeBudget = (minMs = 2500) => remainingMs() > minMs;
     const isTaxDeed = String(county.domain || '').toLowerCase().includes('realtaxdeed.com');
     const ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36';
     const baseUrl = `https://${county.domain}`;
@@ -555,10 +576,19 @@ class SheriffSaleScraper extends BaseScraper {
           err.code = 'SSRF_BLOCKED';
           throw err;
         }
-        const timeoutMs = Number.isFinite(Number(this.timeoutMs)) && Number(this.timeoutMs) > 0
-          ? Number(this.timeoutMs)
+        let timeoutMs = Number.isFinite(Number(configuredTimeout)) && Number(configuredTimeout) > 0
+          ? Number(configuredTimeout)
           : 15000;
-        const maxAttempts = 2;
+        if (deadlineAt > 0) {
+          const budget = remainingMs() - 1500;
+          if (budget <= 500) {
+            const err = new Error('Sheriff slice deadline reached');
+            err.code = 'SLICE_DEADLINE';
+            throw err;
+          }
+          timeoutMs = Math.min(timeoutMs, budget);
+        }
+        const maxAttempts = (deadlineAt > 0 && remainingMs() <= 8000) ? 1 : 2;
         let lastErr = null;
         for (let attempt = 1; attempt <= maxAttempts; attempt++) {
           const signal = init.signal || (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
@@ -610,7 +640,7 @@ class SheriffSaleScraper extends BaseScraper {
             return res;
           } catch (err) {
             lastErr = err;
-            if (attempt >= maxAttempts || err?.code === 'SSRF_BLOCKED' || err?.code === 'CIRCUIT_OPEN') throw err;
+            if (attempt >= maxAttempts || err?.code === 'SSRF_BLOCKED' || err?.code === 'CIRCUIT_OPEN' || err?.code === 'SLICE_DEADLINE') throw err;
           }
         }
         throw lastErr;
@@ -669,6 +699,7 @@ class SheriffSaleScraper extends BaseScraper {
           const accumulatedListings = [];
 
           for (let dateIdx = 0; dateIdx < datesToTry.length; dateIdx++) {
+            if (!hasTimeBudget(2500)) break;
             const targetDate = datesToTry[dateIdx];
             if (dateIdx > 0) await this.crawlJitter();
             if (targetDate) {
@@ -681,6 +712,7 @@ class SheriffSaleScraper extends BaseScraper {
 
             const maxPages = Math.max(1, Math.min(5, Number(process.env.REALAUCTION_MAX_PAGES_PER_DATE) || 3));
             for (let page = 0; page < maxPages; page++) {
+              if (!hasTimeBudget(2500)) break;
               if (page > 0) await this.crawlJitter();
               const ajaxUrl = `${baseUrl}/index.cfm?zaction=AUCTION&Zmethod=UPDATE&FNC=LOAD&AREA=W&PageDir=${page}&doR=1&tx=${Date.now()}&bypassPage=1&test=1`;
               const res2 = await fetchAjax(ajaxUrl, {
@@ -710,8 +742,9 @@ class SheriffSaleScraper extends BaseScraper {
               }
             }
 
-            try {
-              const cancelUrl = `${baseUrl}/index.cfm?zaction=AUCTION&Zmethod=UPDATE&FNC=LOAD&AREA=C&PageDir=0&doR=1&tx=${Date.now()}&bypassPage=1&test=1`;
+            if (hasTimeBudget(2500)) {
+              try {
+                const cancelUrl = `${baseUrl}/index.cfm?zaction=AUCTION&Zmethod=UPDATE&FNC=LOAD&AREA=C&PageDir=0&doR=1&tx=${Date.now()}&bypassPage=1&test=1`;
               const resCancel = await fetchAjax(cancelUrl, {
                 headers: {
                   'User-Agent': ua,
@@ -732,7 +765,8 @@ class SheriffSaleScraper extends BaseScraper {
                   }
                 }
               }
-            } catch (_) {}
+              } catch (_) {}
+            }
           }
           if (accumulatedListings.length > 0) {
             const byId = new Map();

@@ -53,7 +53,7 @@ test('truncation is visible and reversible, not silent', () => {
   // what keep the bound honest rather than a data-loss bug.
   assert.match(src, /Show\s*\{?[\s\S]{0,80}?more/i,
     `${SRC} must offer a control that reveals the next page`);
-  assert.match(src, /Showing\s*\{[\s\S]{0,120}?of\s*\{[\s\S]{0,120}?match/i,
+  assert.match(src, /Showing\s*\{[\s\S]{0,120}?of\s*\{[\s\S]{0,120}?match|tUi\.showingMatchingOf[\s\S]{0,160}?visible\.length[\s\S]{0,160}?displayCount/i,
     `${SRC} must state how many of how many are shown`);
   assert.match(src, /setVisibleCount\(\(n\) => n \+ PAGE_SIZE\)/,
     `${SRC} must grow the window rather than jump to the end`);

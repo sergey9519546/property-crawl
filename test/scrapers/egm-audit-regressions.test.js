@@ -844,3 +844,80 @@ test('civilview empty-county and deadline-aborted slices return cleanly without 
   assert.equal(scraper.lastRunReport.partialSweep, true);
   assert.equal(scraper.lastRunReport.nextContinuationToken, '1');
 });
+
+test('HudHomeScraper fails over to HUD_REO_AGOL_LAYER when egis.hud.gov throws TLS/network error and cites fallback layer', async () => {
+  const { HudHomeScraper, HUD_REO_LAYER, HUD_REO_AGOL_LAYER } = require('../../server/scrapers/hud');
+  const requestedUrls = [];
+  const hud = new HudHomeScraper({
+    inventoryUrl: HUD_REO_LAYER,
+    states: ['AL', 'OH'],
+    maxStates: 2,
+    stateConcurrency: 1,
+    maxPagesPerState: 1,
+    useScrapling: false,
+  });
+  hud.crawlJitter = async () => {};
+  hud.requestText = async (url) => {
+    requestedUrls.push(url);
+    if (url.startsWith(HUD_REO_LAYER)) {
+      throw new Error('fetch failed UNABLE_TO_VERIFY_LEAF_SIGNATURE');
+    }
+    const state = url.includes("STATE_CODE+%3D+%27OH%27") || url.includes("STATE_CODE='OH'") ? 'OH' : 'AL';
+    return JSON.stringify({
+      features: [{
+        attributes: {
+          OBJECTID: state === 'AL' ? 1 : 2,
+          CASE_STEP_NUMBER: 6,
+          CASE_NUM: state === 'AL' ? '011-662347' : '412-123456',
+          ADDRESS: state === 'AL' ? '2220 E TUSCALOOSA A' : '100 MAIN ST',
+          CITY: state === 'AL' ? 'GADSDEN' : 'COLUMBUS',
+          STATE_CODE: state,
+          DISPLAY_ZIP_CODE: state === 'AL' ? 35904 : 43215,
+          MAP_LATITUDE: 34.028,
+          MAP_LONGITUDE: -86.038,
+        },
+        geometry: { x: -86.038, y: 34.028 },
+      }],
+      exceededTransferLimit: false,
+    });
+  };
+  const listings = await hud.scrapeFeed();
+  assert.equal(listings.length, 2);
+  assert.equal(requestedUrls.filter((u) => u.startsWith(HUD_REO_LAYER)).length, 1);
+  assert.equal(requestedUrls.filter((u) => u.startsWith(HUD_REO_AGOL_LAYER)).length, 2);
+  assert.ok(listings[0].sourceUrl.startsWith(HUD_REO_AGOL_LAYER));
+  assert.equal(listings[0].provenance.sourceLayer, HUD_REO_AGOL_LAYER);
+});
+
+test('SheriffSaleScraper slice mode caps counties at 2 and treats SLICE_DEADLINE as skippedDeadline', async () => {
+  const { SheriffSaleScraper } = require('../../server/scrapers/sheriff');
+  const scraper = new SheriffSaleScraper({
+    counties: [
+      { name: 'Alpha', domain: 'alpha.realforeclose.com', state: 'FL' },
+      { name: 'Beta', domain: 'beta.realforeclose.com', state: 'FL' },
+      { name: 'Gamma', domain: 'gamma.realforeclose.com', state: 'FL' },
+      { name: 'Delta', domain: 'delta.realforeclose.com', state: 'FL' },
+    ],
+    useScrapling: false,
+    timeoutMs: 5000,
+  });
+  scraper.crawlJitter = async () => {};
+  const attempted = [];
+  scraper.scrapeCounty = async (county, _report, opts) => {
+    attempted.push({ name: county.name, timeoutMs: opts?.timeoutMs, deadlineAt: opts?.deadlineAt });
+    if (county.name === 'Beta') {
+      const err = new Error('Sheriff slice deadline reached');
+      err.code = 'SLICE_DEADLINE';
+      throw err;
+    }
+    return [];
+  };
+  const deadlineAt = Date.now() + 15_000;
+  const out = await scraper.scrapeFeed({ slice: true, deadlineAt, timeoutMs: 8000 });
+  assert.deepEqual(attempted.map((a) => a.name), ['Alpha', 'Beta']);
+  assert.equal(attempted[0].timeoutMs, 8000);
+  assert.equal(attempted[0].deadlineAt, deadlineAt);
+  assert.equal(out.partialSweep, true);
+  assert.equal(out.nextContinuationToken, '1');
+  assert.equal(scraper.lastRunReport.failures.length, 0);
+});

@@ -29,6 +29,8 @@ const MECKLENBURG_QUERY_URL = `${MECKLENBURG_BASE_URL}/query`;
 
 const HUD_QUERY_URL =
   'https://egis.hud.gov/arcgis/rest/services/cpdmaps/HudSfReo/MapServer/1/query';
+const HUD_FALLBACK_QUERY_URL =
+  'https://services.arcgis.com/VTyQ9soqVukalItT/arcgis/rest/services/SF_REO/FeatureServer/0/query';
 const DEFAULT_HUD_STATES = Object.freeze(['OH', 'NJ']);
 
 const SERVICELINK_LISTINGS_URL =
@@ -102,6 +104,7 @@ export async function collectDetroitDlba({ maxRecords = 200, offset = 0, fetchIm
   const seen = new Set();
   let curOffset = Math.max(0, Math.floor(Number(offset) || 0));
   let truncated = false;
+  let activeHudQueryUrl = HUD_QUERY_URL;
 
   while (listings.length < target) {
     const requestCount = Math.min(pageSize, target - listings.length);
@@ -196,6 +199,7 @@ export async function collectMecklenburgTax({ maxRecords = 200, offset = 0, fetc
   const seen = new Set();
   let curOffset = Math.max(0, Math.floor(Number(offset) || 0));
   let truncated = false;
+  let activeHudQueryUrl = HUD_QUERY_URL;
 
   while (listings.length < target) {
     const requestCount = Math.min(pageSize, target - listings.length);
@@ -314,24 +318,41 @@ export async function collectHud({ maxRecords = 200, offset = 0, states = null, 
   const seen = new Set();
   let curOffset = Math.max(0, Math.floor(Number(offset) || 0));
   let truncated = false;
+  let activeHudQueryUrl = HUD_QUERY_URL;
 
   while (listings.length < target) {
     const requestCount = Math.min(pageSize, target - listings.length);
-    const url = new URL(HUD_QUERY_URL);
-    url.searchParams.set('where', stateFilterSql);
-    url.searchParams.set('outFields', '*');
-    url.searchParams.set('outSR', '4326');
-    url.searchParams.set('returnGeometry', 'true');
-    url.searchParams.set('orderByFields', 'OBJECTID ASC');
-    url.searchParams.set('resultOffset', String(curOffset));
-    url.searchParams.set('resultRecordCount', String(requestCount));
-    url.searchParams.set('f', 'json');
-
-    const res = await fetchImpl(url.toString(), {
-      headers: { Accept: 'application/json' },
-      signal: typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(15_000) : undefined,
-    });
-    if (!res.ok) throw new Error(`hud upstream HTTP ${res.status}`);
+    const buildQueryUrl = (baseUrl) => {
+      const u = new URL(baseUrl);
+      u.searchParams.set('where', stateFilterSql);
+      u.searchParams.set('outFields', '*');
+      u.searchParams.set('outSR', '4326');
+      u.searchParams.set('returnGeometry', 'true');
+      u.searchParams.set('orderByFields', 'OBJECTID ASC');
+      u.searchParams.set('resultOffset', String(curOffset));
+      u.searchParams.set('resultRecordCount', String(requestCount));
+      u.searchParams.set('f', 'json');
+      return u.toString();
+    };
+    const fetchHudPage = async (baseUrl) => {
+      const r = await fetchImpl(buildQueryUrl(baseUrl), {
+        headers: { Accept: 'application/json' },
+        signal: typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(15_000) : undefined,
+      });
+      if (!r.ok) throw new Error(`hud upstream HTTP ${r.status}`);
+      return r;
+    };
+    let res;
+    try {
+      res = await fetchHudPage(activeHudQueryUrl);
+    } catch (err) {
+      if (activeHudQueryUrl === HUD_QUERY_URL && listings.length === 0) {
+        activeHudQueryUrl = HUD_FALLBACK_QUERY_URL;
+        res = await fetchHudPage(activeHudQueryUrl);
+      } else {
+        throw err;
+      }
+    }
     const payload = await res.json();
     if (payload?.error) throw new Error(payload.error.message || 'hud ArcGIS error');
     const features = Array.isArray(payload?.features) ? payload.features : [];
@@ -358,7 +379,7 @@ export async function collectHud({ maxRecords = 200, offset = 0, states = null, 
       if (seen.has(id)) continue;
       seen.add(id);
 
-      const sourceUrl = `${HUD_QUERY_URL}?${new URLSearchParams({ where: `CASE_NUM = '${caseNum}'`, outFields: '*', f: 'pjson' }).toString()}`;
+      const sourceUrl = `${activeHudQueryUrl}?${new URLSearchParams({ where: `CASE_NUM = '${caseNum}'`, outFields: '*', f: 'pjson' }).toString()}`;
       listings.push({
         id,
         source: 'hud',

@@ -146,6 +146,12 @@ test('hasSourceRecordShape: HUD egis.hud.gov requires bounded CASE_NUM query and
 
   const badPath = url('https://egis.hud.gov/arcgis/rest/services/cpdmaps/hudsfreo/mapserver/2/query?where=CASE_NUM%3D%27000-123456%27&outFields=*&f=json');
   assert.equal(hasSourceRecordShape('hud', badPath), false, 'wrong mapserver layer');
+
+  const agolOk = url('https://services.arcgis.com/VTyQ9soqVukalItT/arcgis/rest/services/SF_REO/FeatureServer/0/query?where=CASE_NUM%3D%27011-662347%27&outFields=*&f=pjson');
+  assert.equal(hasSourceRecordShape('hud', agolOk), true, 'official HUD ArcGIS Online SF_REO layer allowed');
+
+  const agolWrongOrg = url('https://services.arcgis.com/OTHER_ORG/arcgis/rest/services/SF_REO/FeatureServer/0/query?where=CASE_NUM%3D%27011-662347%27&outFields=*&f=pjson');
+  assert.equal(hasSourceRecordShape('hud', agolWrongOrg), false, 'arbitrary services.arcgis.com path rejected for hud');
 });
 
 // --- hasSourceRecordShape: hud property-details ---------------------
