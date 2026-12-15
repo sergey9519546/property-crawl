@@ -997,7 +997,7 @@ export function DiscoveryWorkbench({ initialPayload = null }: { initialPayload?:
                     }
                     className="inline-flex items-center gap-1 rounded-full bg-line px-2.5 py-1 text-label font-semibold text-ink"
                   >
-                    {booleanChipLabel || `${localizedFilterLabels[key] || filterLabels[key] || key}: ${key === "hasDocuments" ? (value === "true" ? "Available" : value === "false" ? "None posted" : "Not stated") : key === "hasPhoto" ? (value === "true" ? "Has photo" : "No photo") : key === "seniorLien" ? (value === "clean" ? "No senior-lien flag" : "High risk") : key === "redemption" ? (value === "immediate" ? "Immediate deed" : "Active redemption") : key === "enrolledOnly" ? (value === "true" ? "Enrolled counties only" : "Unenrolled counties") : (key === "source" ? formatSourceFacetLabel(value!) : sourceDisplayText(value!).replace(/_/g, " "))}`}
+                    {booleanChipLabel || `${localizedFilterLabels[key] || filterLabels[key] || key}: ${key === "hasDocuments" ? (value === "true" ? "Available" : value === "false" ? "None posted" : "Not stated") : key === "hasPhoto" ? (value === "true" ? "Has photo" : "No photo") : key === "seniorLien" ? (value === "clean" ? "No senior-lien flag" : "High risk") : key === "redemption" ? (value === "immediate" ? "Immediate deed" : "Active redemption") : key === "enrolledOnly" ? (value === "true" ? "Enrolled counties only" : "Unenrolled counties") : key === "source" ? formatSourceFacetLabel(value!) : key === "county" ? cleanCountyDisplay(value!) : formatSlugLabel(sourceDisplayText(value!))}`}
                     <X size={12} />
                   </button>
                 );

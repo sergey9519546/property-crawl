@@ -57,6 +57,6 @@ test('DetailSectionNav sticky positioning is not defeated by root overflow-x:hid
 
   const navContent = fs.readFileSync(path.join(ROOT, 'src/components/listings/detail-section-nav.tsx'), 'utf8');
   assert.match(navContent, /\bsticky\b/, 'DetailSectionNav must stay sticky');
-  assert.match(navContent, /\btop-24\b/, 'DetailSectionNav must clear the two-row WorkspaceShell header below 2xl');
+  assert.match(navContent, /\btop-28\b/, 'DetailSectionNav must clear the two-row WorkspaceShell header below 2xl');
   assert.match(navContent, /\b2xl:top-16\b/, 'DetailSectionNav must sit cleanly below the single-row WorkspaceShell header at 2xl+');
 });

@@ -13,6 +13,7 @@ import type { Feature as GeoJsonFeature } from "geojson";
 import { displayMoney, displayText, knownNumber } from "@/lib/listing-display";
 import { inspectMapLocation, groupMapLocations, inspectParcelBoundaryInputs } from "@/lib/listing-map-policy";
 import { sourceDisplayText } from "@/lib/source-display";
+import { cleanCountyDisplay } from "@/lib/county-display";
 import { ListingCompareToggle } from "@/components/listings/listing-compare";
 import { useLocale } from "@/components/i18n/locale-provider";
 import { formatLocaleNumber, formatUsd, interpolate } from "@/lib/i18n/translator";
@@ -540,7 +541,7 @@ export function MarketMap({ listings, onUnderwrite, returnTo }: MarketMapProps) 
             <div data-testid="map-fallback-list" className="mx-auto mt-3 grid max-w-3xl gap-2 sm:grid-cols-2">
               {mappable.map((listing) => (
                 <button key={listing.id} type="button" onClick={() => selectListing(listing, false)} className="flex min-h-16 items-center justify-between gap-3 rounded-card border border-line bg-card px-4 py-3 text-left shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink" aria-label={interpolate(t.mmInspectNoTilesAria, { address: listing.address })}>
-                  <span className="min-w-0"><span className="block truncate text-sm font-bold text-ink">{listing.address}</span><span className="block text-xs text-ink-3">{[displayText(listing.city, listing.state), listing.state].filter(Boolean).join(", ")}{listing.county ? ` · ${interpolate(t.mmCountySuffix, { county: listing.county })}` : ""}</span></span>
+                  <span className="min-w-0"><span className="block truncate text-sm font-bold text-ink">{listing.address}</span><span className="block text-xs text-ink-3">{[displayText(listing.city, listing.state), listing.state].filter(Boolean).join(", ")}{listing.county ? ` · ${interpolate(t.mmCountySuffix, { county: cleanCountyDisplay(listing.county) })}` : ""}</span></span>
                   <span className="shrink-0 rounded-control bg-paper px-2 py-1 text-xs font-extrabold text-ink-2">{knownNumber(listing.dealScore) ?? "—"}</span>
                 </button>
               ))}
@@ -614,7 +615,7 @@ function MapPreview({
           </Link>
         </h4>
         <p className="mt-1 flex items-center gap-1 text-xs text-ink-3">
-          <MapPin className="h-3.5 w-3.5" aria-hidden /> {displayText(listing.city, listing.state)}, {listing.state}{listing.county ? ` · ${interpolate(t.mmCountySuffix, { county: listing.county })}` : ""}
+          <MapPin className="h-3.5 w-3.5" aria-hidden /> {displayText(listing.city, listing.state)}, {listing.state}{listing.county ? ` · ${interpolate(t.mmCountySuffix, { county: cleanCountyDisplay(listing.county) })}` : ""}
         </p>
       </div>
       {relatedListings.length > 1 && (
