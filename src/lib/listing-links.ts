@@ -319,12 +319,14 @@ export function getSourceLinkPresentation(
     const urlObj = new URL(exactUrl);
     const aid = urlObj.searchParams.get("aid") || (prov.recordId ? String(prov.recordId) : null);
     const calendarUrl = `${urlObj.origin}/index.cfm?zaction=USER&zmethod=CALENDAR`;
+    const compactFlCounties: Record<string, string> = { indianriver: "Indian River", miamidade: "Miami-Dade", palmbeach: "Palm Beach", santarosa: "Santa Rosa", stjohns: "St. Johns", stlucie: "St. Lucie" };
+    const countyDisplay = listing.county ? (compactFlCounties[listing.county.trim().toLowerCase()] ?? listing.county) : "";
     return {
       exactUrl,
       primaryUrl: exactUrl,
-      primaryLabel: aid ? `Open ${listing.county || labelName} Preview (Aid #${aid})` : `Open Exact ${labelName} Preview`,
+      primaryLabel: aid ? `Open ${countyDisplay || labelName} Preview (Aid #${aid})` : `Open Exact ${labelName} Preview`,
       sessionGateUrl: calendarUrl,
-      sessionGateLabel: `Open ${listing.county || "County"} Auction Calendar`,
+      sessionGateLabel: `Open ${countyDisplay || "County"} Auction Calendar`,
       rawEvidenceUrl: null,
       rawEvidenceLabel: null,
       kind: "direct_property",

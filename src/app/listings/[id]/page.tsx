@@ -559,7 +559,7 @@ export default async function ListingPage({ params, searchParams }: Props) {
               photoOrigin={publisherPhoto ? "publisher" : secondaryMedia.accepted ? "secondary" : undefined}
               photoProvider={secondaryMedia.accepted ? secondaryMedia.provider : undefined}
               photoSourceUrl={secondaryMedia.accepted ? secondaryMedia.sourceRecordUrl : undefined}
-              sourceLabel={publishedText(provenance.publisher, source?.label ?? listing.source)}
+              sourceLabel={sourceDisplayText(publishedText(provenance.publisher, source?.label ?? listing.source))}
               lat={mapLocation.accepted ? finiteNumber(listing.lat) : null}
               lng={mapLocation.accepted ? finiteNumber(listing.lng) : null}
               locationDisclosure={isDemo ? "Unverified snapshot location — confirm the parcel at the source." : undefined}
@@ -954,7 +954,7 @@ export default async function ListingPage({ params, searchParams }: Props) {
             <DueDiligenceChecklist listing={listing} className="scroll-mt-6" />
             <ListingCompare listingId={listing.id} label={listing.address} />
             <div className={hasAssessorEnrollment ? "grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-start" : "space-y-4"}>
-              {hasAssessorEnrollment ? <Parcel3DVisualizer listing={listing} /> : <p className="rounded-control border border-line bg-card px-4 py-2.5 text-xs text-ink-3" data-testid="parcel-boundary-not-enrolled">Lot boundary map isn&apos;t available for this county yet{listing.state ? ` (${[publishedText(listing.county, ""), listing.state].filter(Boolean).join(", ")})` : ""}.</p>}
+              {hasAssessorEnrollment ? <Parcel3DVisualizer listing={listing} /> : <p className="rounded-control border border-line bg-card px-4 py-2.5 text-xs text-ink-3" data-testid="parcel-boundary-not-enrolled">Lot boundary map isn&apos;t available for this county yet{listing.state ? ` (${[sourceDisplayText(publishedText(listing.county, "")), listing.state].filter(Boolean).join(", ")})` : ""}.</p>}
               <NearbyComps listingId={listing.id} targetAddress={listing.address} targetSqft={listing.sqft} targetOpeningBid={openingBid} />
             </div>
             {gisLink && (
