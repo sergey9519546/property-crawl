@@ -617,7 +617,7 @@ export default async function CountyDocketPage({ params }: PageProps) {
                       <span className="text-xs text-ink-3">{propType}</span>
                     </div>
                     <h3 className="text-base font-semibold text-ink">
-                      <Link href={`/listings/${encodeURIComponent(item.id)}`} className="hover:underline">
+                      <Link href={`/listings/${encodeURIComponent(item.id)}`} prefetch={false} className="hover:underline">
                         {address}
                       </Link>
                     </h3>
@@ -642,6 +642,7 @@ export default async function CountyDocketPage({ params }: PageProps) {
                       )}
                       <Link
                         href={`/listings/${encodeURIComponent(item.id)}`}
+                        prefetch={false}
                         className="inline-flex items-center gap-1 rounded-control border border-line-strong bg-paper px-2.5 py-1 text-xs font-medium text-ink-2 hover:bg-line"
                       >
                         {m.states.viewDetails} <ExternalLink className="h-3 w-3" />

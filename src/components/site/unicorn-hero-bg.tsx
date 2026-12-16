@@ -1,3 +1,4 @@
+// acknowledged-orphan: Retired Arcade WebGL hero background; replaced by architectural plat hairline grid in hero.tsx.
 "use client";
 
 import * as React from "react";

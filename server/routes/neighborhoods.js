@@ -255,7 +255,7 @@ function createNeighborhoodsHandler(dependencies = {}) {
           limit,
           nowMs: now()
         });
-        res.setHeader('Cache-Control', 'no-store');
+        res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=3600, stale-while-revalidate=43200');
         return res.json({
           schema: 'property-crawl.neighborhoods/v1',
           count: nativeResult.neighborhoods.length,
@@ -292,7 +292,7 @@ function createNeighborhoodsHandler(dependencies = {}) {
       const listingsBucketed = stats.reduce((sum, b) => sum + b.count, 0);
       const listingsCovered = stats.slice(0, limit).reduce((sum, b) => sum + b.count, 0);
 
-      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=3600, stale-while-revalidate=43200');
       return res.json({
         schema: 'property-crawl.neighborhoods/v1',
         count: buckets.length,
@@ -329,7 +329,7 @@ function createNeighborhoodsHandler(dependencies = {}) {
       if (!nativeSingle) {
         return sendJsonStatus(404, { error: 'neighborhood_not_found', key: `${parsed.kind}:${parsed.key}` });
       }
-      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=3600, stale-while-revalidate=43200');
       return res.json({
         schema: 'property-crawl.neighborhoods/v1',
         maxAgeDays,
@@ -365,7 +365,7 @@ function createNeighborhoodsHandler(dependencies = {}) {
     if (!bucket) {
       return sendJsonStatus(404, { error: 'neighborhood_not_found', key: `${parsed.kind}:${parsed.key}` });
     }
-    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=3600, stale-while-revalidate=43200');
     return res.json({
       schema: 'property-crawl.neighborhoods/v1',
       maxAgeDays,

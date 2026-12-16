@@ -62,6 +62,7 @@ const getCachedStateCounties = cache(async (state: string): Promise<{ total: num
   const [coverageResult, liveFacetResult] = await Promise.all([
     loadStateCountiesImpl(state),
     fetch(`${apiUrl}/api/listings?state=${encodeURIComponent(state)}&limit=1&facets=county`, {
+      next: { revalidate: 1800 },
       signal: AbortSignal.timeout(4_000),
     })
       .then(async (res) => (res.ok ? (await res.json()) as { total?: unknown; facets?: { county?: Array<{ value?: unknown; count?: unknown }> } } : null))
@@ -268,31 +269,31 @@ export default async function StateCountiesPage({ params }: { params: Promise<{ 
         </div>
 
         {hasRule ? (
-          <div className="mt-8 rounded-card border border-catch/30 bg-catch-wash p-5 text-catch-ink shadow-sm">
+          <div className="mt-8 rounded-card border border-line border-l-2 border-l-condition-rule bg-card p-5 text-ink-2 shadow-sm">
             <div className="flex items-start gap-3">
-              <Scale className="mt-0.5 h-5 w-5 shrink-0 text-catch-ink" />
+              <Scale className="mt-0.5 h-5 w-5 shrink-0 text-condition" />
               <div>
-                <p className="text-label font-semibold uppercase tracking-[0.12em]">
-                  {interpolate(m.states.redemptionBannerEyebrow, { state })}
+                <p className="font-mono text-label font-medium uppercase tracking-wider text-condition">
+                  {`STATUTORY REDEMPTION · ${state}`}
                 </p>
-                <p className="mt-1 text-sm leading-relaxed">{redemption.label}</p>
+                <p className="mt-1 text-sm leading-relaxed text-ink-2">{redemption.label}</p>
 
                 {redemption.upsetBid && redemption.upsetBid.hasUpsetBid && (
-                  <div className="mt-3 rounded-control border border-catch/40 bg-card p-3 text-xs text-ink">
-                    <span className="font-bold text-catch-ink">{interpolate(m.states.upsetRulePrefix, { statute: redemption.upsetBid.statute })}</span>{" "}
+                  <div className="mt-3 rounded-control border border-line bg-surface p-3 text-xs text-ink-2">
+                    <span className="font-semibold text-ink">{interpolate(m.states.upsetRulePrefix, { statute: redemption.upsetBid.statute })}</span>{" "}
                     {redemption.upsetBid.description}
                   </div>
                 )}
 
                 {redemption.homesteadDistinction && redemption.homesteadDistinction.hasDistinction && (
-                  <div className="mt-3 rounded-control border border-catch/40 bg-card p-3 text-xs text-ink">
-                    <span className="font-bold text-catch-ink">{interpolate(m.states.homesteadRulePrefix, { statute: redemption.homesteadDistinction.statute })}</span>{" "}
+                  <div className="mt-3 rounded-control border border-line bg-surface p-3 text-xs text-ink-2">
+                    <span className="font-semibold text-ink">{interpolate(m.states.homesteadRulePrefix, { statute: redemption.homesteadDistinction.statute })}</span>{" "}
                     {redemption.homesteadDistinction.description}
                   </div>
                 )}
 
                 <p className="mt-2 text-xs">
-                  <Link href="/resources" className="font-semibold underline">
+                  <Link href="/resources" prefetch={false} className="font-semibold text-ink underline underline-offset-4">
                     {m.states.moreCatchesLink}
                   </Link>
                 </p>
@@ -354,7 +355,7 @@ export default async function StateCountiesPage({ params }: { params: Promise<{ 
 
         <div className="mt-8 rounded-card border border-line bg-card p-6 shadow-sm">
           <div className="flex items-start gap-3">
-            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-catch-ink" />
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-condition" />
             <div>
               <h2 className="text-sm font-bold text-ink">
                 {interpolate(m.states.titleWarningHeading, { state })}
@@ -372,7 +373,7 @@ export default async function StateCountiesPage({ params }: { params: Promise<{ 
           </h2>
 
           {error ? (
-            <p role="alert" className="mt-6 rounded-control border border-catch/30 bg-catch-wash p-4 text-sm text-catch-ink">{error}</p>
+            <p role="alert" className="mt-6 rounded-control border border-blocker-rule/40 bg-blocker-wash p-4 text-sm text-blocker">{error}</p>
           ) : counties.length === 0 ? (
             <p className="mt-6 text-sm text-ink-3">{interpolate(m.states.noCountiesNote, { state })}</p>
           ) : (
@@ -381,6 +382,7 @@ export default async function StateCountiesPage({ params }: { params: Promise<{ 
                 <li key={row.county}>
                   <Link
                     href={`/states/${state}/${countyToSlug(row.county)}`}
+                    prefetch={false}
                     className="block px-5 py-4 text-sm hover:bg-paper transition-colors"
                   >
                     <span className="flex items-center justify-between gap-4">
@@ -400,6 +402,7 @@ export default async function StateCountiesPage({ params }: { params: Promise<{ 
                   <li key="__unassigned">
                     <Link
                       href={`/listings?state=${state}`}
+                      prefetch={false}
                       className="block px-5 py-4 text-sm hover:bg-paper transition-colors bg-paper/40"
                     >
                       <span className="flex items-center justify-between gap-4">

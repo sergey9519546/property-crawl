@@ -109,7 +109,7 @@ export function OpportunitySignalsCard({ listingId, initialData = null, compact 
 
   if (error || !data) {
     return (
-      <div className="p-4 bg-catch-wash rounded-card border border-catch/30 text-xs text-catch-ink flex items-center justify-between">
+      <div className="p-4 bg-condition-wash/50 rounded-card border border-line border-l-2 border-l-condition-rule text-xs text-ink-2 flex items-center justify-between">
         <span>{error || t.sigUnavailable}</span>
       </div>
     );
@@ -156,7 +156,7 @@ export function OpportunitySignalsCard({ listingId, initialData = null, compact 
           <div
             className={cn(
               "px-2.5 py-1 rounded-control text-label font-extrabold uppercase tracking-wide shrink-0",
-              isHigh && "bg-catch text-ink border border-catch",
+              isHigh && "rounded-tag border border-blocker-rule/40 bg-blocker-wash text-blocker",
               isMed && "bg-white/10 text-white/75 border border-white/20",
               !isHigh && !isMed && "bg-white/5 text-white/60 border border-white/10"
             )}
@@ -169,7 +169,7 @@ export function OpportunitySignalsCard({ listingId, initialData = null, compact 
       {/* An unreadable observation store means the "nothing found" signals were
           never actually checked, so the score cannot be read as a clean result. */}
       {data.historyUnavailable && (
-        <div className="flex items-start gap-2 border-b border-catch/30 bg-catch-wash px-5 py-3 text-xs text-catch-ink">
+        <div className="flex items-start gap-2 border-b border-line border-l-2 border-l-condition-rule bg-condition-wash/50 px-5 py-3 text-xs text-ink-2">
           <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <p>{t.sigHistoryUnavailable}</p>
         </div>
@@ -250,8 +250,8 @@ export function OpportunitySignalsCard({ listingId, initialData = null, compact 
                 className={cn(
                   "p-3.5 rounded-control border transition text-xs",
                   isSupported && "bg-paper border-line",
-                  isContradicted && "bg-catch-wash border-catch/30",
-                  !isSupported && !isContradicted && "bg-card border-catch/30"
+                  isContradicted && "bg-blocker-wash/60 border-line border-l-2 border-l-blocker-rule",
+                  !isSupported && !isContradicted && "bg-surface/60 border-line"
                 )}
               >
                 <div className="flex items-start justify-between gap-2 mb-1.5">
@@ -259,19 +259,19 @@ export function OpportunitySignalsCard({ listingId, initialData = null, compact 
                     {isSupported ? (
                       <CheckCircle2 className="w-4 h-4 text-ink-3 shrink-0" />
                     ) : isContradicted ? (
-                      <AlertTriangle className="w-4 h-4 text-catch-ink shrink-0" />
+                      <AlertTriangle className="w-4 h-4 text-blocker shrink-0" />
                     ) : (
-                      <HelpCircle className="w-4 h-4 text-catch-ink shrink-0" />
+                      <HelpCircle className="w-4 h-4 text-condition shrink-0" />
                     )}
                     <span>{signal.label}</span>
                   </div>
 
                   <span
                     className={cn(
-                      "px-2 py-0.5 rounded-control text-label font-extrabold uppercase shrink-0",
+                      "px-2 py-0.5 rounded-tag text-label font-semibold uppercase shrink-0",
                       isSupported && "bg-line text-ink-2",
-                      isContradicted && "bg-catch text-ink",
-                      !isSupported && !isContradicted && "bg-catch-wash text-catch-ink"
+                      isContradicted && "border border-blocker-rule/40 bg-blocker-wash text-blocker",
+                      !isSupported && !isContradicted && "border border-condition-rule/40 bg-condition-wash/60 text-condition"
                     )}
                   >
                     {signal.status === 'unknown' ? t.sigNeedsCheckBadge : signal.status === 'contradicted' ? t.sigConflictingBadge : t.sigSupportedBadge}

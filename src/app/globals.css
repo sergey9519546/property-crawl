@@ -7,9 +7,9 @@
 :root {
   /* The catch: persimmon wash, border and text (same values as the catch tokens).
      Used as var(--catch-*) in a few inline styles. */
-  --catch-bg: #fff0e9;
-  --catch-border: #ffc4b2;
-  --catch-ink: #a92e14;
+  --catch-bg: #faf0ef;
+  --catch-border: #dfc0be;
+  --catch-ink: #8f2323;
 
   /* Shared interaction motion — fast UI feedback plus one explanatory map pass. */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -29,39 +29,48 @@
    ───────────────────────────────────────────────────────────────────────── */
 @theme {
   /* Ink: one near-black family (midnight ink). */
-  --color-ink: #181529;   /* midnight ink */
-  --color-ink-2: #3d3a4f;   /* body copy, 10:1 on paper */
-  --color-ink-3: #5f5c6e;   /* meta text, 5.9:1 on paper (AA) */
-  --color-paper: #f5f6f7;  /* cool white-gray */ /* page */
-  --color-card: #ffffff;    /* raised surface */
-  --color-line: #e5e7eb;    /* hairlines */
-  --color-line-strong: #d1d5db;
+  --color-ink: #161614;
+  --color-ink-2: #3f3d39;
+  --color-ink-3: #6b675f;
+  --color-paper: #f6f4ef;
+  --color-card: #fcfbf8;
+  --color-line: #e4e0d7;
+  --color-surface: #efece5;
+  --color-surface-ink: #141413;
+  --color-line-strong: #cbc5b8;
 
   /* Brand green: actions and "live" only. Never used to mean "good deal"
      or "verified" — green reads as safe, and nothing here is safe by default. */
-  --color-go: #0b7a56;     /* celadon mint, text-safe; fill #12B981 */
-  --color-go-fill: #12b981;
-  --color-go-wash: #e7f8f0;
+  --color-go: #245943;
+  --color-go-fill: #2d6a4f;
+  --color-go-wash: #ebf2ee;
 
   /* Evidence colours: what a value IS, not how good it is. */
-  --color-catch: #ff5533;        /* persimmon coral: the catch / unknown (fills) */
-  --color-catch-ink: #a92e14;    /* persimmon, text-safe on cream */
-  --color-catch-wash: #fff0e9;
-  --color-yours: #3651e0;        /* periwinkle iris, text-safe; fill #4F6BF6 */
-  --color-yours-wash: #eef1ff;
+  --color-catch: #b5302e;
+  --color-catch-ink: #8f2323;
+  --color-catch-wash: #faf0ef;
+  --color-yours: #26468a;
+  --color-yours-wash: #eef2f9;
+  --color-condition: #8c510a;
+  --color-condition-rule: #c98a2e;
+  --color-condition-wash: #faf4e8;
+  --color-blocker: #8f2323;
+  --color-blocker-rule: #b5302e;
+  --color-blocker-wash: #faf0ef;
 
   /* Signature: sunlit butter. Highlights and brand moments, never data. */
-  --color-signature: #ffe24a;
+  --color-signature: #c98a2e;
 
   /* Shape: three radii, each with a job. */
-  --radius-control: 12px;   /* buttons, inputs */
-  --radius-card: 24px;      /* cards, panels */
+  --radius-tag: 4px;
+  --radius-control: 6px;
+  --radius-card: 8px;
   /* chips and pills use rounded-full */
 
   /* Elevation: three levels, all cast in ink, never pure black. */
-  --shadow-card: 0 1px 2px rgba(24, 21, 41, 0.04), 0 8px 24px rgba(24, 21, 41, 0.05);    /* resting cards */
-  --shadow-raised: 0 1px 2px rgba(24, 21, 41, 0.05), 0 18px 48px rgba(24, 21, 41, 0.1); /* featured card, menus */
-  --shadow-overlay: 0 24px 60px rgba(24, 21, 41, 0.22);                                  /* drawers, dialogs */
+  --shadow-card: 0 1px 2px rgba(22, 22, 20, 0.03);
+  --shadow-raised: 0 4px 16px rgba(22, 22, 20, 0.06), 0 1px 2px rgba(22, 22, 20, 0.04);
+  --shadow-overlay: 0 20px 48px rgba(22, 22, 20, 0.16);
 
   /* Type: six steps replace 36 sizes. */
   --text-display: clamp(2rem, 1.4rem + 2.6vw, 3rem);
@@ -85,6 +94,7 @@
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-inter), var(--font-armenian), system-ui, sans-serif;
+  --font-serif: var(--font-serif), Georgia, "Times New Roman", serif;
   --font-mono: var(--font-geist-mono);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
@@ -126,40 +136,40 @@
      primitive in src/components/ui speaks it. Literal hexes on purpose: the
      palette tokens are inlined by Tailwind and not always emitted as vars.
      Guarded by test/design-tokens.test.mjs. */
-  --radius: 0.75rem;          /* rounded-lg = 12px = the control radius */
-  --background: #ffffff;
-  --foreground: #181529;      /* ink */
+  --radius: 0.375rem;
+  --background: #f6f4ef;
+  --foreground: #161614;
   /* @theme inline maps --color-card to this var, so keep it equal to the
      palette card above, or bg-card silently drifts from the token. */
-  --card: #ffffff;
-  --card-foreground: #181529;
-  --popover: #ffffff;
-  --popover-foreground: #181529;
-  --primary: #181529;         /* ink: the one primary action colour */
-  --primary-foreground: #ffffff;
-  --secondary: #f5f6f7;       /* paper */
-  --secondary-foreground: #181529;
-  --muted: #f5f6f7;
-  --muted-foreground: #5f5c6e; /* ink-3 */
-  --accent: #e5e7eb;          /* line: hover fills */
-  --accent-foreground: #181529;
-  --destructive: #a92e14;     /* catch-ink: errors borrow the catch */
-  --border: #e5e7eb;          /* line */
-  --input: #d1d5db;           /* line-strong */
-  --ring: #4f6bf6;            /* periwinkle: fields are where the buyer writes */
-  --chart-1: #181529;
-  --chart-2: #4f6bf6;
-  --chart-3: #5f5c6e;
-  --chart-4: #ff5533;
-  --chart-5: #12b981;
-  --sidebar: #f5f6f7;
-  --sidebar-foreground: #181529;
-  --sidebar-primary: #181529;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #e5e7eb;
-  --sidebar-accent-foreground: #181529;
-  --sidebar-border: #e5e7eb;
-  --sidebar-ring: #4f6bf6;
+  --card: #fcfbf8;
+  --card-foreground: #161614;
+  --popover: #fcfbf8;
+  --popover-foreground: #161614;
+  --primary: #161614;
+  --primary-foreground: #fcfbf8;
+  --secondary: #efece5;
+  --secondary-foreground: #161614;
+  --muted: #efece5;
+  --muted-foreground: #6b675f;
+  --accent: #e4e0d7;
+  --accent-foreground: #161614;
+  --destructive: #8f2323;
+  --border: #e4e0d7;
+  --input: #cbc5b8;
+  --ring: #26468a;
+  --chart-1: #161614;
+  --chart-2: #26468a;
+  --chart-3: #6b675f;
+  --chart-4: #b5302e;
+  --chart-5: #245943;
+  --sidebar: #efece5;
+  --sidebar-foreground: #161614;
+  --sidebar-primary: #161614;
+  --sidebar-primary-foreground: #fcfbf8;
+  --sidebar-accent: #e4e0d7;
+  --sidebar-accent-foreground: #161614;
+  --sidebar-border: #e4e0d7;
+  --sidebar-ring: #26468a;
 }
 
 .dark {
@@ -242,10 +252,9 @@
 
 /* Hero blue blob wash — Arcade signature: bold asymmetric cobalt sweep, ~45% coverage */
 .hero-blob {
-  background:
-    radial-gradient(85% 65% at 68% 100%, #0033CC 0%, #0046E6 16%, #0E54F0 32%, #2F66FF 48%, rgba(86,128,255,0.6) 66%, rgba(168,194,255,0.3) 82%, rgba(255,255,255,0) 92%),
-    radial-gradient(45% 50% at 92% 98%, #002BB0 0%, rgba(0,68,230,0.6) 45%, rgba(255,255,255,0) 75%);
-  filter: blur(6px);
+  background-image: linear-gradient(to right, rgba(22, 22, 20, 0.035) 1px, transparent 1px), linear-gradient(to bottom, rgba(22, 22, 20, 0.035) 1px, transparent 1px);
+  background-size: 48px 48px;
+  filter: none;
   opacity: 1;
 }
 
@@ -929,16 +938,18 @@ button[class*="nextjs"] {
   text-underline-offset: 4px;
 }
 .ev-unknown {
-  color: var(--color-catch-ink);
-  background-color: var(--color-catch-wash);
-  background-image: repeating-linear-gradient(
-    -45deg,
-    rgba(255, 85, 51, 0.2) 0 1px,
-    transparent 1px 7px
-  );
-  box-shadow: inset 0 0 0 1px rgba(255, 85, 51, 0.35);
-  border-radius: 6px;
-  padding: 0.1em 0.5em;
+  color: var(--color-ink-3);
+  font-style: italic;
+  font-weight: 500;
+  background: transparent;
+  border-bottom: 1px dotted var(--color-line-strong);
+  padding: 0 0 1px 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.ev-unverified {
+  color: var(--color-ink-2);
+  border-bottom: 1px dotted var(--color-line-strong);
 }
 @media (forced-colors: active) {
   .ev-unknown { border: 1px dashed CanvasText; background-image: none; }
@@ -949,10 +960,10 @@ button[class*="nextjs"] {
 .on-ink .ev-printed { color: inherit; }
 .on-ink .ev-yours { color: #a9b8ff; text-decoration-thickness: 2px; }
 .on-ink .ev-unknown {
-  color: #ffb59f;
-  background-color: rgba(255, 85, 51, 0.1);
-  background-image: repeating-linear-gradient(-45deg, rgba(255, 140, 110, 0.3) 0 1px, transparent 1px 7px);
-  box-shadow: inset 0 0 0 1px rgba(255, 140, 110, 0.45);
+  color: rgba(252, 251, 248, 0.62);
+  border-bottom: 1px dotted rgba(252, 251, 248, 0.34);
+  background: transparent;
+  box-shadow: none;
 }
 
 ::selection { background: var(--color-signature); color: var(--color-ink); }

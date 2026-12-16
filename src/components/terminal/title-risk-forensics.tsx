@@ -165,13 +165,13 @@ export function TitleRiskForensics({
         </div>
         <div className="flex items-center gap-2">
           <span
-            className={`px-2.5 py-0.5 rounded-md font-bold uppercase tracking-wider text-xs border ${
+            className={`px-2.5 py-0.5 rounded-tag font-semibold uppercase tracking-wider text-xs border ${
               calculatedRisk === "CRITICAL"
-                ? "bg-catch-wash text-catch-ink border-catch/40"
+                ? "bg-blocker-wash text-blocker border-blocker-rule/40"
                 : calculatedRisk === "HIGH"
-                ? "bg-catch-wash text-catch-ink border-catch/30"
+                ? "bg-blocker-wash text-blocker border-blocker-rule/40"
                 : calculatedRisk === "MODERATE"
-                ? "bg-catch-wash text-catch-ink border-catch/25"
+                ? "bg-condition-wash/60 text-condition border-condition-rule/40"
                 : "bg-paper text-ink-2 border-line"
             }`}
           >
@@ -336,7 +336,7 @@ export function TitleRiskForensics({
             />
           </div>
           {validSeniorDebt === null && (
-            <p className="text-xs text-catch-ink">
+            <p className="text-xs text-condition">
               ⚠️ {t.trfJuniorWarning}
             </p>
           )}
@@ -345,7 +345,7 @@ export function TitleRiskForensics({
 
       {/* Waterfall & Effective Acquisition Cost Card */}
       {waterfall?.criticalAlert && (
-        <div className="rounded-lg border border-catch/30 bg-catch-wash p-3 text-xs text-catch-ink space-y-1">
+        <div className="rounded-control border border-line border-l-2 border-l-blocker-rule bg-blocker-wash/60 p-3 text-xs text-blocker space-y-1">
           <div className="flex items-center gap-1.5 font-bold">
             <AlertOctagon className="h-4 w-4 shrink-0" />
             <span>{t.trfInvariantWarn}</span>
@@ -426,9 +426,9 @@ export function TitleRiskForensics({
               <button
                 type="button"
                 onClick={() => setHasIrsLienOverride(!hasIrsLienOverride)}
-                className={`px-2 py-0.5 rounded text-xs font-bold border transition ${
+                className={`px-2 py-0.5 rounded-tag text-xs font-semibold border transition ${
                   hasIrsLienOverride
-                    ? "bg-catch-wash text-catch-ink border-catch/40"
+                    ? "bg-blocker-wash text-blocker border-blocker-rule/40"
                     : "bg-card text-ink-3 border-line"
                 }`}
               >
@@ -456,9 +456,9 @@ export function TitleRiskForensics({
           <div className="rounded-lg border border-line bg-paper p-2.5 space-y-1">
             <div className="flex items-center justify-between gap-2">
               <span className="font-bold text-ink text-xs">{t.trfHoaTitle}</span>
-              <span className={`px-2 py-0.5 rounded text-xs font-bold border ${
+              <span className={`px-2 py-0.5 rounded-tag text-xs font-semibold border ${
                 isSuperPriorityState
-                  ? "bg-catch-wash text-catch-ink border-catch/30"
+                  ? "bg-condition-wash/60 text-condition border-condition-rule/40"
                   : "bg-card text-ink-3 border-line"
               }`}>
                 {!stateCode

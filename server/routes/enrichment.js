@@ -37,6 +37,7 @@ function createEnrichmentHandler(dependencies = {}) {
       if (req.method !== 'GET') {
         return res.status(405).json({ error: 'Method not allowed on this enrichment endpoint' });
       }
+      res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=3600, stale-while-revalidate=43200');
       return res.json({
         adapters: ENRICHMENT_SCRAPERS.map((entry) => ({ source: entry.source })),
         schema: 'property-crawl.enrichment-gateway/v1'
@@ -83,6 +84,7 @@ function createEnrichmentHandler(dependencies = {}) {
       if (req.method === 'GET') {
         const view = await aggregateByParcelKey(parcelKey, { database });
         if (!view.found) { const optional = url.searchParams.get('optional'); if (optional === '1' || optional === 'true') return res.status(200).json(view); return res.status(404).json({ error: 'No listings share this parcelKey', parcelKey, view }); }
+        res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=3600, stale-while-revalidate=43200');
         return res.json(view);
       }
       return res.status(405).json({ error: 'Method not allowed on this enrichment endpoint' });

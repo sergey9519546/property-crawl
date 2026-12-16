@@ -88,9 +88,9 @@ test('hand-sized type and radii only go down (ratchet)', () => {
 test('shadcn semantic variables are mapped onto the palette', () => {
   const css = read('src/app/globals.css');
   const value = (name) => css.match(new RegExp(`\\n\\s*${name}:\\s*([^;]+);`))?.[1].trim();
-  assert.equal(value('--primary'), '#181529', 'primary is ink');
-  assert.equal(value('--destructive'), '#a92e14', 'errors borrow catch-ink');
-  assert.equal(value('--ring'), '#4f6bf6', 'focus is periwinkle');
+  assert.equal(value('--primary'), '#161614', 'primary is ink');
+  assert.equal(value('--destructive'), '#8f2323', 'errors borrow catch-ink');
+  assert.equal(value('--ring'), '#26468a', 'focus is periwinkle');
   // The bug this caught once: bg-card resolves through --card, so the two must agree.
   assert.equal(value('--card'), value('--color-card'), '--card must equal --color-card or bg-card drifts');
 });

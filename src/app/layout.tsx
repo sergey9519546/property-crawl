@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Inter, Geist_Mono, Noto_Sans_Armenian } from "next/font/google";
+import { Inter, Geist_Mono, Noto_Sans_Armenian, Source_Serif_4 } from "next/font/google";
 import { connection } from "next/server";
 import { headers } from "next/headers";
 import "./globals.css";
@@ -35,6 +35,13 @@ const notoSansArmenian = Noto_Sans_Armenian({
   subsets: ["armenian"],
   weight: ["400", "500", "600", "700"],
   variable: "--font-armenian",
+  display: "swap",
+});
+
+const sourceSerif = Source_Serif_4({
+  subsets: ["latin", "cyrillic"],
+  weight: ["400", "500", "600"],
+  variable: "--font-serif",
   display: "swap",
 });
 
@@ -130,20 +137,9 @@ export default async function RootLayout({
     <html
       lang={locale}
       suppressHydrationWarning
-      className={`${inter.variable} ${geistMono.variable} ${notoSansArmenian.variable}`}
+      className={`${inter.variable} ${geistMono.variable} ${notoSansArmenian.variable} ${sourceSerif.variable}`}
     >
       <head>
-        {/* Droid Serif only — Inter, Geist Mono, and Noto Sans Armenian are self-hosted via next/font. */}
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link
-          rel="preconnect"
-          href="https://fonts.gstatic.com"
-          crossOrigin="anonymous"
-        />
-        <link
-          href="https://fonts.googleapis.com/css2?family=Droid+Serif:ital,wght@0,400;0,700;1,400;1,700&display=swap"
-          rel="stylesheet"
-        />
         <SeoSchema nonce={nonce} locale={locale} />
       </head>
       <body className="antialiased bg-paper text-ink">

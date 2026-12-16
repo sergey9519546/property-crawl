@@ -866,7 +866,7 @@ export function BiddingSimulator({ listing, publishedUpsetEstimate }: BiddingSim
             </button>
           )}
         </div>
-        {statutoryPreset?.supported === false && statutoryPreset.notice && <p role="note" data-testid="statutory-unsupported-notice" className="rounded-xl border border-catch/30 bg-catch-wash p-3 text-xs text-ink">{statutoryPreset.notice}</p>}
+        {statutoryPreset?.supported === false && statutoryPreset.notice && <p role="note" data-testid="statutory-unsupported-notice" className="rounded-control border border-line border-l-2 border-l-condition-rule bg-condition-wash/50 p-3 text-xs text-ink-2">{statutoryPreset.notice}</p>}
         {appliedPresetCitations && (
           <div className="rounded-xl border border-line-strong bg-paper p-3 text-xs leading-relaxed text-ink-2">
             <p className="font-bold">Applied statutory schedule assumption ({appliedPresetCitations[0]}):</p>
@@ -994,7 +994,7 @@ export function BiddingSimulator({ listing, publishedUpsetEstimate }: BiddingSim
               {redemptionYield.isGenericBaseline && (
                 <div
                   data-testid="generic-redemption-yield-notice"
-                  className="rounded-control border border-catch/30 bg-catch-wash px-3 py-2 text-xs font-medium text-catch-ink"
+                  className="rounded-control border border-line border-l-2 border-l-condition-rule bg-condition-wash/50 px-3 py-2 text-xs font-medium text-ink-2"
                 >
                   {interpolate(m.detailUi.genericRedemptionYieldNotice, { state: (listing.state || "").toUpperCase() || "—" })}
                 </div>
@@ -1071,15 +1071,15 @@ export function BiddingSimulator({ listing, publishedUpsetEstimate }: BiddingSim
         {openingBid === null && (
           <div className="space-y-3 border-t border-line pt-4">
             {estimatedValue === null ? (
-              <div className="rounded-xl border border-catch/30 bg-catch-wash p-4 text-ink">
+              <div className="rounded-control border border-line bg-surface p-4 text-ink-2">
                 <div className="flex gap-3">
-                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-catch-ink" />
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-ink-3" />
                   <div>
-                    <h4 className="text-xs font-bold">Walk-Away Max Bid (MAO) requires a valuation assumption</h4>
+                    <h4 className="text-xs font-bold text-ink">Walk-Away Max Bid (MAO) requires a valuation assumption</h4>
                     <p className="mt-1 text-xs leading-relaxed text-ink-2">Enter your target ARV, import the county assessor figure, or apply the HUD SAFMR rent-floor scenario below to compute your Walk-Away Max Bid even before an opening bid is published.</p>
                   </div>
                 </div>
-                <div className="mt-3 border-t border-catch/30 pt-3">
+                <div className="mt-3 border-t border-line pt-3">
                   <label htmlFor="custom-valuation-input" className="block text-xs font-semibold text-ink">
                     Model Walk-Away Max Bid (MAO) with your target ARV or benchmark assumption:
                   </label>
@@ -1114,7 +1114,7 @@ export function BiddingSimulator({ listing, publishedUpsetEstimate }: BiddingSim
                       </button>
                     )}
                     {assessorError && (
-                      <span className="text-xs text-catch-ink">{assessorError}</span>
+                      <span className="text-xs text-condition">{assessorError}</span>
                     )}
                   </div>
                 </div>
@@ -1163,23 +1163,23 @@ export function BiddingSimulator({ listing, publishedUpsetEstimate }: BiddingSim
                 <p className="mt-1 text-xs text-ink-3">Acquisition cost minus the deposit credited to the price. Registration funds are not added again.</p>
               </div>
             ) : (
-              <div className="rounded-xl border border-catch/30 bg-catch-wash p-3 text-xs text-ink">Cash to close stays blank until registration funds and the credited deposit are both entered.</div>
+              <div className="rounded-control border border-line bg-surface p-3 text-xs text-ink-2">Cash to close stays blank until registration funds and the credited deposit are both entered.</div>
             )}
           </div>
         ) : (
-          <div className="flex gap-3 rounded-xl border border-catch/30 bg-catch-wash p-4 text-xs text-ink"><AlertTriangle className="h-4 w-4 shrink-0" /><p>Unknown taxes, debt, and fees are not treated as $0. Every acquisition-cost field needs a value before any total can be shown.</p></div>
+          <div className="flex gap-3 rounded-control border border-line bg-surface p-4 text-xs text-ink-2"><AlertTriangle className="h-4 w-4 shrink-0 text-ink-3" /><p>Unknown taxes, debt, and fees are not treated as $0. Every acquisition-cost field needs a value before any total can be shown.</p></div>
         )}
 
         {estimatedValue === null ? (
-          <div className="rounded-xl border border-catch/30 bg-catch-wash p-4 text-ink">
+          <div className="rounded-control border border-line bg-surface p-4 text-ink-2">
             <div className="flex gap-3">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-catch-ink" />
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-ink-3" />
               <div>
-                <h4 className="text-xs font-bold">Price scenario unavailable</h4>
+                <h4 className="text-xs font-bold text-ink">Price scenario unavailable</h4>
                 <p className="mt-1 text-xs leading-relaxed text-ink-2">A maximum allowable offer is a statement about what this property is worth, and this record carries no supported comparable-sale valuation, so none is shown. The published opening amount is {displayMoney(openingBid)}; the cost model above uses only that amount and the assumptions you entered.</p>
               </div>
             </div>
-            <div className="mt-3 border-t border-catch/30 pt-3">
+            <div className="mt-3 border-t border-line pt-3">
               <label htmlFor="custom-valuation-input" className="block text-xs font-semibold text-ink">
                 Model MAO with your target ARV or county assessor figure:
               </label>
@@ -1258,15 +1258,15 @@ export function BiddingSimulator({ listing, publishedUpsetEstimate }: BiddingSim
                 <p className="mt-1 text-xs text-ink-3">Valuation minus {targetMargin}% target margin and {displayMoney(rehabBudget)} rehab before unresolved acquisition costs.</p>
               </div>
             )}
-            <div className="flex gap-3 rounded-xl border border-catch/30 bg-catch-wash p-4 text-xs text-ink"><AlertTriangle className="h-4 w-4 shrink-0" /><p>Target price remains unresolved until every acquisition-cost field has a value. Unknown taxes, debt, and fees are not treated as $0.</p></div>
+            <div className="flex gap-3 rounded-control border border-line bg-surface p-4 text-xs text-ink-2"><AlertTriangle className="h-4 w-4 shrink-0 text-ink-3" /><p>Target price remains unresolved until every acquisition-cost field has a value. Unknown taxes, debt, and fees are not treated as $0.</p></div>
           </div>
         )}
         </>)}
       </div>
 
       {openingBid !== null && reverseScenario && (
-        <div className={`flex gap-3 rounded-xl border p-4 text-sm ${reverseScenario.priceReductionNeeded > 0 ? "border-catch/30 bg-catch-wash text-ink" : "border-line-strong bg-paper text-ink-2"}`}>
-          {reverseScenario.priceReductionNeeded > 0 ? <AlertTriangle className="h-5 w-5 shrink-0 text-catch-ink" /> : <CheckCircle2 className="h-5 w-5 shrink-0 text-ink-3" />}
+        <div className={`flex gap-3 rounded-control border p-4 text-sm ${reverseScenario.priceReductionNeeded > 0 ? "border-line border-l-2 border-l-condition-rule bg-condition-wash/50 text-ink-2" : "border-line-strong bg-paper text-ink-2"}`}>
+          {reverseScenario.priceReductionNeeded > 0 ? <AlertTriangle className="h-5 w-5 shrink-0 text-condition" /> : <CheckCircle2 className="h-5 w-5 shrink-0 text-ink-3" />}
           <p>{reverseScenario.priceReductionNeeded > 0 ? <>The opening amount is {displayMoney(reverseScenario.priceReductionNeeded)} above the price that meets this scenario&apos;s target.</> : <>The opening amount meets this scenario&apos;s target with {displayMoney(reverseScenario.maxPurchasePrice - (openingBid ?? 0))} of price headroom.</>}</p>
         </div>
       )}
@@ -1407,7 +1407,7 @@ export function BiddingSimulator({ listing, publishedUpsetEstimate }: BiddingSim
                 <div className="mt-1 pt-1.5 border-t border-line text-xs space-y-2">
                   <div className="flex items-center justify-between gap-1 text-ink">
                     <span className="font-semibold">Modeled DSCR Scenario ({ltvPct}% LTV, {interestRatePct}% 30-yr P&amp;I + {displayMoney(Math.round((reassessmentShock?.reassessedAnnualTax ?? 0) / 12))}/mo tax + {displayMoney(monthlyInsurance)}/mo insurance):</span>
-                    <span className={`font-bold ${modeledDscr.status === "qualified" ? "text-yours" : "text-catch-ink"}`}>
+                    <span className={`font-bold ${modeledDscr.status === "qualified" ? "text-yours" : "text-condition"}`}>
                       {modeledDscr.dscrRatio ? `${modeledDscr.dscrRatio}x` : "N/A"} ({modeledDscr.status})
                     </span>
                   </div>

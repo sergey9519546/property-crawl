@@ -112,7 +112,6 @@ async function getJson<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, {
     ...init,
     credentials: "same-origin",
-    cache: "no-store",
     headers: { Accept: "application/json", ...(init?.headers || {}) }
   });
   if (!res.ok) {

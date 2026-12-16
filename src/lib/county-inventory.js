@@ -41,7 +41,7 @@ async function loadCountyInventory({ stateCode, county, apiUrl, fetchImpl = fetc
       const offsetParam = offset > 0 ? `&offset=${offset}` : '';
       const query = `state=${encodeURIComponent(stateCode)}&county=${encodeURIComponent(county)}&limit=${limit}${offsetParam}`;
       const response = await fetchImpl(`${apiUrl}/api/listings?${query}`, {
-        cache: 'no-store',
+        next: { revalidate: 1800 },
         signal: AbortSignal.timeout(4000),
       });
       if (!response.ok) throw new Error(`Inventory HTTP ${response.status}`);

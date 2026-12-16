@@ -261,9 +261,9 @@ export function AiBriefingCard({ listingId }: { listingId: string }) {
         <>
           <div
             data-testid="ai-briefing-unverified-notice"
-            className="mt-3 flex items-start gap-2.5 rounded-control border border-catch/30 bg-catch-wash px-3.5 py-2.5 text-xs leading-relaxed text-catch-ink"
+            className="mt-3 flex items-start gap-2.5 rounded-control border border-line border-l-2 border-l-condition-rule bg-condition-wash/50 px-3.5 py-2.5 text-xs leading-relaxed text-ink-2"
           >
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-catch-ink" aria-hidden />
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-condition" aria-hidden />
             <div>
               <p className="font-bold">{!isAdvanced && locale === "en" ? "Automated summary from the official notice" : labels.unverifiedNotice}</p>
               <p className="mt-0.5">{labels.unverifiedDetail}</p>

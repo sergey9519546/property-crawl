@@ -1088,13 +1088,29 @@ function getReadPool(database) {
     : database.pool;
 }
 const REVISION_INFLIGHT = new WeakMap();
+const REVISION_TTL_CACHE = new WeakMap();
+const REVISION_TTL_MS = 60_000;
 async function pgRevisionCoalesced(database) {
   const pool = database?.pool;
   if (!pool) return null;
+  const bypassTtl = process.env.NODE_ENV === 'test' || Boolean(process.env.NODE_TEST_CONTEXT);
+  if (!bypassTtl) {
+    const cached = REVISION_TTL_CACHE.get(pool);
+    if (cached && Date.now() - cached.ts < REVISION_TTL_MS) {
+      return cached.value;
+    }
+  }
   if (REVISION_INFLIGHT.has(pool)) return REVISION_INFLIGHT.get(pool);
-  const p = pgRevision(database).finally(() => {
-    if (REVISION_INFLIGHT.get(pool) === p) REVISION_INFLIGHT.delete(pool);
-  });
+  const p = pgRevision(database)
+    .then((value) => {
+      if (!bypassTtl && value != null) {
+        REVISION_TTL_CACHE.set(pool, { value, ts: Date.now() });
+      }
+      return value;
+    })
+    .finally(() => {
+      if (REVISION_INFLIGHT.get(pool) === p) REVISION_INFLIGHT.delete(pool);
+    });
   REVISION_INFLIGHT.set(pool, p);
   return p;
 }
@@ -1156,7 +1172,7 @@ async function pgSearch(database, f, options = {}) {
       facets: {},
     };
   }
-  const revision = await pgRevision(database),
+  const revision = options?.revision ?? await pgRevisionCoalesced(database),
     binding = hash({ ...f, cursor: null }).slice(0, 24);
   throwIfAborted(signal);
   let cursorClause = "",
@@ -1389,7 +1405,7 @@ async function pgMap(database, f) {
         } : {}),
       },
     })),
-    revision: await pgRevision(database),
+    revision: options?.revision ?? await pgRevisionCoalesced(database),
     truncated: more,
   };
 }

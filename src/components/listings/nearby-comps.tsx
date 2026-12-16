@@ -132,6 +132,7 @@ export function NearbyComps({
               <Link
                 key={id}
                 href={`/listings/${encodeURIComponent(id)}`}
+                prefetch={false}
                 className="group flex flex-col justify-between rounded-control border border-line bg-paper p-4 transition hover:border-line-strong hover:bg-card hover:shadow-md"
               >
                 <div>

@@ -44,11 +44,11 @@ function useLiveCounts(): { counts: Count[]; activeSources: ActiveSourceItem[] }
   React.useEffect(() => {
     let cancelled = false;
     const fmt = (n: unknown) => (typeof n === "number" && Number.isFinite(n) ? formatLocaleNumber(locale, n) : "—");
-    fetch("/api/listings?limit=1&summary=1", { cache: "no-store" })
+    fetch("/api/listings?limit=1&summary=1")
       .then((r) => (r.ok ? r.json() : Promise.reject()))
       .then((d: { total?: number | null }) => !cancelled && setListings(fmt(d.total)))
       .catch(() => !cancelled && setListings("—"));
-    fetch("/api/coverage", { cache: "no-store" })
+    fetch("/api/coverage")
       .then((r) => (r.ok ? r.json() : Promise.reject()))
       .then((d: { catalog?: { total?: number } }) => !cancelled && setSources(fmt(d.catalog?.total)))
       .catch(() => !cancelled && setSources("—"));

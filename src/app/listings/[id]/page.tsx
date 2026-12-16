@@ -29,7 +29,7 @@ import { AssessorReading } from "@/components/listings/assessor-reading";
 import { inspectMapLocation } from "@/lib/listing-map-policy";
 import { sourceDisplayText } from "@/lib/source-display";
 import { bandForScore, scoreBandLabel, DEAL_SCORE_MEANING } from "@/lib/score-bands";
-import { listingCatch } from "@/lib/listing-catch";
+import { classifyUnderwritingSignals, listingCatch } from "@/lib/listing-catch";
 import { getRequestLocale } from "@/lib/i18n/server";
 import { getMessages } from "@/lib/i18n/messages";
 import { LOCALE_META, type Locale } from "@/lib/i18n/config";
@@ -251,7 +251,7 @@ const getListing = cache(async (id: string): Promise<ListingFetchResult> => {
   try {
     const apiUrl = process.env.PROPERTY_API_URL || "http://localhost:3000";
     const res = await fetch(`${apiUrl}/api/listings/${encodeURIComponent(listingId)}`, {
-      cache: "no-store", signal: AbortSignal.timeout(15_000)
+      next: { revalidate: 1800 }, signal: AbortSignal.timeout(15_000)
     });
     if (res.ok) {
       return { status: "ok", listing: (await res.json()) as Listing };
@@ -487,6 +487,10 @@ export default async function ListingPage({ params, searchParams }: Props) {
   const catchInput = noStateRedemption ? { ...listing, redemptionDays: null, redemptionWarning: null } : listing;
   const catchWarnings = (titleRules?.titleWarnings ?? []).filter((w): w is string => typeof w === "string" && w.length > 0);
   const catchSummary = locale === "en" ? listingCatch(catchInput, catchWarnings) : localizedListingCatch(catchInput, catchWarnings, locale);
+  const underwritingSignals = classifyUnderwritingSignals({ ...catchInput, titleRisk: titleRules }, catchWarnings);
+  const blockerSignals = underwritingSignals.filter((s) => s.tier === "blocker");
+  const conditionSignals = underwritingSignals.filter((s) => s.tier === "condition");
+  const diligenceSignals = underwritingSignals.filter((s) => s.tier === "diligence");
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -534,11 +538,11 @@ export default async function ListingPage({ params, searchParams }: Props) {
             <ArrowLeft className="h-4 w-4" /> {dUi.backToResults}
           </Link>
           {isDemo && (
-            <div data-testid="demo-listing-disclosure" className="mb-5 border-l-2 border-catch bg-catch-wash px-4 py-3 text-sm leading-relaxed text-catch-ink">
-              <strong>{dUi.unverifiedBannerBold} </strong>{dUi.unverifiedBannerBody}
+            <div data-testid="demo-listing-disclosure" className="mb-5 rounded-control border border-line border-l-2 border-l-condition-rule bg-card px-4 py-3 text-sm leading-relaxed text-ink-2">
+              <strong className="text-ink">{dUi.unverifiedBannerBold} </strong>{dUi.unverifiedBannerBody}
             </div>
           )}
-          <h1 className="text-3xl font-bold tracking-tight text-ink sm:text-4xl">{headlineAddress}</h1>
+          <h1 className="font-serif text-3xl font-normal tracking-tight text-ink sm:text-4xl">{headlineAddress}</h1>
           <p className="mt-2 flex min-w-0 items-start gap-2 text-base text-ink-3 sm:text-lg"><MapPin className="mt-1 h-4 w-4 shrink-0" /><span className="min-w-0 break-words">{[publishedText(listing.city, ""), publishedText(listing.state, ""), publishedText(listing.zip, ""), publishedText(listing.county, "") ? formatCountyDisplayName(publishedText(listing.county, "")) : null].filter(Boolean).join(" · ") || dUi.locationNotPublished}</span></p>
           <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-3"><span className="rounded-full border border-line bg-card px-2.5 py-0.5 text-xs font-semibold text-ink-2">{localizeSaleKind(saleTitleKind(listing), m, locale)}</span><span className="font-semibold text-ink">{sourceDisplayText(publishedText(provenance.publisher, source?.label ?? listing.source))}</span>{observedAt ? <> <span aria-hidden>·</span> {interpolate(dUi.sourceObservedPrefix, { date: observedAt })}</> : null}</p>
         </div>
@@ -572,8 +576,8 @@ export default async function ListingPage({ params, searchParams }: Props) {
             <div><dt className="text-label font-semibold uppercase tracking-wider text-ink-3">{dUi.yearBuiltLabel}</dt><dd className="mt-1 text-sm font-bold text-ink">{positiveNumber(listing.year) !== null ? String(positiveNumber(listing.year)) : m.common.notPublished}</dd></div>
           </dl>
           {hasPublishedAccessState && (
-            <div data-testid="publisher-access-notice" className={`flex items-start gap-3 rounded-control border p-4 text-sm leading-relaxed ${accessNeedsAttention ? "border-catch/30 bg-catch-wash text-catch-ink" : "border-line bg-card text-ink-2"}`}>
-              {accessNeedsAttention ? <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-catch-ink" aria-hidden /> : <Info className="mt-0.5 h-5 w-5 shrink-0 text-ink-3" aria-hidden />}
+            <div data-testid="publisher-access-notice" className={`flex items-start gap-3 rounded-control border p-4 text-sm leading-relaxed ${accessNeedsAttention ? "border-line border-l-2 border-l-condition-rule bg-card text-ink-2" : "border-line bg-card text-ink-2"}`}>
+              {accessNeedsAttention ? <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-condition" aria-hidden /> : <Info className="mt-0.5 h-5 w-5 shrink-0 text-ink-3" aria-hidden />}
               <p><strong className="text-ink">{accessHeadline}</strong><span className="block text-xs">{dUi.accessPublisherNote}</span></p>
             </div>
           )}
@@ -603,8 +607,8 @@ export default async function ListingPage({ params, searchParams }: Props) {
             })()}
             <p className="mt-1 text-sm text-ink-3">{openingBid !== null ? dUi.openingAmountPublished : dUi.confirmReservePrompt}</p>
             {nominalStartingBid && (
-              <p className="mt-3 rounded-control border border-catch/30 bg-catch-wash px-3 py-2 text-xs leading-relaxed text-catch-ink">
-                <strong>{dUi.teaserBidBannerTitle}:</strong> {dUi.teaserBidBannerBody}
+              <p className="mt-3 rounded-control border border-line border-l-2 border-l-condition-rule bg-surface px-3 py-2 text-xs leading-relaxed text-ink-2">
+                <strong className="text-ink">{dUi.teaserBidBannerTitle}:</strong> {dUi.teaserBidBannerBody}
               </p>
             )}
             {openingBid === null && (publishedUpsetAmount !== null || publishedJudgmentAmount !== null) && (
@@ -758,7 +762,44 @@ export default async function ListingPage({ params, searchParams }: Props) {
             )}
             <h2 className="mt-4 text-base font-bold text-ink">{catchSummary.flags.length ? selectPlural(locale, catchSummary.flags.length, dUi.catchHeadlineCount) : dUi.catchHeadlineNone}</h2>
             {catchSummary.notes.length ? <p className="mt-2 text-sm leading-relaxed text-ink-2">{catchSummary.notes.join(" ")}</p> : null}
-            {catchSummary.flags.length ? <ul className="mt-2 list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-ink-2 marker:text-catch">{catchSummary.flags.map((flag, i) => <li key={i}>{flag}</li>)}</ul> : null}
+            <div className="mt-3 space-y-3">
+              {blockerSignals.length > 0 ? (
+                <div className="space-y-1.5">
+                  <p className="font-mono text-label uppercase tracking-wider text-blocker">Title &amp; Legal Blockers</p>
+                  <ul className="space-y-1.5">
+                    {blockerSignals.map((sig) => (
+                      <li key={`${sig.category}-${sig.shortLabel}`} className="border-l-2 border-blocker-rule bg-blocker-wash/60 px-3 py-2 text-sm text-blocker">
+                        <span className="font-semibold">{sig.shortLabel}: </span>{sig.detail}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+              {conditionSignals.length > 0 ? (
+                <div className="space-y-1.5">
+                  <p className="font-mono text-label uppercase tracking-wider text-condition">Sale Conditions</p>
+                  <ul className="space-y-1.5">
+                    {conditionSignals.map((sig) => (
+                      <li key={`${sig.category}-${sig.shortLabel}`} className="border-l-2 border-condition-rule bg-condition-wash/50 px-3 py-2 text-sm text-ink-2">
+                        {sig.detail}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+              {diligenceSignals.length > 0 ? (
+                <div className="space-y-1.5">
+                  <p className="font-mono text-label uppercase tracking-wider text-ink-3">Open Diligence</p>
+                  <ul className="space-y-1.5">
+                    {diligenceSignals.map((sig) => (
+                      <li key={`${sig.category}-${sig.shortLabel}`} className="border-l-2 border-line-strong bg-surface/60 px-3 py-1.5 text-sm text-ink-2">
+                        {sig.detail}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+            </div>
           </section>
           {/* A state-table redemption baseline or a pattern-matched lien signal is modeled, not published, so it must not close the gap (same rule as signals.js). */}
           <GapLedger className="" listing={{ id: listing.id, state: listing.state, county: listing.county, gisUrl: gisLink?.url ?? null, occupancy: listing.occupancy, seniorLienRisk: (provenance.derivedFields as { seniorLienRisk?: unknown } | undefined)?.seniorLienRisk ? null : listing.seniorLienRisk, deposit: listing.deposit, redemptionDays: derivedRedemption ? null : listing.redemptionDays, redemptionWarning: derivedRedemption ? null : listing.redemptionWarning, openingBid: listing.openingBid, saleDate: listing.saleDate, sourceUrl: exactSourceUrl }} />
@@ -810,7 +851,7 @@ export default async function ListingPage({ params, searchParams }: Props) {
           <div className="mt-6 scroll-mt-24"><PropertyDocuments evidence={listing.documentEvidence} publisherUrl={exactSourceUrl} locale={locale} intlLocale={intlLocale} labels={dUi} /></div>
 
           <details id="documents-title" className="mt-6 scroll-mt-24 rounded-card border border-line bg-card px-5 shadow-card">
-            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 py-4 text-sm font-bold text-ink"><span>{dUi.publisherRecordSummary}</span><span className={`text-xs font-semibold ${exactSourceUrl ? "text-ink-2" : "text-catch-ink"}`}>{exactSourceUrl ? dUi.exactPageLinked : dUi.exactUrlUnavailable}</span></summary>
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 py-4 text-sm font-bold text-ink"><span>{dUi.publisherRecordSummary}</span><span className={`text-xs font-semibold ${exactSourceUrl ? "text-ink-2" : "text-ink-3"}`}>{exactSourceUrl ? dUi.exactPageLinked : dUi.exactUrlUnavailable}</span></summary>
             <div className="border-t border-line pb-5 pt-3">
               {sourceIdentifiers.length ? <dl className="divide-y divide-line text-sm">{sourceIdentifiers.map(([label, identifier]) => <div key={label} className="flex justify-between gap-4 py-3"><dt className="text-ink-3">{label}</dt><dd className="break-words text-right font-semibold text-ink">{String(identifier)}</dd></div>)}</dl> : <p className="py-3 text-sm text-ink-3">{dUi.noPublisherIds}</p>}
               {exactSourceUrl ? <a href={exactSourceUrl} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-2 text-sm font-semibold text-ink underline hover:text-ink-2">{dUi.openExactPublisher} <ExternalLink className="h-4 w-4" /></a> : null}
@@ -847,14 +888,14 @@ export default async function ListingPage({ params, searchParams }: Props) {
                     </li>
                   ) : null}
                   {titleRules.hoaSuperPriority?.isSuperPriorityState ? (
-                    <li className="font-medium text-catch-ink">
+                    <li className="font-medium text-condition">
                       HOA Super-Priority Assessment Rule: {titleRules.hoaSuperPriority.statute} ({titleRules.hoaSuperPriority.monthsProtected} months protected baseline).
                     </li>
                   ) : null}
                   {titleRules.titleWarnings.filter((warning): warning is string => typeof warning === "string" && warning.length > 0).map((warning) => <li key={warning}>{warning}</li>)}
                 </ul>
                 {titleRules.firstMortgageSurvives && (
-                  <div className="mt-3 rounded-control border border-catch/30 bg-catch-wash p-3 font-bold text-catch-ink">
+                  <div className="mt-3 rounded-control border border-line border-l-2 border-l-blocker-rule bg-blocker-wash/60 p-3 font-bold text-blocker">
                     {dUi.criticalSeniorDefect}
                   </div>
                 )}
@@ -921,13 +962,13 @@ export default async function ListingPage({ params, searchParams }: Props) {
             <div className="border-t border-line pb-5 pt-5">
           {/* Modeled redemption review; confirm against official sale terms. */}
           {showRedemptionReview && (
-            <div className="mt-6 rounded-control border border-catch/30 bg-catch-wash p-5 text-xs text-catch-ink space-y-3">
+            <div className="mt-6 rounded-control border border-line border-l-2 border-l-condition-rule bg-surface p-5 text-xs text-ink-2 space-y-3">
               <div className="flex items-center justify-between">
-                <h2 className="text-base font-bold flex items-center gap-2 text-catch-ink">
-                  <Clock className="h-5 w-5 text-catch-ink" />
+                <h2 className="text-base font-bold flex items-center gap-2 text-ink">
+                  <Clock className="h-5 w-5 text-condition" />
                   <span>Modeled redemption review</span>
                 </h2>
-                <span className="font-extrabold text-label uppercase px-2.5 py-0.5 rounded-control bg-catch/15 text-catch-ink">
+                <span className="font-mono text-label font-medium uppercase px-2.5 py-0.5 rounded-tag border border-condition-rule/40 bg-condition-wash/60 text-condition">
                   {derivedRedemption
                     ? (modeledRedemptionDays !== null ? `${Math.round(modeledRedemptionDays)}-day state table` : "State table unset")
                     : (redemptionDays !== null ? redemptionLabel(redemptionDays) : "Official terms required")}

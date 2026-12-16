@@ -1,3 +1,4 @@
+// acknowledged-orphan: Utility error boundary kept for optional WebGL/shader mounts; UnicornHeroBg is retired.
 "use client";
 
 import * as React from "react";

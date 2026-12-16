@@ -155,12 +155,15 @@ export function DataModeBanner() {
       className={
         health.dataMode === "unavailable"
           ? "border-b border-line-strong bg-paper px-4 py-1.5 text-sm text-ink-2"
-          : "border-b border-catch/30 bg-catch-wash px-4 py-1.5 text-sm text-catch-ink"
+          : "border-b border-line bg-surface px-4 py-1.5 text-sm text-ink-2"
       }
     >
       <div className="mx-auto flex min-h-[65px] max-w-[1380px] items-center justify-between gap-4">
         <p className="leading-6">
           {/* Localized equivalent of "Listings may be out of date:" */}
+          {health.dataMode !== "unavailable" && stale ? (
+            <span aria-hidden className="mr-2 inline-block h-1.5 w-1.5 rounded-full bg-condition-rule align-middle" />
+          ) : null}
           <strong className="font-semibold">
             {health.dataMode === "unavailable" ? dm.unavailableTitle : dm.staleTitle}
           </strong>{" "}

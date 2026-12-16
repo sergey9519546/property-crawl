@@ -1,3 +1,4 @@
+// acknowledged-orphan: Retired in Architectural Folio redesign in favor of inline border-t border-line hairlines.
 import type { ReactNode } from "react";
 
 /**

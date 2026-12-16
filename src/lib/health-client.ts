@@ -3,7 +3,7 @@ type CachedHealth = {
   fetchedAt: number;
 };
 
-const HEALTH_TTL_MS = 5_000;
+const HEALTH_TTL_MS = 60_000;
 let cachedHealth: CachedHealth | null = null;
 
 /**
@@ -15,7 +15,7 @@ export function fetchHealthSnapshot(forceRefresh = false): Promise<Record<string
   if (!forceRefresh && cachedHealth && now - cachedHealth.fetchedAt < HEALTH_TTL_MS) {
     return cachedHealth.promise;
   }
-  const promise = fetch("/api/health", { cache: "no-store", credentials: "same-origin" })
+  const promise = fetch("/api/health", { credentials: "same-origin" })
     .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`health ${r.status}`))))
     .then((data) => {
       if (cachedHealth?.promise === promise) {

@@ -163,7 +163,6 @@ export async function loadServerListingPage<T extends RecordIdentity>(
     : String(options.queryParams || "").replace(/^\?/, "");
   const suffix = qs ? `&${qs}` : "";
   const response = await fetchImpl(`/api/listings?limit=${limit}&offset=${offset}${suffix}`, {
-    cache: "no-store",
     signal: options.signal || AbortSignal.timeout(15_000),
   });
   const payload = await response.json().catch(() => null);
@@ -185,7 +184,6 @@ export async function loadListingSummary(
   signal?: AbortSignal,
 ): Promise<ListingSummaryPayload> {
   const response = await fetchImpl("/api/listings?limit=1&summary=1&facets=state,source,type,occupancy,freshness", {
-    cache: "no-store",
     signal: signal || AbortSignal.timeout(10_000),
   });
   const payload = await response.json().catch(() => null);

@@ -89,6 +89,7 @@ function createVercelBudgetGuard({
   nowFn = () => Date.now(),
   cpuUsageFn = (prev) => process.cpuUsage(prev),
   enabled = undefined,
+  useDb = undefined,
 } = {}) {
   const isEnabled = () => {
     if (typeof enabled === 'boolean') return enabled;
@@ -116,7 +117,10 @@ function createVercelBudgetGuard({
   }
 
   function hasPgPool() {
-    return Boolean(db && db.isPg && db.pool && typeof db.pool.query === 'function');
+    const dbEnabled = typeof useDb === 'boolean'
+      ? useDb
+      : String(env?.VERCEL_BUDGET_GUARD_DB || '').trim() === '1';
+    return Boolean(dbEnabled && db && db.isPg && db.pool && typeof db.pool.query === 'function');
   }
 
   function currentPeriodKeys(now = nowFn()) {

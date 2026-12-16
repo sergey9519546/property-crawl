@@ -2,8 +2,8 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { AlertTriangle, ArrowRight, Check, ExternalLink, Eye, RefreshCw } from "lucide-react";
-import { listingCatch, type ListingCatch } from "@/lib/listing-catch";
+import { ArrowRight, Check, ExternalLink, Eye, RefreshCw } from "lucide-react";
+import { classifyUnderwritingSignals, listingCatch, type ListingCatch } from "@/lib/listing-catch";
 import { safeImageUrl } from "@/lib/listing-display";
 import { getExactSourceListingUrl } from "@/lib/listing-links";
 import { formatCountyDisplayName } from "@/lib/county-seo";
@@ -131,6 +131,17 @@ export function CatchReveal() {
 
   const exactSourceUrl = listing ? getExactSourceListingUrl(listing, SOURCES[String(listing.source)]?.websiteUrl) : null;
   const found = listing ? buildCatchForReveal(listing) : null;
+  const warningsForSignals = listing
+    ? (Array.isArray(listing.catchWarnings)
+        ? listing.catchWarnings
+        : Array.isArray(listing.provenance?.derivedFields?.catchWarnings)
+        ? listing.provenance.derivedFields.catchWarnings
+        : [])
+    : [];
+  const signals = listing ? classifyUnderwritingSignals(listing, warningsForSignals) : [];
+  const blockerSignals = signals.filter((s) => s.tier === "blocker");
+  const conditionSignals = signals.filter((s) => s.tier === "condition");
+  const diligenceSignals = signals.filter((s) => s.tier === "diligence");
   const photo = listing ? safeImageUrl(listing.photo) : undefined;
   const showingPhoto = Boolean(photo && !photoError);
   const showingAerial = Boolean(!showingPhoto && showAerial && listing?.id && !aerialError);
@@ -147,14 +158,14 @@ export function CatchReveal() {
   return (
     <section id="the-catch" className="scroll-mt-24 px-5 pt-24 pb-28 lg:px-8">
       <div className="mx-auto max-w-[1080px]">
-        <SectionHeading eyebrow={cr.eyebrow} tone="catch" title={cr.title}>
+        <SectionHeading eyebrow={cr.eyebrow} title={cr.title}>
           {cr.subtitle}
         </SectionHeading>
 
-        <div className="relative mt-12 grid gap-4 lg:grid-cols-2">
-          {/* Left: what the sale posts */}
-          <article className="overflow-hidden rounded-card border border-line bg-card shadow-raised">
-            <div className="relative h-48 w-full overflow-hidden bg-paper">
+        <div className="relative mt-10 grid overflow-hidden rounded-card border border-line bg-card shadow-card divide-y divide-line lg:grid-cols-2 lg:divide-y-0 lg:divide-x">
+          {/* Left: Architectural Filing — what the sale posts */}
+          <article className="flex flex-col bg-card">
+            <div className="relative h-52 w-full overflow-hidden bg-surface">
               <div aria-hidden="true" className="absolute inset-0 bg-cover bg-center" style={{ backgroundImage: `url("${getPropertyPlaceholder(listing?.propType, { address: listing?.address, source: listing?.source }).imageSrc}")` }} />
               {showingPhoto && photo ? (
                 // eslint-disable-next-line @next/next/no-img-element
@@ -163,7 +174,7 @@ export function CatchReveal() {
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={`/api/property-image?listingId=${encodeURIComponent(listing.id)}&mode=aerial`} alt={`Aerial parcel view for ${listing.address || ""}`} loading="lazy" className="relative h-full w-full object-cover" onError={() => setAerialError(true)} />
               ) : null}
-              <span className="absolute left-4 top-4 max-w-[calc(100%-2rem)] truncate rounded-full bg-card/90 px-3 py-1 text-label font-semibold text-ink shadow-sm backdrop-blur">
+              <span className="absolute left-4 top-4 max-w-[calc(100%-2rem)] truncate rounded-tag border border-line bg-card/95 px-2.5 py-1 font-mono text-label font-medium text-ink shadow-sm">
                 {showingPhoto
                   ? cr.whatPostsBadge
                   : showingAerial
@@ -174,13 +185,13 @@ export function CatchReveal() {
                 <button
                   type="button"
                   onClick={() => setShowAerial(true)}
-                  className="absolute bottom-3 right-3 rounded-control border border-line-strong bg-card/95 px-3 py-1.5 text-xs font-semibold text-ink shadow-sm backdrop-blur hover:bg-card"
+                  className="absolute bottom-3 right-3 rounded-control border border-line-strong bg-card/95 px-3 py-1.5 text-xs font-semibold text-ink shadow-sm hover:bg-card"
                 >
                   Aerial view
                 </button>
               ) : null}
             </div>
-            <div className="p-6 sm:p-7">
+            <div className="flex flex-1 flex-col p-6 sm:p-7">
               {status === "loading" ? (
                 <div aria-hidden className="space-y-3">
                   <div className="h-5 w-3/4 animate-pulse rounded bg-line" />
@@ -189,108 +200,133 @@ export function CatchReveal() {
                 </div>
               ) : listing ? (
                 <>
-                  <p className="text-label font-semibold uppercase tracking-wider text-ink-3">
+                  <p className="font-mono text-label uppercase tracking-wider text-ink-3">
                     {SOURCE_NAMES[String(listing.source)] ?? sourceDisplayText(String(listing.source ?? "Public sale"))}
                   </p>
-                  <h3 className="mt-2 text-title font-semibold leading-snug text-ink">
-                    <Link href={`/listings/${encodeURIComponent(listing.id)}`} className="hover:underline underline-offset-4">
+                  <h3 className="mt-2 font-serif text-title font-normal leading-snug text-ink">
+                    <Link href={`/listings/${encodeURIComponent(listing.id)}`} prefetch={false} className="hover:underline underline-offset-4">
                       {listing.address}
                     </Link>
                   </h3>
                   {place ? <p className="mt-1 text-meta text-ink-3">{place}</p> : null}
-                  <div className="mt-6 flex items-end justify-between gap-4 border-t border-paper pt-5">
+                  <div className="mt-auto flex items-end justify-between gap-4 border-t border-line pt-5">
                     <div>
-                      <p className="text-label font-medium text-ink-3">{cr.openingBid}</p>
-                      <p className="text-title font-semibold tracking-tight text-ink tabular-nums"><Fact value={listing.openingBid} format="money" /></p>
+                      <p className="font-mono text-label uppercase tracking-wider text-ink-3">{cr.openingBid}</p>
+                      <p className="mt-1 text-title font-semibold tracking-tight text-ink tabular-nums"><Fact origin="printed" value={listing.openingBid} format="money" /></p>
                     </div>
                     <div className="text-right">
-                      <p className="text-label font-medium text-ink-3">{cr.saleDate}</p>
-                      <p className="text-meta font-semibold text-ink"><Fact value={listing.saleDate} format="date" /></p>
+                      <p className="font-mono text-label uppercase tracking-wider text-ink-3">{cr.saleDate}</p>
+                      <p className="mt-1 text-meta font-semibold text-ink"><Fact origin="printed" value={listing.saleDate} format="date" /></p>
                     </div>
                   </div>
                 </>
               ) : status === "empty" ? (
                 <p className="text-body text-ink-2">
                   No active public-sale listings are currently loaded.{" "}
-                  <Link href="/listings" className="font-semibold text-ink underline underline-offset-4">{cr.searchInstead}</Link>.
+                  <Link href="/listings" prefetch={false} className="font-semibold text-ink underline underline-offset-4">{cr.searchInstead}</Link>.
                 </p>
               ) : (
                 <p className="text-body text-ink-2">
                   {cr.loadError}{" "}
-                  <Link href="/listings" className="font-semibold text-ink underline underline-offset-4">{cr.searchInstead}</Link>.
+                  <Link href="/listings" prefetch={false} className="font-semibold text-ink underline underline-offset-4">{cr.searchInstead}</Link>.
                 </p>
               )}
             </div>
           </article>
 
-          {/* Right: the catch */}
+          {/* Right: Underwriting Brief */}
           <article
             aria-live="polite"
-            className={`relative flex flex-col rounded-card border p-6 transition-colors duration-300 sm:p-7 ${
-              revealed ? "border-[var(--catch-border)] bg-[var(--catch-bg)]" : "border-dashed border-line-strong bg-card/60"
-            }`}
+            className="relative flex flex-col bg-surface/40 p-6 sm:p-7"
           >
-            <p className="inline-flex w-fit items-center gap-1.5 rounded-full bg-catch-wash px-3 py-1 text-label font-semibold text-[var(--catch-ink)]">
-              <AlertTriangle className="h-3.5 w-3.5" aria-hidden /> {cr.theCatchBadge}
+            <p className="font-mono text-label uppercase tracking-wider text-ink-3">
+              {cr.theCatchBadge}
             </p>
 
             {!revealed ? (
               <div className="flex flex-1 flex-col items-start justify-center py-8">
-                <p className="text-title font-semibold leading-snug text-ink">
+                <p className="font-serif text-title font-normal leading-snug text-ink">
                   {found
                     ? found.flags.length > 0
                       ? plural(found.flags.length, cr.checksCount)
                       : messages.detailUi.catchHeadlineNone
                     : cr.defaultHeadline}
                 </p>
-                <p className="mt-2 max-w-[400px] text-body text-ink-3">
+                <p className="mt-2 max-w-[400px] text-body text-ink-2">
                   {cr.unshownSub}
                 </p>
                 <button
                   type="button"
                   disabled={!found}
                   onClick={() => setRevealed(true)}
-                  className="mt-6 inline-flex h-11 items-center gap-2 rounded-control bg-ink px-5 text-meta font-semibold text-white transition-colors hover:bg-ink-2 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="mt-6 inline-flex h-11 items-center gap-2 rounded-control border border-line-strong bg-card px-5 text-meta font-semibold text-ink transition-colors hover:bg-surface disabled:cursor-not-allowed disabled:opacity-40"
                 >
-                  <Eye className="h-4 w-4" aria-hidden /> {cr.showCatchBtn}
+                  <Eye className="h-4 w-4 text-ink-2" aria-hidden /> {cr.showCatchBtn}
                 </button>
               </div>
             ) : found ? (
-              <div className="mt-5 flex-1">
-                {found.flags.length === 0 ? (
-                  <p className="mb-3 rounded-control border border-line bg-card/80 px-3 py-2 text-body font-medium text-ink">
+              <div className="mt-5 flex flex-1 flex-col gap-4">
+                {found.flags.length === 0 && signals.length === 0 ? (
+                  <p className="rounded-control border border-line bg-card px-3.5 py-2.5 text-body font-medium text-ink">
                     {messages.detailUi.catchHeadlineNone}
                   </p>
                 ) : null}
-                <ol className="space-y-3">
-                  {found.flags.map((flag, i) => {
-                    const mitigation = getMitigationHeuristic(flag, cr.mitigations);
-                    return (
-                      <li key={flag} className="catch-item flex flex-col gap-1.5" style={{ animationDelay: `${i * 70}ms` }}>
-                        <div className="flex gap-3">
-                          <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-catch/15 text-label font-bold text-[var(--catch-ink)]">
-                            {i + 1}
-                          </span>
-                          <span className="text-body text-catch-ink leading-snug">{flag}</span>
-                        </div>
-                        {mitigation ? (
-                          <div className="ml-9 rounded-control border border-catch/20 bg-catch/5 px-2.5 py-1 text-label font-medium text-catch-ink/90">
-                            {mitigation}
-                          </div>
-                        ) : null}
+
+                {blockerSignals.length > 0 ? (
+                  <div className="space-y-2">
+                    <p className="font-mono text-label uppercase tracking-wider text-blocker">Title &amp; Legal Blockers</p>
+                    <ul className="space-y-2">
+                      {blockerSignals.map((sig) => (
+                        <li key={`${sig.category}-${sig.shortLabel}`} className="border-l-2 border-blocker-rule bg-blocker-wash/60 px-3 py-2 text-meta text-blocker">
+                          <span className="font-semibold">{sig.shortLabel}: </span>{sig.detail}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+
+                {conditionSignals.length > 0 ? (
+                  <div className="space-y-2">
+                    <p className="font-mono text-label uppercase tracking-wider text-condition">Sale Conditions</p>
+                    <ul className="space-y-2">
+                      {conditionSignals.map((sig) => {
+                        const mitigation = getMitigationHeuristic(sig.detail, cr.mitigations);
+                        return (
+                          <li key={`${sig.category}-${sig.shortLabel}`} className="border-l-2 border-condition-rule bg-condition-wash/50 px-3 py-2 text-meta text-ink-2">
+                            <p>{sig.detail}</p>
+                            {mitigation ? <p className="mt-1 text-xs text-ink-3">{mitigation}</p> : null}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                ) : null}
+
+                {diligenceSignals.length > 0 ? (
+                  <div className="space-y-2">
+                    <p className="font-mono text-label uppercase tracking-wider text-ink-3">Open Diligence</p>
+                    <ul className="space-y-1.5">
+                      {diligenceSignals.map((sig) => (
+                        <li key={`${sig.category}-${sig.shortLabel}`} className="border-l-2 border-line-strong bg-card px-3 py-1.5 text-meta text-ink-2">
+                          {sig.detail}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+
+                {found.notes.length > 0 ? (
+                  <ul className="space-y-1.5 border-t border-line pt-3">
+                    {found.notes.map((note) => (
+                      <li key={note} className="flex items-start gap-2 text-meta text-ink-2">
+                        <Check className="mt-1 h-3.5 w-3.5 shrink-0 text-ink-3" aria-hidden />
+                        <span>{note}</span>
                       </li>
-                    );
-                  })}
-                  {found.notes.map((note, i) => (
-                    <li key={note} className="catch-item flex gap-3" style={{ animationDelay: `${(found.flags.length + i) * 70}ms` }}>
-                      <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-ink/10">
-                        <Check className="h-3.5 w-3.5 text-ink-2" aria-hidden />
-                      </span>
-                      <span className="text-body text-ink-2">{note}</span>
-                    </li>
-                  ))}
-                </ol>
-                <p className="mt-5 border-t border-catch/25 pt-4 text-label leading-5 text-catch-ink">
+                    ))}
+                  </ul>
+                ) : null}
+
+                <p className="mt-auto border-t border-line pt-4 text-label leading-5 text-ink-3">
                   {locale === "en"
                     ? "Built only from what the listing publishes. Title, liens and condition still need your own check."
                     : cr.disclaimer}
@@ -305,7 +341,7 @@ export function CatchReveal() {
             <button type="button" onClick={next} className="inline-flex items-center gap-1.5 text-ink hover:underline underline-offset-4">
               <RefreshCw className="h-4 w-4" aria-hidden /> {cr.showAnother}
             </button>
-            <Link href={`/listings/${encodeURIComponent(listing.id)}`} className="inline-flex items-center gap-1.5 text-ink hover:underline underline-offset-4">
+            <Link href={`/listings/${encodeURIComponent(listing.id)}`} prefetch={false} className="inline-flex items-center gap-1.5 text-ink hover:underline underline-offset-4">
               {cr.openFull} <ArrowRight className="h-4 w-4" aria-hidden />
             </Link>
             {exactSourceUrl ? (

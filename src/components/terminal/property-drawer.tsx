@@ -621,10 +621,10 @@ export function PropertyDrawer({ listing, onClose, isSaved, onToggleSave }: Prop
                     <span>{t.modeledTitleRisk}</span>
                   </h3>
                   <span className={cn(
-                    "text-label font-extrabold uppercase px-2.5 py-0.5 rounded-control",
+                    "text-label font-semibold uppercase px-2.5 py-0.5 rounded-tag border",
                     listing.seniorLienRisk === "high"
-                      ? "bg-catch text-ink"
-                      : "bg-catch-wash text-catch-ink"
+                      ? "border-blocker-rule/40 bg-blocker-wash text-blocker"
+                      : "border-condition-rule/40 bg-condition-wash/60 text-condition"
                   )}>
                     {listing.seniorLienRisk === "high" ? t.possibleSeniorRisk : t.officialReviewReq}
                   </span>
@@ -638,16 +638,16 @@ export function PropertyDrawer({ listing, onClose, isSaved, onToggleSave }: Prop
                     </div>
                     <div>
                       <span className="text-ink-3 block text-label">{t.lienPriorityStatus}</span>
-                      <span className="font-bold text-catch-ink">{t.unverified}</span>
+                      <span className="font-semibold text-condition">{t.unverified}</span>
                     </div>
                   </div>
                   <div className={cn(
-                    "p-2.5 rounded-control border text-label flex items-start gap-2",
+                    "p-2.5 rounded-control border border-line border-l-2 text-label flex items-start gap-2",
                     listing.seniorLienRisk === "high"
-                      ? "border-catch/60 bg-catch-wash text-catch-ink"
-                      : "border-catch/30 bg-catch-wash text-catch-ink"
+                      ? "border-l-blocker-rule bg-blocker-wash/60 text-blocker"
+                      : "border-l-condition-rule bg-condition-wash/50 text-ink-2"
                   )}>
-                    <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-catch-ink" />
+                    <AlertTriangle className={cn("w-4 h-4 shrink-0 mt-0.5", listing.seniorLienRisk === "high" ? "text-blocker" : "text-condition")} />
                     <p>
                       {listing.seniorLienRisk === "high"
                         ? t.juniorSignalPresent
@@ -658,13 +658,13 @@ export function PropertyDrawer({ listing, onClose, isSaved, onToggleSave }: Prop
               </div>
 
               {showRedemptionReview && (
-                <div className="p-3.5 rounded-control border border-catch/30 bg-catch-wash text-xs text-catch-ink space-y-2">
+                <div className="p-3.5 rounded-control border border-line border-l-2 border-l-condition-rule bg-condition-wash/50 text-xs text-ink-2 space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-bold flex items-center gap-1.5 text-catch-ink">
-                      <Clock className="w-4 h-4 text-catch-ink" />
+                    <span className="font-bold flex items-center gap-1.5 text-ink">
+                      <Clock className="w-4 h-4 text-condition" />
                       {t.redemptionModeledHeading}
                     </span>
-                    <span className="font-extrabold text-label uppercase px-2 py-0.5 rounded bg-catch/15 text-catch-ink">
+                    <span className="font-mono text-label font-medium uppercase px-2 py-0.5 rounded-tag border border-condition-rule/40 bg-condition-wash/60 text-condition">
                       {derivedRedemption
                         ? (modeledRedemptionDays !== null ? format(t.stateTableDays, { days: Math.round(modeledRedemptionDays) }) : t.stateTableUnset)
                         : (redemptionDays !== null ? showRedemption(redemptionDays) : t.officialTermsRequired)}
@@ -675,8 +675,8 @@ export function PropertyDrawer({ listing, onClose, isSaved, onToggleSave }: Prop
                       ? format(t.stateTableBaseline, { daysPart: modeledRedemptionDays !== null ? format(t.stateTableDaysPart, { days: Math.round(modeledRedemptionDays), state: listing.state || t.thisStateFallback }) : "" })
                       : (listing.redemptionWarning || (redemptionDays !== null ? format(t.redemptionModelHint, { label: showRedemption(redemptionDays).toLowerCase(), state: listing.state }) : t.redemptionUndatedHint))}
                   </p>
-                  <p className="leading-relaxed font-semibold">{t.confirmOfficialPeriods}</p>
-                  <div className="grid grid-cols-2 gap-1 pt-1 text-label text-catch-ink border-t border-catch/20">
+                  <p className="leading-relaxed font-semibold text-ink">{t.confirmOfficialPeriods}</p>
+                  <div className="grid grid-cols-2 gap-1 pt-1 text-label text-ink-3 border-t border-line">
                     <div><strong>{t.feedAuctionDate}</strong> {showDate(listing.saleDate)}</div>
                     <div><strong>{t.jurisdictionPrefix}</strong> {listing.state} · {source.label}</div>
                   </div>
@@ -962,7 +962,7 @@ export function PropertyDrawer({ listing, onClose, isSaved, onToggleSave }: Prop
           ) : (
             <p
               data-testid="exact-source-listing-unavailable"
-              className="rounded-control border border-catch/30 bg-catch-wash px-4 py-3 text-xs font-semibold leading-relaxed text-catch-ink"
+              className="rounded-control border border-line border-l-2 border-l-condition-rule bg-surface px-4 py-3 text-xs font-medium leading-relaxed text-ink-2"
             >
               Exact upstream record unavailable. This listing will never send you to a generic portal homepage.
             </p>

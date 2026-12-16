@@ -149,7 +149,7 @@ export function DocumentReviewQueue() {
     const timer = window.setInterval(() => {
       if (document.visibilityState !== "visible") return;
       void refresh(true);
-    }, 12_000);
+    }, 60_000);
     return () => window.clearInterval(timer);
   }, [refresh, session.authenticated]);
 

@@ -58,7 +58,7 @@ export function Fact({
     );
   }
   return (
-    <span data-evidence={origin} title={origin === "unverified" ? m.detailUi.factUnverifiedTitle : undefined} className={`${origin === "printed" ? "ev-printed" : "ev-unknown"} ${className}`}>
+    <span data-evidence={origin} title={origin === "unverified" ? m.detailUi.factUnverifiedTitle : undefined} className={`${origin === "printed" ? "ev-printed" : "ev-unverified"} ${className}`}>
       {origin === "unverified" && <span className="sr-only">{m.detailUi.factSrUnverified}</span>}
       {text}
     </span>

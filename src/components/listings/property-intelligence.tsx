@@ -341,11 +341,11 @@ export function PropertyIntelligence({ listingId, documentsShown = false, lat, l
       </div>
     </div>
     <div className="space-y-5 p-5 sm:p-6">
-      {error && <p role="alert" className="rounded-control bg-catch-wash p-4 text-sm text-catch-ink">{error}</p>}
+      {error && <p role="alert" className="rounded-control border border-line border-l-2 border-l-blocker-rule bg-blocker-wash/60 p-4 text-sm text-blocker">{error}</p>}
       {!dossier && !error && <p className="text-sm text-ink-3">{t.loadingEvidence}</p>}
       {dossier && <>
-        {dossier.source.status === 'archived_publisher_snapshot' && <p className="rounded-control bg-catch-wash p-4 text-xs leading-6 text-catch-ink">{t.archiveSnapshotWarn}</p>}
-        {dossier.source.freshness === 'stale' && <p className="rounded-control bg-catch-wash p-4 text-xs leading-6 text-catch-ink">{t.staleWarn}</p>}
+        {dossier.source.status === 'archived_publisher_snapshot' && <p className="rounded-control border border-line border-l-2 border-l-condition-rule bg-condition-wash/50 p-4 text-xs leading-6 text-ink-2">{t.archiveSnapshotWarn}</p>}
+        {dossier.source.freshness === 'stale' && <p className="rounded-control border border-line border-l-2 border-l-condition-rule bg-condition-wash/50 p-4 text-xs leading-6 text-ink-2">{t.staleWarn}</p>}
         <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-ink-3"><p>{sourceDisplayText(dossier.source.publisher)} · {dossier.source.observedAt ? interpolate(t.observedAt, { date: fmtDate(dossier.source.observedAt) }) : t.snapshotVerifyNeeded}</p>{dossier.source.url && <a href={dossier.source.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold text-ink underline hover:text-ink-2">{t.publisherRecordLink} <ExternalLink size={12} /></a>}</div>
         <div className="rounded-control border border-line bg-paper p-4" data-testid="value-safety-snapshot">
           <h3 className="text-sm font-bold text-ink">{d.valueSnapshotTitle}</h3>
@@ -395,7 +395,7 @@ export function PropertyIntelligence({ listingId, documentsShown = false, lat, l
                 </span>
               )}
               {dossier.trajectory.statutoryStayExhausted && (
-                <span className="rounded-full border border-catch/30 bg-catch-wash px-2.5 py-0.5 font-semibold text-catch-ink">
+                <span className="rounded-tag border border-condition-rule/40 bg-condition-wash/60 px-2.5 py-0.5 font-semibold text-condition">
                   {t.stayExhausted}
                 </span>
               )}
@@ -420,9 +420,9 @@ export function PropertyIntelligence({ listingId, documentsShown = false, lat, l
             {dossier.contradictions.map((item) => <div key={item.id}><p className="text-sm font-semibold">{item.title}</p><p className="mt-1 text-sm">{interpolate(t.contradictionLine, { listingVal: fmtNum(item.listingValue), publicVal: fmtNum(item.publicRecordValue), unit: item.unit })}</p><p className="mt-2 text-xs leading-6 text-ink-3">{item.explanation}</p><p className="mt-1 text-xs font-semibold">{t.nextPrefix} {item.nextAction}</p></div>)}
           </div> : <p className="mt-2 text-sm leading-6 text-ink-3">{dossier.historyUnavailable ? t.historyUnavailable : dossier.history ? plural(dossier.history.observations, { one: t.noChangesObsSingle, other: t.noChangesObsPlural }, { date: fmtDate(dossier.history.firstObservedAt) }) : t.noComparisonHistory}</p>}
         </div>
-        <details className="border-b border-line pb-4"><summary className="cursor-pointer text-sm font-semibold text-ink-2">{interpolate(t.allFactsSummary, { count: dossier.facts.length })}</summary><dl className="mt-3 divide-y divide-line">{dossier.facts.map((fact) => <div key={fact.key} className="grid gap-1 py-2.5 text-sm sm:grid-cols-[1fr_1.4fr]"><dt className="text-ink-3">{fact.title}</dt><dd className="break-words font-medium">{valueLabel(fact.value, fact.key, locale, t.notEstablished)}{fact.evidenceClass === 'unverified_snapshot' && <span className="ml-2 text-catch-ink">{t.unverifiedSnapshot}</span>}</dd></div>)}</dl></details>
+        <details className="border-b border-line pb-4"><summary className="cursor-pointer text-sm font-semibold text-ink-2">{interpolate(t.allFactsSummary, { count: dossier.facts.length })}</summary><dl className="mt-3 divide-y divide-line">{dossier.facts.map((fact) => <div key={fact.key} className="grid gap-1 py-2.5 text-sm sm:grid-cols-[1fr_1.4fr]"><dt className="text-ink-3">{fact.title}</dt><dd className="break-words font-medium">{valueLabel(fact.value, fact.key, locale, t.notEstablished)}{fact.evidenceClass === 'unverified_snapshot' && <span className="ml-2 text-condition">{t.unverifiedSnapshot}</span>}</dd></div>)}</dl></details>
         {dossier.publicRecords && <details className="border-b border-line pb-4"><summary className="cursor-pointer text-sm font-semibold text-ink-2">{t.publicRecordsSummary}</summary><div className="mt-4 space-y-4">
-          {dossier.publicRecords.parcel && <div className="rounded-control border border-line p-4"><h3 className="text-sm font-bold">{interpolate(t.parcelEvidenceHeading, { status: humanize(dossier.publicRecords.parcel.status) })}</h3>{dossier.publicRecords.parcel.status !== 'matched' && <p className="mt-2 text-xs leading-6 text-catch-ink">{t.parcelUnconfirmedWarn}</p>}<p className="mt-2 text-xs">{interpolate(t.parcelIdLine, { id: dossier.publicRecords.parcel.rawParcelId || t.notEstablished })}</p><dl className="mt-3 grid grid-cols-2 gap-3">{Object.entries(dossier.publicRecords.parcel.properties || {}).filter(([, value]) => value !== null && value !== undefined).map(([key, value]) => <div key={key}><dt className="text-meta text-ink-3">{humanize(key)}</dt><dd className="mt-1 break-words text-xs font-semibold">{valueLabel(value, key, locale, t.notEstablished)}</dd></div>)}</dl></div>}
+          {dossier.publicRecords.parcel && <div className="rounded-control border border-line p-4"><h3 className="text-sm font-bold">{interpolate(t.parcelEvidenceHeading, { status: humanize(dossier.publicRecords.parcel.status) })}</h3>{dossier.publicRecords.parcel.status !== 'matched' && <p className="mt-2 text-xs leading-6 text-condition">{t.parcelUnconfirmedWarn}</p>}<p className="mt-2 text-xs">{interpolate(t.parcelIdLine, { id: dossier.publicRecords.parcel.rawParcelId || t.notEstablished })}</p><dl className="mt-3 grid grid-cols-2 gap-3">{Object.entries(dossier.publicRecords.parcel.properties || {}).filter(([, value]) => value !== null && value !== undefined).map(([key, value]) => <div key={key}><dt className="text-meta text-ink-3">{humanize(key)}</dt><dd className="mt-1 break-words text-xs font-semibold">{valueLabel(value, key, locale, t.notEstablished)}</dd></div>)}</dl></div>}
           {dossier.publicRecords.areaContext && <div className="rounded-control border border-line p-4"><h3 className="text-sm font-bold">{t.neighborhoodHeading}</h3><p className="mt-2 text-xs leading-6 text-ink-3">{interpolate(t.areaEstimateNote, { geo: dossier.publicRecords.areaContext.geographyLabel, period: dossier.publicRecords.areaContext.period })}</p><dl className="mt-3 grid grid-cols-2 gap-3">{Object.entries(dossier.publicRecords.areaContext.metrics).map(([key, value]) => <div key={key}><dt className="text-meta text-ink-3">{humanize(key)}</dt><dd className="mt-1 text-sm font-semibold">{valueLabel(value, key, locale, t.notEstablished)}</dd></div>)}</dl>{dossier.publicRecords.areaContext.marginsOfError && <details className="mt-3 text-xs text-ink-3"><summary className="cursor-pointer">{t.surveyMargins}</summary><dl className="mt-2 space-y-1">{Object.entries(dossier.publicRecords.areaContext.marginsOfError).map(([key, value]) => <div key={key}>{humanize(key)}: ±{valueLabel(value, key, locale, t.notEstablished)}</div>)}</dl></details>}</div>}
           {dossier.publicRecords.issues.length > 0 && <details open={!dossier.publicRecords.parcel && !dossier.publicRecords.areaContext} className="text-xs text-ink-3"><summary className="cursor-pointer font-semibold">{t.unresolvedLookups}</summary><ul className="mt-3 space-y-2">{dossier.publicRecords.issues.map((issue) => <li key={issue}>{sourceDisplayText(issue)}</li>)}</ul></details>}
           <div className="flex flex-wrap gap-3">{dossier.publicRecords.sources.map((source) => <a key={`${source.id}:${source.url}`} href={source.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-meta font-semibold text-ink underline hover:text-ink-2">{sourceDisplayText(source.label)}<ExternalLink size={11} /></a>)}</div>
@@ -663,8 +663,8 @@ export function PropertyIntelligence({ listingId, documentsShown = false, lat, l
               <h3 className="text-sm font-bold text-ink">{t.hazardsHeading}</h3>
               <span className={cn(
                 "rounded-full border px-2 py-0.5 text-xs font-semibold",
-                hazards.overallTier === 'critical_hazard' ? "border-catch/60 bg-catch-wash text-catch-ink" :
-                hazards.overallTier === 'high_hazard' ? "border-catch/40 bg-catch-wash text-catch-ink" :
+                hazards.overallTier === 'critical_hazard' ? "border-blocker-rule/40 bg-blocker-wash text-blocker" :
+                hazards.overallTier === 'high_hazard' ? "border-condition-rule/40 bg-condition-wash/60 text-condition" :
                 "border-line bg-card text-ink-2"
               )}>
                 {interpolate(t.gisScoreBadge, { score: hazards.compositeScore })}
@@ -751,7 +751,7 @@ export function PropertyIntelligence({ listingId, documentsShown = false, lat, l
               </div>
             </div>
             {dossier.auctionDepositTerms.rules.forfeitureRiskTerms && (
-              <p className="mt-2 rounded border border-catch/30 bg-catch-wash px-2.5 py-1.5 text-xs text-catch-ink">
+              <p className="mt-2 rounded-control border border-line border-l-2 border-l-condition-rule bg-condition-wash/50 px-2.5 py-1.5 text-xs text-ink-2">
                 <strong>{t.forfeiturePrefix}</strong> {dossier.auctionDepositTerms.rules.forfeitureRiskTerms}
               </p>
             )}
@@ -822,7 +822,7 @@ export function PropertyIntelligence({ listingId, documentsShown = false, lat, l
                 "rounded-full border px-2 py-0.5 text-xs font-semibold",
                 isNonAuctionDisposition ? "border-line bg-card text-ink-2" :
                 dossier.auctionMicrostructure.probability != null && dossier.auctionMicrostructure.probability >= 0.7 ? "border-line-strong bg-card text-ink-2" :
-                dossier.auctionMicrostructure.probability != null && dossier.auctionMicrostructure.probability <= 0.4 ? "border-catch/40 bg-catch-wash text-catch-ink" :
+                dossier.auctionMicrostructure.probability != null && dossier.auctionMicrostructure.probability <= 0.4 ? "border-condition-rule/40 bg-condition-wash/60 text-condition" :
                 "border-line bg-card text-ink-2"
               )}>
                 {isNonAuctionDisposition

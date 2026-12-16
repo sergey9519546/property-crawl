@@ -139,7 +139,7 @@ export function GapLedger({ listing, className = "" }: { listing: GapListing; cl
   }
 
   return (
-    <section aria-labelledby={`gaps-${listing.id}`} className={`rounded-card border border-catch/30 bg-card p-5 sm:p-6 ${className}`}>
+    <section aria-labelledby={`gaps-${listing.id}`} className={`rounded-card border border-line bg-card p-5 sm:p-6 ${className}`}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 id={`gaps-${listing.id}`} className="text-title font-semibold tracking-[-0.01em] text-ink">
           {m.detailUi.gapLedgerHeading}
@@ -173,11 +173,11 @@ export function GapLedger({ listing, className = "" }: { listing: GapListing; cl
           {locale === "en" ? "This listing publishes every fact we track. Title, liens and condition still need your own check." : m.detailUi.allGapsChecked}
         </p>
       ) : (
-        <ol className="mt-4 space-y-2">
+        <ol className="mt-4 divide-y divide-line border-t border-line">
           {gaps.map((gap) => {
             const checked = !!ticks[gap.key];
             return (
-              <li key={gap.key} className={`rounded-control border p-4 transition-colors ${checked ? "border-line bg-paper" : "border-line bg-card"}`}>
+              <li key={gap.key} className={`py-4 transition-colors ${checked ? "opacity-75" : ""}`}>
                 <div className="flex items-start gap-3">
                   <button
                     type="button"
@@ -192,7 +192,7 @@ export function GapLedger({ listing, className = "" }: { listing: GapListing; cl
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <p className={`text-body font-semibold ${checked ? "text-ink-3 line-through" : "text-ink"}`}>{gap.fact}</p>
-                      <span className="ev-unknown text-label font-semibold">{gap.reason}</span>
+                      <span className="rounded-tag bg-surface px-2 py-0.5 font-mono text-label uppercase text-ink-3">{gap.reason}</span>
                     </div>
                     <p className="mt-1 text-meta text-ink-2">{gap.why}</p>
                     {gap.action.external ? (

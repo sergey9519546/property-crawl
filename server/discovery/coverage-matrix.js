@@ -315,11 +315,25 @@ async function buildLiveStateSourceCoverageFromPool(pool) {
   };
 }
 
+const COVERAGE_DB_CACHE_TTL_MS = 300_000;
+const coverageDbCache = new WeakMap();
+
 async function summarizeWithDatabase(database) {
+  const bypassCache = process.env.NODE_ENV === 'test' || Boolean(process.env.NODE_TEST_CONTEXT);
+  if (!bypassCache && database && database.isPg && database.pool) {
+    const cached = coverageDbCache.get(database.pool);
+    if (cached && Date.now() - cached.ts < COVERAGE_DB_CACHE_TTL_MS) {
+      return cached.value;
+    }
+  }
   const base = summarize();
   if (!database || !database.isPg || !database.pool || typeof database.pool.query !== 'function') return base;
   try {
-    return { ...base, liveByState: await buildLiveStateSourceCoverageFromPool(database.pool) };
+    const result = { ...base, liveByState: await buildLiveStateSourceCoverageFromPool(database.pool) };
+    if (!bypassCache) {
+      coverageDbCache.set(database.pool, { value: result, ts: Date.now() });
+    }
+    return result;
   } catch (error) {
     return { ...base, liveByState: { ...base.liveByState, storeStatus: 'unreadable', readError: describeLiveStoreError(error) } };
   }

@@ -214,7 +214,7 @@ export function StatutoryDeadlinesTimeline({
       {redemptionUnmodeled && (
         <div
           data-testid="redemption-unmodeled-warning"
-          className="rounded-control border border-catch/30 bg-catch-wash p-3 text-xs text-catch-ink space-y-1"
+          className="rounded-control border border-line border-l-2 border-l-condition-rule bg-condition-wash/50 p-3 text-xs text-ink-2 space-y-1"
         >
           <p className="font-bold">{t.sdtUnmodeledTitle}</p>
           <p className="leading-relaxed">{stateRedemptionLabel || t.sdtUnmodeledBody}</p>
@@ -230,7 +230,7 @@ export function StatutoryDeadlinesTimeline({
               <span className="font-bold text-ink">{t.sdtObjTitle}</span>
               <span className={`px-1.5 py-0.5 rounded text-xs font-bold ${
                 objectionExpired ? "bg-paper text-ink-2 border border-line" :
-                objectionActive ? "bg-catch-wash text-catch-ink border border-catch/30" :
+                objectionActive ? "bg-condition-wash/60 text-condition border border-condition-rule/40" :
                 "bg-paper text-ink-3 border border-line"
               }`}>
                 {objectionExpired ? t.sdtExpired : objectionActive ? interpolate(t.sdtDaysLeft, { days: objectionRemaining }) : t.sdtPending}
@@ -257,7 +257,7 @@ export function StatutoryDeadlinesTimeline({
             <span className={`px-1.5 py-0.5 rounded text-xs font-bold ${
               !irsDays ? "bg-paper text-ink-3 border border-line" :
               irsExpired ? "bg-paper text-ink-2 border border-line" :
-              irsActive ? "bg-catch-wash text-catch-ink border border-catch/30" :
+              irsActive ? "bg-blocker-wash text-blocker border border-blocker-rule/40" :
               "bg-paper text-ink-3 border border-line"
             }`}>
               {irsDays === 0 ? t.trfNoIrsLien : irsExpired ? t.sdtExpired : irsActive ? interpolate(t.sdtDaysLeft, { days: irsRemaining }) : t.sdtPending}
@@ -267,7 +267,7 @@ export function StatutoryDeadlinesTimeline({
             {irsDays > 0 ? t.sdtIrsActiveDesc : t.sdtIrsNoneDesc}
           </p>
           {deadlinesAndCarry.irsRedemptionDeadline && (
-            <p className="text-xs font-medium text-catch-ink">{interpolate(t.sdtDeadline, { date: fmtDate(deadlinesAndCarry.irsRedemptionDeadline) })}</p>
+            <p className="text-xs font-medium text-blocker">{interpolate(t.sdtDeadline, { date: fmtDate(deadlinesAndCarry.irsRedemptionDeadline) })}</p>
           )}
         </div>
 
@@ -276,9 +276,9 @@ export function StatutoryDeadlinesTimeline({
           <div className="flex items-center justify-between">
             <span className="font-bold text-ink">{t.sdtStateRedeemTitle}</span>
             <span className={`px-1.5 py-0.5 rounded text-xs font-bold ${
-              stateRedemptionDays === 0 && redemptionUnmodeled ? "bg-catch-wash text-catch-ink border border-catch/30" :
+              stateRedemptionDays === 0 && redemptionUnmodeled ? "bg-condition-wash/60 text-condition border border-condition-rule/40" :
               stateRedemptionExpired ? "bg-paper text-ink-2 border border-line" :
-              stateRedemptionActive ? "bg-catch-wash text-catch-ink border border-catch/30" :
+              stateRedemptionActive ? "bg-condition-wash/60 text-condition border border-condition-rule/40" :
               "bg-paper text-ink-3 border border-line"
             }`}>
               {stateRedemptionDays === 0 ? (redemptionUnmodeled ? t.sdtUnmodeledBadge : t.sdtZeroDays) : stateRedemptionExpired ? t.sdtExpired : stateRedemptionActive ? interpolate(t.sdtDaysLeft, { days: stateRedemptionRemaining }) : t.sdtPending}

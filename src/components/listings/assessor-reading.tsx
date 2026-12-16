@@ -32,7 +32,7 @@ export function fetchAssessorReadingCached(listingId: string): Promise<AssessorR
   const key = listingId.trim();
   const cached = assessorReadingCache.get(key);
   if (cached) return cached;
-  const request = fetch(`/api/listings/${encodeURIComponent(listingId)}/assessor`, { cache: "no-store" })
+  const request = fetch(`/api/listings/${encodeURIComponent(listingId)}/assessor`)
     .then(async (response) => {
       if (!response.ok) throw new Error(`Assessor lookup returned ${response.status}`);
       return response.json() as Promise<AssessorReadingResponse>;

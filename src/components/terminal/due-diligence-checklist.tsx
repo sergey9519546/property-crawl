@@ -477,7 +477,7 @@ export function DueDiligenceChecklist({ listing, className = "" }: DueDiligenceC
           <div className="flex flex-wrap items-center gap-3 text-xs font-semibold text-ink-2">
             <span>{format(dd.pillVerifiedCount, { count: verifiedCount })} {dd.pillVerifiedLabel}</span>
             <span className="text-ink-3">·</span>
-            <span className={flaggedCount > 0 ? "text-catch-ink" : ""}>{flaggedCount} {dd.pillFlaggedLabel}</span>
+            <span className={flaggedCount > 0 ? "text-condition" : ""}>{flaggedCount} {dd.pillFlaggedLabel}</span>
             <span className="text-ink-3">·</span>
             <span>{pendingCount} {dd.pillPendingLabel}</span>
           </div>
@@ -514,8 +514,8 @@ export function DueDiligenceChecklist({ listing, className = "" }: DueDiligenceC
           <span className="text-label font-semibold text-ink">{dd.pillVerifiedLabel}</span>
           <p className="mt-0.5 text-lg font-black text-ink">{format(dd.pillVerifiedCount, { count: verifiedCount })}</p>
         </div>
-        <div className="rounded-control border border-catch/30 bg-catch-wash p-3">
-          <span className="text-label font-semibold text-catch-ink">{dd.pillFlaggedLabel}</span>
+        <div className="rounded-control border border-line border-l-2 border-l-condition-rule bg-condition-wash/50 p-3">
+          <span className="text-label font-semibold text-condition">{dd.pillFlaggedLabel}</span>
           <p className="mt-0.5 text-lg font-black text-ink">{flaggedCount}</p>
         </div>
         <div className="rounded-control border border-line bg-paper p-3">
@@ -526,11 +526,11 @@ export function DueDiligenceChecklist({ listing, className = "" }: DueDiligenceC
 
       {/* Critical Foreclosure Trap Banner */}
       {isSeniorLienRisk && (
-        <div className="mt-5 rounded-control border border-catch/30 bg-catch-wash p-4 text-ink">
+        <div className="mt-5 rounded-control border border-line border-l-2 border-l-blocker-rule bg-blocker-wash/60 p-4 text-ink">
           <div className="flex items-start gap-3">
-            <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-catch-ink" />
+            <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-blocker" />
             <div className="space-y-1 text-xs">
-              <h3 className="font-bold text-sm text-catch-ink">
+              <h3 className="font-bold text-sm text-blocker">
                 {dd.trapBannerHeading}
               </h3>
               <p className="leading-relaxed">
@@ -593,10 +593,10 @@ export function DueDiligenceChecklist({ listing, className = "" }: DueDiligenceC
                     <button
                       type="button"
                       onClick={() => setStatus(item.id, "flagged")}
-                      className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                      className={`rounded-tag px-2.5 py-1 text-xs font-semibold transition ${
                         status === "flagged"
-                          ? "bg-catch text-ink shadow-xs"
-                          : "border border-line bg-card text-ink-3 hover:bg-catch-wash hover:text-catch-ink"
+                          ? "border border-blocker-rule/40 bg-blocker-wash text-blocker"
+                          : "border border-line bg-card text-ink-3 hover:bg-condition-wash/50 hover:text-condition"
                       }`}
                     >
                       {dd.statusFlaggedBtn}
@@ -713,13 +713,13 @@ export function DueDiligenceChecklist({ listing, className = "" }: DueDiligenceC
           <div
             className={`rounded-control border p-3 shadow-xs ${
               (waterfallResult.totalSurvivingDebtOnProperty ?? 0) > 0
-                ? "border-catch/30 bg-catch-wash"
+                ? "border-line border-l-2 border-l-blocker-rule bg-blocker-wash/60"
                 : "border-line bg-paper"
             }`}
           >
             <span
               className={`text-label font-semibold ${
-                (waterfallResult.totalSurvivingDebtOnProperty ?? 0) > 0 ? "text-catch-ink" : "text-ink-3"
+                (waterfallResult.totalSurvivingDebtOnProperty ?? 0) > 0 ? "text-blocker" : "text-ink-3"
               }`}
             >
               {dd.summarySurvivingDebtLabel}
@@ -733,7 +733,7 @@ export function DueDiligenceChecklist({ listing, className = "" }: DueDiligenceC
             </p>
             <span
               className={`text-label ${
-                (waterfallResult.totalSurvivingDebtOnProperty ?? 0) > 0 ? "text-catch-ink" : "text-ink-3"
+                (waterfallResult.totalSurvivingDebtOnProperty ?? 0) > 0 ? "text-blocker" : "text-ink-3"
               }`}
             >
               {!hasBid
@@ -793,7 +793,7 @@ export function DueDiligenceChecklist({ listing, className = "" }: DueDiligenceC
                   </td>
                   <td
                     className={`py-2 text-right font-bold ${
-                      item.remainingBalanceAgainstProperty > 0 ? "text-catch-ink" : "text-ink-3"
+                      item.remainingBalanceAgainstProperty > 0 ? "text-blocker" : "text-ink-3"
                     }`}
                   >
                     {item.remainingBalanceAgainstProperty > 0

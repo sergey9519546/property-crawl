@@ -16,6 +16,7 @@ async function handleCoverage(req, res) {
   }
   try {
     const matrix = await summarizeWithDatabase(db);
+    res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=3600, stale-while-revalidate=43200');
     return res.json(matrix);
   } catch (error) {
     return res.status(503).json({ error: error.message || 'Coverage matrix unavailable' });

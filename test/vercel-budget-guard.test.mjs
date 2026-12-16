@@ -555,7 +555,7 @@ test('Cloudflare Edge Workers Paid offload: binds BROWSER, blocks bulk crawlers 
     );
     assert.equal(enrichMiss.status, 200);
     assert.equal(enrichMiss.headers.get('X-Edge-Cache'), 'MISS');
-    assert.match(enrichMiss.headers.get('Cache-Control') || '', /s-maxage=300/);
+    assert.match(enrichMiss.headers.get('Cache-Control') || '', /s-maxage=3600/);
     await ctxEnrich.flush();
     assert.equal(upstreamCalls, 2);
 

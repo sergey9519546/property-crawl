@@ -19,6 +19,7 @@ import { useExperienceMode } from "@/components/ui/experience-mode";
 import { localizeDisplayDate, localizeNumberText } from "@/lib/i18n/domain";
 import { formatUsd } from "@/lib/i18n/translator";
 import { STATE_NAMES } from "@/lib/hero-market-suggestions";
+import { summarizeCardUnderwriting } from "@/lib/listing-catch";
 import { isNominalStartingBid, publisherValuationOf } from "@server/intelligence/nominal-bid";
 
 const DISTRESS_STAGE_BADGE: Record<string, { label: string; className: string }> = {
@@ -130,10 +131,10 @@ export const DiscoveryCard = React.memo(function DiscoveryCard({ listing, href, 
       </button>
     </div>
     <div className="flex flex-1 flex-col p-4 sm:p-5">
-      <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-label text-ink-3">
+      <div className="mb-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 font-mono text-label text-ink-3">
         <span className="font-medium text-ink-3">{sourceDisplayText(SOURCES[listing.source]?.label || listing.source)}</span>
         {lifecycle && !/^(?:unknown|n\/a)$/i.test(lifecycle.trim()) && !(lifecycle.trim().toLowerCase() === "scheduled" && listing.triage?.distressStage === "scheduled") ? <><span aria-hidden>·</span><span>{formatSlugLabel(sourceDisplayText(lifecycle))}</span></> : null}
-        {!observed ? <span className="rounded bg-catch-wash px-1.5 py-0.5 text-catch-ink">{archived ? m.listingsUi.datedArchive : m.listingsUi.demoUnverified}</span> : null}
+        {!observed ? <><span aria-hidden>·</span><span>{archived ? m.listingsUi.datedArchive : m.listingsUi.demoUnverified}</span></> : null}
         {(() => {
           const verdict = listing.sourceFreshness?.status;
           const staleFlag = verdict
@@ -145,9 +146,12 @@ export const DiscoveryCard = React.memo(function DiscoveryCard({ listing, href, 
             ? `Publisher record last observed ${Math.round(ageHours)}h ago; ${SOURCES[listing.source]?.label || listing.source} refreshes every ${cadenceHours}h.`
             : "The publisher record is past its refresh cadence.";
           return (
-            <span className="rounded bg-catch-wash px-1.5 py-0.5 text-xs font-semibold text-catch-ink" title={explain}>
-              {m.listingsUi.staleBadge}
-            </span>
+            <>
+              <span aria-hidden>·</span>
+              <span className="font-medium text-condition" title={explain}>
+                {m.listingsUi.staleBadge}
+              </span>
+            </>
           );
         })()}
         {(() => {
@@ -166,28 +170,34 @@ export const DiscoveryCard = React.memo(function DiscoveryCard({ listing, href, 
             : locale === "en"
             ? badge.label
             : (m.listingsUi.distressStages[stage as keyof typeof m.listingsUi.distressStages] ?? badge.label);
-          return <span className={`rounded px-1.5 py-0.5 text-xs font-semibold ${badge.className}`}>{stageLabel}</span>;
+          return <><span aria-hidden>·</span><span>{stageLabel}</span></>;
         })()}
         {isAdvanced && listing.crossSourceMatches && listing.crossSourceMatches.length > 0 ? (
-          <span
-            className="rounded bg-paper px-1.5 py-0.5 text-xs font-semibold text-ink"
-            title={listing.crossSourceMatches.map((item) => `${sourceDisplayText(item.source)}${item.openingBid != null ? ` (${formatUsd(locale, Number(item.openingBid))})` : ""}`).join("\n")}
-          >
-            {format(m.listingsUi.sourcesCount, { count: listing.crossSourceMatches.length + 1 })}
-          </span>
+          <>
+            <span aria-hidden>·</span>
+            <span
+              title={listing.crossSourceMatches.map((item) => `${sourceDisplayText(item.source)}${item.openingBid != null ? ` (${formatUsd(locale, Number(item.openingBid))})` : ""}`).join("\n")}
+            >
+              {format(m.listingsUi.sourcesCount, { count: listing.crossSourceMatches.length + 1 })}
+            </span>
+          </>
         ) : null}
         {isAdvanced && qualityBadge ? (
-          <span
-            className={`rounded px-1.5 py-0.5 text-xs font-semibold ${qualityBadge.className}`}
-            title={quality?.note || "Research evidence quality"}
-          >
-            {qualityBadge.label}
-          </span>
+          <>
+            <span aria-hidden>·</span>
+            <span title={quality?.note || "Research evidence quality"}>
+              {qualityBadge.label}
+            </span>
+          </>
         ) : null}
         {urgencyBadge ? (
-          <span className={`rounded px-1.5 py-0.5 text-xs font-semibold ${urgencyBadge.className}`} title={opportunity?.note || "Sale urgency"}>
-            {urgencyBadge.label}
-          </span>
+          <>
+            <span aria-hidden>·</span>
+            <span className="inline-flex items-center gap-1 text-ink-2" title={opportunity?.note || "Sale urgency"}>
+              {opportunity?.urgency === "imminent" ? <span className="h-1.5 w-1.5 rounded-full bg-go-fill" aria-hidden /> : null}
+              {urgencyBadge.label}
+            </span>
+          </>
         ) : null}
       </div>
       <h2 className="text-lg font-semibold leading-6 tracking-tight text-ink"><Link href={href} prefetch={false} className="rounded-control hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-3 after:absolute after:inset-0 after:z-10 after:content-['']">{street}</Link></h2>
@@ -195,14 +205,19 @@ export const DiscoveryCard = React.memo(function DiscoveryCard({ listing, href, 
       <TriageChips listing={listing} className="mt-1.5" />
       {facts.length ? <p className="mt-2 text-xs text-ink-3">{facts.join(" · ")}</p> : null}
       {(() => {
-        const displayCatch = listing.catchSummary
-          ? (!isAdvanced ? listing.catchSummary.replace(/^Opening bid \$[\d,]+,\s*sale\s+\d{4}-\d{2}-\d{2}\.\s*/i, "").trim() : listing.catchSummary)
-          : "";
-        return displayCatch ? (
-          <p className="mt-2 rounded-control bg-catch-wash px-2 py-1.5 text-xs leading-relaxed text-catch-ink">
-            <span className="font-bold">{m.listingsUi.catchLabel}: </span>{displayCatch}
+        const underwriting = summarizeCardUnderwriting(listing.catchSummary, listing);
+        if (!underwriting.label) return null;
+        const railClass = underwriting.tier === "blocker"
+          ? "border-l-2 border-blocker-rule bg-blocker-wash/60 pl-2.5 pr-2 py-1.5 text-xs leading-relaxed text-blocker"
+          : underwriting.tier === "condition"
+            ? "border-l-2 border-condition-rule bg-condition-wash/50 pl-2.5 pr-2 py-1.5 text-xs leading-relaxed text-ink-2"
+            : "border-l-2 border-line-strong bg-surface/60 pl-2.5 pr-2 py-1.5 text-xs leading-relaxed text-ink-3";
+        return (
+          <p className={`mt-2 ${railClass}`}>
+            {underwriting.tier === "blocker" ? <span className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-blocker-rule align-middle" aria-hidden /> : null}
+            <span className="font-semibold">{m.listingsUi.catchLabel}: </span>{underwriting.label}
           </p>
-        ) : null;
+        );
       })()}
       <dl className="mt-4 grid grid-cols-2 gap-3 border-y border-line py-3">
         <div>
@@ -219,7 +234,7 @@ export const DiscoveryCard = React.memo(function DiscoveryCard({ listing, href, 
             })()}
           </dd>
           {isNominalStartingBid(listing.openingBid, publisherValuationOf(listing), knownNumber(listing.assessed)) ? (
-            <p className="mt-1 text-xs font-medium text-catch-ink">{m.listingsUi.teaserStartingBidNote}</p>
+            <p className="mt-1 text-xs font-medium text-condition">{m.listingsUi.teaserStartingBidNote}</p>
           ) : null}
           {knownNumber(listing.openingBid) === null && knownNumber(listing.judgment) !== null ? (
             <p className="mt-1 text-xs text-ink-3">{m.listingsUi.judgmentPrefix} <span className="font-semibold text-ink">{formatUsd(locale, Number(listing.judgment))}</span></p>
@@ -236,7 +251,7 @@ export const DiscoveryCard = React.memo(function DiscoveryCard({ listing, href, 
         </div>
       </dl>
       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-label text-ink-3">
-        <span title={sourceDisplayText(listing.discoveryStatus || "Freshness unknown")} className={stale ? "font-medium text-catch-ink" : ""}>
+        <span title={sourceDisplayText(listing.discoveryStatus || "Freshness unknown")} className={stale ? "font-medium text-condition" : ""}>
           {archived ? m.listingsUi.sourceArchived : stale ? m.listingsUi.sourceRefreshDue : observed ? m.listingsUi.sourceObserved : m.listingsUi.sourceUnverified}
           {listing.sourceObservedAt ? ` · ${locale === "en" ? displayDate(listing.sourceObservedAt) : localizeDisplayDate(listing.sourceObservedAt, locale, m.listingsUi.dateUnavailable)}` : ` · ${m.listingsUi.dateUnavailable}`}
         </span>
@@ -260,7 +275,7 @@ export const DiscoveryCard = React.memo(function DiscoveryCard({ listing, href, 
           {compared ? m.listingsUi.inCompareBtn : compareFull ? m.listingsUi.compareFullBtn : m.listingsUi.compareBtn}
         </button>
         <div className={isAdvanced ? "grid gap-2 sm:grid-cols-[1.2fr_1fr]" : "grid gap-2"}>
-          <Link href={href} prefetch={false} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-control bg-ink px-3 text-xs font-semibold text-white transition hover:bg-ink-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-3 focus-visible:ring-offset-2">{m.listingsUi.viewPropertyBtn} <ArrowUpRight size={14} /></Link>
+          <Link href={href} prefetch={false} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-control bg-ink px-3 text-xs font-semibold text-card transition hover:bg-ink-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-3 focus-visible:ring-offset-2">{m.listingsUi.viewPropertyBtn} <ArrowUpRight size={14} /></Link>
           {isAdvanced ? <CaseAction listingId={listing.id} label={m.listingsUi.researchBtn} className="h-11 border-line bg-card font-semibold text-ink-2 hover:border-ink-3 hover:bg-paper" /> : null}
         </div>
       </div>

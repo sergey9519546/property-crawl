@@ -14,10 +14,10 @@ const API_BASE = process.env.PROPERTY_API_URL || 'http://localhost:3000';
 const LISTINGS_PAGE_SIZE = 1_000;
 const MAX_LISTING_PAGES = 25;
 const MAX_LISTING_URLS = LISTINGS_PAGE_SIZE * MAX_LISTING_PAGES;
-const SITEMAP_CACHE_TTL_MS = 5 * 60 * 1000;
+const SITEMAP_CACHE_TTL_MS = 21_600 * 1000;
 const SITEMAP_BATCH_CONCURRENCY = 4;
 
-export const revalidate = 300;
+export const revalidate = 21600;
 
 type ListingRecord = { id: string; saleDate?: string | null; status?: string | null; lifecycleStatus?: string | null; observed?: boolean };
 
@@ -54,7 +54,7 @@ let inflightSitemap: Promise<MetadataRoute.Sitemap> | null = null;
 async function fetchListingsPage(page: number): Promise<{ records: ListingRecord[]; total: number | null }> {
   const offset = page * LISTINGS_PAGE_SIZE;
   const response = await fetch(`${API_BASE}/api/listings?limit=${LISTINGS_PAGE_SIZE}&offset=${offset}&summary=1`, {
-    next: { revalidate: 300 },
+    next: { revalidate: 21600 },
     signal: AbortSignal.timeout(10_000),
   });
   if (!response.ok) return { records: [], total: null };
@@ -70,7 +70,7 @@ async function fetchListingsPage(page: number): Promise<{ records: ListingRecord
 async function fetchCoveragePayload(): Promise<CoveragePayload | null> {
   try {
     const response = await fetch(`${API_BASE}/api/coverage`, {
-      next: { revalidate: 300 },
+      next: { revalidate: 21600 },
       signal: AbortSignal.timeout(5_000),
     });
     return response.ok ? ((await response.json()) as CoveragePayload) : null;

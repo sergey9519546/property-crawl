@@ -15,14 +15,14 @@ test('Next listing transport resolves the canonical API and preserves exact reco
     apiUrl: 'http://127.0.0.1:3102',
     fetchImpl: async (url, options) => {
       calledUrl = url;
-      assert.deepEqual(options.next, { revalidate: 60 });
+      assert.deepEqual(options.next, { revalidate: 1800 });
       assert.equal(options.redirect, 'error');
       return Response.json({ id: 'NEW-123', address: 'Newly collected property' });
     },
   });
   assert.equal(calledUrl, 'http://127.0.0.1:3102/api/listings/NEW-123');
   assert.equal((await response.json()).id, 'NEW-123');
-  assert.match(response.headers.get('cache-control') || '', /^public, max-age=60/);
+  assert.match(response.headers.get('cache-control') || '', /^public, max-age=300, s-maxage=3600/);
 
   const authRes = await proxyPropertyApi(
     new Request('https://app.example/api/listings/NEW-123', { headers: { authorization: 'Bearer op-tok' } }),

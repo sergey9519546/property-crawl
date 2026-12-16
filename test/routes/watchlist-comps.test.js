@@ -86,7 +86,7 @@ test('createWatchlistCompsHandler returns the comps + stats payload', async () =
   const url = new URL('http://localhost/api/watchlist/TARGET-1/comps');
   await handler(makeReq('GET'), res, url);
   assert.equal(res.statusCode, 200);
-  assert.equal(res.headers['Cache-Control'], 'no-store');
+  assert.equal(res.headers['Cache-Control'], 'public, max-age=300, s-maxage=3600, stale-while-revalidate=43200');
   assert.equal(res.body.schema, 'property-crawl.watchlist-comps/v1');
   assert.ok(Array.isArray(res.body.comps));
   assert.ok(res.body.stats.count > 0);

@@ -374,24 +374,21 @@ export function InteractiveTerminal() {
           }
         }, { rootMargin: "300px 0px" })
       : null;
-    observer?.observe(feedEl!);
+    if (observer && feedEl) {
+      observer.observe(feedEl);
+    } else if (typeof IntersectionObserver === "undefined") {
+      startLoad();
+    }
     window.addEventListener("perfectproperty:search", onEarlyDemand, { once: true });
-    // Keep t=0..950ms clear for Hero hydration, shader setup, and initial autocomplete
-    // typing before below-the-fold bulk inventory polling begins.
-    const timerId = window.setTimeout(() => {
-      if (cancelled) return;
-      if (typeof w.requestIdleCallback === "function") {
-        idleId = w.requestIdleCallback(startLoad, { timeout: 600 });
-      } else {
-        startLoad();
-      }
-    }, 350);
+    window.addEventListener("pointerdown", onEarlyDemand, { once: true, passive: true });
+    window.addEventListener("keydown", onEarlyDemand, { once: true });
     return () => {
       cancelled = true;
       window.removeEventListener("perfectproperty:search", onEarlyDemand);
+      window.removeEventListener("pointerdown", onEarlyDemand);
+      window.removeEventListener("keydown", onEarlyDemand);
       window.removeEventListener("perfectproperty:inventory-progress", onProgress);
       observer?.disconnect();
-      window.clearTimeout(timerId);
       if (idleId !== null && typeof w.cancelIdleCallback === "function") w.cancelIdleCallback(idleId);
     };
   }, [loadListings]);
@@ -800,7 +797,7 @@ export function InteractiveTerminal() {
             <div className="mb-4 px-4 py-2.5 bg-card rounded-control border border-line text-ink flex flex-wrap items-center justify-between gap-3 text-meta shadow-sm">
               <div className="flex flex-wrap items-center gap-2">
                 <span className={cn("w-2 h-2 rounded-full", syncStatus === "ready" && observedCount > 0 ? "bg-go-fill" : "bg-catch")} />
-                <span className={cn("font-bold", syncStatus === "ready" && observedCount > 0 ? "text-ink" : "text-catch-ink")}>
+                <span className={cn("font-bold", syncStatus === "ready" && observedCount > 0 ? "text-ink" : "text-ink-3")}>
                   {syncStatus === "error"
                     ? (syncCount > 0 ? "Refresh failed — showing previously loaded records" : "Data API unavailable — no unverified records substituted")
                     : observedCount === 0 && syncCount > 0
@@ -812,7 +809,7 @@ export function InteractiveTerminal() {
                 <span className="text-ink-3 hidden sm:inline">· confirm title, liens, and sale terms with the source</span>
               </div>
               <div className="flex items-center gap-3 font-mono text-label text-ink-3">
-                {syncStatus === "ready" && <span className={cn("font-bold", observedCount > 0 ? "text-ink" : "text-catch-ink")}>{formatLocaleNumber(locale, observedCount)} observed · {formatLocaleNumber(locale, syncCount - observedCount)} demo/unverified</span>}
+                {syncStatus === "ready" && <span className={cn("font-bold", observedCount > 0 ? "text-ink" : "text-ink-3")}>{formatLocaleNumber(locale, observedCount)} observed · {formatLocaleNumber(locale, syncCount - observedCount)} demo/unverified</span>}
                 {syncStatus === "loading" && <span>Connecting to property API…</span>}
                 {syncStatus === "error" && <span>{syncCount > 0 ? "Last loaded inventory retained" : "No inventory loaded"}</span>}
                 <button
@@ -907,7 +904,7 @@ export function InteractiveTerminal() {
                     value is null on both sides, so the grid silently keeps its
                     default order while the control claims "Highest". Say so. */}
                 {unrankedSortReason ? (
-                  <p role="status" data-testid="sort-unranked-notice" className="text-label font-medium text-catch-ink">
+                  <p role="status" data-testid="sort-unranked-notice" className="text-label font-medium text-ink-3">
                     {unrankedSortReason}
                   </p>
                 ) : null}
@@ -1338,8 +1335,8 @@ export function InteractiveTerminal() {
                             {src.label}
                           </span>
                           <span className={cn(
-                            "rounded-md px-2 py-0.5 text-label font-extrabold uppercase shadow-sm",
-                            isObserved ? "bg-paper text-ink-2" : "bg-catch-wash text-catch-ink",
+                            "rounded-tag border border-line px-2 py-0.5 text-label font-semibold uppercase shadow-sm",
+                            isObserved ? "bg-paper text-ink-2" : "bg-surface/95 text-ink-2",
                           )}>
                             {isObserved ? "Observed" : "Demo / unverified"}
                           </span>
@@ -1359,7 +1356,7 @@ export function InteractiveTerminal() {
                         <div className="flex items-start justify-between gap-2">
                           <div>
                             <h3 className="font-bold text-base text-ink line-clamp-1">
-                              <Link href={`/listings/${encodeURIComponent(listing.id)}?returnTo=${encodeURIComponent("/#live-feed")}`} className="hover:underline underline-offset-2 after:absolute after:inset-0 after:z-10 after:content-['']">
+                              <Link href={`/listings/${encodeURIComponent(listing.id)}?returnTo=${encodeURIComponent("/#live-feed")}`} prefetch={false} className="hover:underline underline-offset-2 after:absolute after:inset-0 after:z-10 after:content-['']">
                                 {listing.address}
                               </Link>
                             </h3>
@@ -1427,6 +1424,7 @@ export function InteractiveTerminal() {
                       </button>
                       <Link
                         href={`/listings/${encodeURIComponent(listing.id)}?returnTo=${encodeURIComponent("/#live-feed")}`}
+                        prefetch={false}
                         data-testid="listing-detail-link"
                         aria-label={`Open listing page for ${listing.address}`}
                         className="w-full inline-flex h-10 items-center justify-center whitespace-nowrap rounded-control border border-line-strong bg-card px-3 text-ink text-xs font-bold hover:bg-paper transition gap-1 shadow-sm"

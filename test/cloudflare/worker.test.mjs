@@ -150,6 +150,8 @@ test('Cloudflare edge worker caches CACHEABLE_PATHS without Vary: Origin, skips 
     const hitRes = await worker.fetch(new Request('https://edge.perfectproperty.bid/api/sources'), env, ctx3);
     await ctx3.flush();
     assert.equal(hitRes.headers.get('X-Edge-Cache'), 'HIT');
+    assert.match(hitRes.headers.get('Cache-Control') || '', /s-maxage=3600/);
+    assert.match(hitRes.headers.get('Cache-Control') || '', /stale-while-revalidate=43200/);
     assert.equal(upstreamCalls, 2);
 
     // 3. NO_STORE_PREFIXES forces Cache-Control: no-store, max-age=0
@@ -160,7 +162,7 @@ test('Cloudflare edge worker caches CACHEABLE_PATHS without Vary: Origin, skips 
     //    whereas a trusted BFF presenting matching x-edge-secret preserves x-pp-client-ip.
     const spoofRes = await worker.fetch(
       new Request('https://edge.perfectproperty.bid/api/health', {
-        headers: { 'cf-connecting-ip': '203.0.113.5', 'x-pp-client-ip': '198.51.100.99' },
+        headers: { 'cf-connecting-ip': '203.0.113.5', 'x-pp-client-ip': '198.51.100.99', 'cache-control': 'no-store' },
       }),
       env,
       createCtx(),
@@ -174,6 +176,7 @@ test('Cloudflare edge worker caches CACHEABLE_PATHS without Vary: Origin, skips 
           'cf-connecting-ip': '203.0.113.5',
           'x-edge-secret': 'edge-shared-secret-value',
           'x-pp-client-ip': '198.51.100.42',
+          'cache-control': 'no-store',
         },
       }),
       env,
@@ -1274,4 +1277,109 @@ test('scheduled() with EDGE_BACKUP_PG=1 on 45 3 * * * dispatches both prune and 
   await worker.scheduled({ cron: '45 3 * * *' }, env, ctx);
   await ctx.flush();
   assert.deepEqual(dispatched, ['prune', 'backup-pg']);
+});
+
+test('Cloudflare edge worker caches /api/health (900s), public analytics routes, ignores auth cookies on public GETs, and keeps /api/watchlist uncached', async () => {
+  const prevCaches = globalThis.caches;
+  const prevFetch = globalThis.fetch;
+  const mockCache = createMockCache();
+  globalThis.caches = { default: mockCache };
+  const kvStore = new Map();
+  let upstreamCalls = 0;
+
+  globalThis.fetch = async () => {
+    upstreamCalls += 1;
+    return new Response(JSON.stringify({ ok: true }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json', Vary: 'Accept-Encoding' },
+    });
+  };
+
+  try {
+    const env = {
+      ORIGIN_URL: 'https://property-crawl-api.vercel.app',
+      EDGE_CACHE: {
+        async get(k, opts) {
+          const val = kvStore.get(k);
+          if (!val) return null;
+          return opts?.type === 'json' ? JSON.parse(val.body) : val.body;
+        },
+        async put(k, body, opts) { kvStore.set(k, { body, opts }); },
+      },
+    };
+
+    // 1. /api/health caches with s-maxage=900, stale-while-revalidate=3600, kvTtl=900
+    const ctxH = createCtx();
+    const healthMiss = await worker.fetch(new Request('https://edge.perfectproperty.bid/api/health'), env, ctxH);
+    await ctxH.flush();
+    assert.equal(healthMiss.headers.get('X-Edge-Cache'), 'MISS');
+    assert.equal(healthMiss.headers.get('Cache-Control'), 'public, max-age=60, s-maxage=900, stale-while-revalidate=3600');
+    assert.equal(kvStore.get('edge_api:/api/health')?.opts?.expirationTtl, 900);
+
+    const healthHit = await worker.fetch(new Request('https://edge.perfectproperty.bid/api/health'), env, createCtx());
+    assert.equal(healthHit.headers.get('X-Edge-Cache'), 'HIT');
+
+    // 2. Public analytics paths cache with s-maxage=3600, stale-while-revalidate=43200, kvTtl=3600
+    const publicPaths = [
+      '/api/listings/123/assessor',
+      '/api/watchlist/123/comps',
+      '/api/enrichment/pk-1',
+      '/api/neighborhoods',
+      '/api/neighborhoods/zip/10001',
+      '/api/auction-calendar',
+    ];
+    for (const p of publicPaths) {
+      const ctxP = createCtx();
+      const miss = await worker.fetch(new Request(`https://edge.perfectproperty.bid${p}`), env, ctxP);
+      await ctxP.flush();
+      assert.equal(miss.headers.get('X-Edge-Cache'), 'MISS', `${p} should MISS first`);
+      assert.equal(miss.headers.get('Cache-Control'), 'public, max-age=300, s-maxage=3600, stale-while-revalidate=43200');
+      assert.equal(kvStore.get(`edge_api:${p}`)?.opts?.expirationTtl, 3600);
+      const hit = await worker.fetch(new Request(`https://edge.perfectproperty.bid${p}`), env, createCtx());
+      assert.equal(hit.headers.get('X-Edge-Cache'), 'HIT', `${p} should HIT second`);
+    }
+
+    // 3. Private /api/watchlist remains uncached
+    const callsBeforeWatchlist = upstreamCalls;
+    const wl1 = await worker.fetch(new Request('https://edge.perfectproperty.bid/api/watchlist'), env, createCtx());
+    const wl2 = await worker.fetch(new Request('https://edge.perfectproperty.bid/api/watchlist'), env, createCtx());
+    assert.equal(wl1.headers.get('X-Edge-Cache'), null);
+    assert.equal(wl2.headers.get('X-Edge-Cache'), null);
+    assert.equal(upstreamCalls, callsBeforeWatchlist + 2);
+
+    // 4. Auth cookies do NOT bypass cache on 100% public GETs, while Authorization header DOES
+    const ctxCookie = createCtx();
+    const pubWithCookie = await worker.fetch(
+      new Request('https://edge.perfectproperty.bid/api/sources', {
+        headers: { cookie: 'pp_watchlist=a; pp_member=b; pp_session=c; pp_workspace=d' },
+      }),
+      env,
+      ctxCookie,
+    );
+    await ctxCookie.flush();
+    assert.equal(pubWithCookie.headers.get('X-Edge-Cache'), 'MISS');
+
+    const pubWithCookieHit = await worker.fetch(
+      new Request('https://edge.perfectproperty.bid/api/sources', {
+        headers: { cookie: 'pp_session=xyz' },
+      }),
+      env,
+      createCtx(),
+    );
+    assert.equal(pubWithCookieHit.headers.get('X-Edge-Cache'), 'HIT');
+
+    const callsBeforeAuth = upstreamCalls;
+    const pubWithAuth = await worker.fetch(
+      new Request('https://edge.perfectproperty.bid/api/sources', {
+        headers: { authorization: 'Bearer tok' },
+      }),
+      env,
+      createCtx(),
+    );
+    assert.equal(pubWithAuth.headers.get('X-Edge-Cache'), null);
+    assert.equal(upstreamCalls, callsBeforeAuth + 1);
+  } finally {
+    globalThis.caches = prevCaches;
+    globalThis.fetch = prevFetch;
+  }
 });

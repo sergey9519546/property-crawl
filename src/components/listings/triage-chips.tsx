@@ -3,7 +3,7 @@
 import * as React from "react";
 import { FileText, Home, Sparkles, TrendingDown } from "lucide-react";
 import type { PropertyListing } from "@/components/terminal/property-data";
-import { chipToneClasses, computeTriageChips } from "@/lib/triage-chips";
+import { computeTriageChips } from "@/lib/triage-chips";
 import { useLocale } from "@/components/i18n/locale-provider";
 
 const ICON: Record<"Sparkles" | "TrendingDown" | "FileText" | "Home", typeof Sparkles> = {
@@ -35,7 +35,7 @@ export function TriageChips({ listing, className, iconSize = 11 }: Props) {
     return (
       <li
         key={chip.key}
-        className={`inline-flex items-center gap-1 rounded-control px-1.5 py-0.5 text-label font-semibold ${chipToneClasses(chip.tone)}`}
+        className="inline-flex items-center gap-1 rounded-tag border border-line bg-surface/60 px-1.5 py-0.5 text-label font-medium text-ink-2"
         data-triage-chip={chip.key}
       >
         <Icon size={iconSize} aria-hidden />

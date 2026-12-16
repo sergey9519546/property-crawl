@@ -1,8 +1,6 @@
 name: Database Backup / R2 Off-Host Archive
 
 on:
-  schedule:
-    - cron: '17 8 * * *'
   workflow_dispatch:
 
 jobs:

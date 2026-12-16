@@ -91,7 +91,7 @@ function createWatchlistCompsHandler(dependencies = {}) {
       nowMs: now()
     });
 
-    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=3600, stale-while-revalidate=43200');
     return res.json({
       schema: 'property-crawl.watchlist-comps/v1',
       targetId: listingId,

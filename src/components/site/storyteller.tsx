@@ -535,9 +535,9 @@ function VerificationPanel() {
                 <span className="block text-meta font-bold text-ink">{check.label}</span>
                 <span className="mt-0.5 block text-label font-medium leading-[1.45] text-ink-3">{check.detail}</span>
               </span>
-              <span className={`shrink-0 rounded-full px-2.5 py-1 text-label font-extrabold uppercase tracking-[0.08em] ${
+              <span className={`shrink-0 rounded-tag px-2.5 py-1 font-mono text-label font-medium uppercase tracking-[0.08em] ${
                 check.detail === "Not listed"
-                  ? "bg-catch-wash text-catch-ink"
+                  ? "bg-surface text-ink-3"
                   : "bg-line text-ink-2"
               }`}>
                 {check.detail === "Not listed" ? "Not listed" : "Listed"}
@@ -554,7 +554,7 @@ function EvidenceFact({ label, value, format }: { label: string; value: unknown;
   return (
     <div className="bg-white/[0.06] p-4">
       <dt className="text-label font-extrabold uppercase tracking-[0.12em] text-white/60">{label}</dt>
-      <dd className="mt-1 text-meta font-bold text-white"><Fact value={value} format={format} /></dd>
+      <dd className="mt-1 text-meta font-bold text-white"><Fact origin="printed" value={value} format={format} /></dd>
     </div>
   );
 }
@@ -665,7 +665,7 @@ function UnderwritePanel() {
         </div>
 
         <div className="mt-8 grid grid-cols-3 gap-2 rounded-control bg-paper p-2">
-          <ModelStat label="Opening bid" value={<Fact value={opening} format="money" />} />
+          <ModelStat label="Opening bid" value={<Fact origin="printed" value={opening} format="money" />} />
           <ModelStat label="Top bid" value={ceiling === null ? "Not entered" : <Fact value={ceiling} format="money" origin="yours" />} emphasis />
           <ModelStat label="Offer room" value={offerRoom === null ? (ceiling !== null && opening === null ? "Needs an opening bid" : "Not entered") : <Fact value={offerRoom} format="money" origin="yours" />} />
         </div>
@@ -678,12 +678,12 @@ function UnderwritePanel() {
         <p className="mt-1 text-label text-white/60">Built from the numbers you entered, so it is only as good as they are.</p>
         <div className="mt-5 h-px bg-white/10" />
         <div className="mt-5 space-y-4">
-          <DecisionLine icon={DollarSign} label="Opening bid" value={<Fact value={opening} format="money" />} />
-          <DecisionLine icon={AlertTriangle} label="Deposit" value={<Fact value={listing?.deposit} />} />
-          <DecisionLine icon={Calendar} label="Sale date" value={<Fact value={listing?.saleDate} format="date" />} />
+          <DecisionLine icon={DollarSign} label="Opening bid" value={<Fact origin="printed" value={opening} format="money" />} />
+          <DecisionLine icon={AlertTriangle} label="Deposit" value={<Fact origin="printed" value={listing?.deposit} />} />
+          <DecisionLine icon={Calendar} label="Sale date" value={<Fact origin="printed" value={listing?.saleDate} format="date" />} />
         </div>
         <div className="mt-auto space-y-3">
-          <div className="rounded-control border border-catch/30 bg-catch/10 p-4">
+          <div className="rounded-control border border-white/15 bg-white/5 p-4">
             <p className="text-label font-bold text-white">Occupancy</p>
             <p className="mt-1 text-label leading-[1.5] text-white/75">
               {factText(listing?.occupancy) ? `Occupancy: ${factText(listing?.occupancy)}.` : "The listing does not say if anyone lives there."}
@@ -800,7 +800,7 @@ function ActionPanel() {
                   "Title still needs checking",
                 ].map((item) => (
                   <li key={item} className="flex items-center gap-2 text-label font-semibold text-ink-2">
-                    <AlertTriangle className="h-4 w-4 text-catch-ink" aria-hidden /> {item}
+                    <AlertTriangle className="h-4 w-4 text-ink-2" aria-hidden /> {item}
                   </li>
                 ))}
               </ul>

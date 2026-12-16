@@ -2,11 +2,9 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { motion, useMotionValue, useSpring, useTransform } from "framer-motion";
-import { ArrowRight, ArrowUp, Building2, Database, Flag, Globe2, House, Map as MapIcon, MapPin, Undo2 } from "lucide-react";
+import { motion } from "framer-motion";
+import { ArrowRight, Building2, Database, Flag, Globe2, House, Map as MapIcon, MapPin, Search, Undo2 } from "lucide-react";
 import { EASE_OUT } from "./motion";
-import { UnicornHeroBg } from "./unicorn-hero-bg";
-import { ErrorBoundary } from "./error-boundary";
 import { useLocale } from "@/components/i18n/locale-provider";
 import {
   buildMarketSuggestions,
@@ -44,25 +42,6 @@ export function Hero() {
       if (blurTimerRef.current !== null) window.clearTimeout(blurTimerRef.current);
     };
   }, []);
-
-  const mouseX = useMotionValue(0);
-  const mouseY = useMotionValue(0);
-  const springConfig = { stiffness: 58, damping: 22, mass: 0.55 };
-  const px = useSpring(mouseX, springConfig);
-  const py = useSpring(mouseY, springConfig);
-  const shaderX = useTransform(px, [-0.5, 0.5], [-18, 18]);
-  const shaderY = useTransform(py, [-0.5, 0.5], [-12, 12]);
-
-  const onMouseMove = React.useCallback((e: React.MouseEvent) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    mouseX.set((e.clientX - rect.left) / rect.width - 0.5);
-    mouseY.set((e.clientY - rect.top) / rect.height - 0.5);
-  }, [mouseX, mouseY]);
-
-  const onMouseLeave = React.useCallback(() => {
-    mouseX.set(0);
-    mouseY.set(0);
-  }, [mouseX, mouseY]);
 
   const placeholder = h.placeholder;
 
@@ -168,57 +147,32 @@ export function Hero() {
   return (
     <section
       id="hero"
-      className="relative isolate w-full overflow-visible pt-[120px] pb-[200px] sm:pt-[192px] sm:pb-[220px] lg:pb-[260px] xl:min-h-[820px] xl:pb-[184px] xl:pt-[104px]"
-      
-      onMouseMove={onMouseMove}
-      onMouseLeave={onMouseLeave}
+      className="relative isolate w-full overflow-visible bg-paper pt-24 pb-20 sm:pt-32 sm:pb-24 lg:pt-36 lg:pb-28"
     >
-      {/* Arcade panel: rounded rectangle, inset 16px, #F9FAFB, overflow hidden */}
+      {/* Subtle architectural cadastral plat grid */}
       <div
         aria-hidden
-        className="absolute inset-4 z-0 overflow-hidden rounded-card border border-line bg-paper"
+        className="pointer-events-none absolute inset-4 z-0 overflow-hidden rounded-card border border-line bg-paper"
       >
-        {/* Fallback static image while shader loads */}
         <div
           aria-hidden
-          className="absolute inset-0 z-0 bg-cover bg-no-repeat opacity-40 mix-blend-multiply"
-          style={{
-            backgroundImage: "url(/hero-blob.jpg)",
-            backgroundPosition: "center bottom",
-          }}
+          className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,var(--color-line)_1px,transparent_1px),linear-gradient(to_bottom,var(--color-line)_1px,transparent_1px)] [background-size:48px_48px] opacity-45"
         />
-        {/* Unicorn Studio WebGL flow-field shader (base texture + Perlin noise) */}
-        <motion.div
-          aria-hidden
-          data-testid="hero-shader-field"
-          className="pointer-events-none absolute -inset-[5%] z-[1] will-change-transform"
-          style={{ x: shaderX, y: shaderY, scale: 1.06 }}
-        >
-          <ErrorBoundary>
-            <UnicornHeroBg />
-          </ErrorBoundary>
-        </motion.div>
-
-        {/* Cadastral plat survey grid overlay */}
-        <div aria-hidden className="pointer-events-none absolute inset-0 z-[2] bg-[radial-gradient(var(--color-ink)_0.75px,transparent_0.75px)] [background-size:20px_20px] opacity-15" />
       </div>
 
       {/* Content */}
       <motion.div
         data-testid="hero-content"
-        className="hero-content relative z-10 mx-auto flex w-full max-w-[2200px] flex-col items-center px-5 text-center sm:px-12"
+        className="hero-content relative z-10 mx-auto flex w-full max-w-4xl flex-col items-center px-5 text-center sm:px-10"
       >
         <div
           data-testid="hero-content-stack"
           className="flex w-full flex-col items-center px-4 py-6 sm:px-8 sm:py-8"
-          style={{
-            background: "radial-gradient(42% 44% at 50% 44%, rgba(245,246,247,0.78) 0%, rgba(245,246,247,0.38) 48%, rgba(245,246,247,0) 100%)",
-          }}
         >
         <motion.h1
           aria-label={h.headline}
-          className="text-display font-semibold tracking-[-0.02em] text-ink"
-          style={{ margin: 0, maxWidth: 620 }}
+          className="font-serif text-display font-normal tracking-tight text-ink"
+          style={{ margin: 0, maxWidth: 680 }}
         >
           <span aria-hidden className="flex flex-wrap justify-center gap-x-[0.25em]">
             {h1Words.map((w, i) => (
@@ -239,28 +193,21 @@ export function Hero() {
           initial={{ opacity: 1, y: -8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.45, delay: 0.15, ease: EASE_OUT }}
-          className="mt-4 max-w-[620px] text-body font-normal leading-[1.5] text-ink/80 sm:mt-[28px] xl:mt-3 xl:max-w-[820px]"
+          className="mt-4 max-w-2xl text-lead font-normal text-ink-2 sm:mt-6"
         >
           {h.subtitle}
 
         </motion.p>
 
-        {/* Frosted glass URL input — glass-input token */}
+        {/* Crisp architectural search bar */}
         <motion.form
           initial={{ opacity: 1, y: -8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.45, delay: 0.24, ease: EASE_OUT }}
           onSubmit={handleSubmit}
-          className="hero-search-shell relative z-20 mt-8 flex h-[68px] items-center self-center rounded-card pl-4 pr-3 sm:mt-16 sm:pl-6 sm:pr-4 xl:mt-4"
-          style={{
-            width: "100%",
-            maxWidth: "min(620px, calc(100vw - 40px))",
-            background: "rgba(255,255,255,0.85)",
-            backdropFilter: "blur(20px) saturate(180%)",
-            WebkitBackdropFilter: "blur(20px) saturate(180%)",
-            border: "1px solid rgba(255,255,255,0.8)",
-          }}
+          className="hero-search-shell relative z-20 mt-8 flex w-full max-w-2xl items-center gap-2 self-center rounded-control border border-line-strong bg-card p-1.5 shadow-card sm:mt-10"
         >
+          <Search className="ml-3 h-4 w-4 shrink-0 text-ink-3" aria-hidden />
           <input
             value={url}
             onChange={(e) => {
@@ -314,17 +261,15 @@ export function Hero() {
             }
             placeholder={placeholder}
             autoComplete="off"
-            className="min-w-0 flex-1 bg-transparent pr-14 text-lead leading-none text-ink placeholder:text-ink-3 focus:outline-none"
+            className="min-w-0 flex-1 bg-transparent py-2.5 text-body leading-none text-ink placeholder:text-ink-3 focus:outline-none"
           />
           <button
             type="submit"
             aria-label={h.searchMarketAria}
-            className="absolute right-3 top-1/2 -translate-y-1/2 inline-flex h-[44px] w-[44px] sm:h-[34px] sm:w-[34px] shrink-0 items-center justify-center rounded-full bg-ink text-white transition-colors hover:bg-ink-2"
-            style={{
-              boxShadow: "0 0 0 1px rgb(24,21,41), 0 4px 8px rgba(24,21,41,0.18)",
-            }}
+            className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-control bg-ink px-4 text-meta font-semibold text-card transition-colors hover:bg-ink-2"
           >
-            <ArrowUp className="h-[19px] w-[19px]" />
+            <span>{messages.listingsUi.searchBtn}</span>
+            <ArrowRight className="h-4 w-4" aria-hidden />
           </button>
 
           {suggestionsOpen ? (
@@ -332,7 +277,7 @@ export function Hero() {
               id="hero-address-suggestions"
               role="listbox"
               aria-label={h.suggestionsAria}
-              className="absolute left-0 right-0 top-[calc(100%+8px)] overflow-hidden rounded-card border border-white/80 bg-white/95 p-1.5 text-left shadow-raised backdrop-blur-xl"
+              className="absolute left-0 right-0 top-[calc(100%+8px)] overflow-hidden rounded-control border border-line-strong bg-card p-1.5 text-left shadow-raised"
             >
               {suggestions.map((suggestion, index) => (
                 <li
@@ -390,7 +335,7 @@ export function Hero() {
         </motion.form>
 
         {/* Quick actions: sample market and nationwide database */}
-        <div className="relative mt-[30px] flex flex-wrap items-center justify-center gap-4 self-center rounded-full border border-white/75 bg-white/80 px-4 py-1.5 text-sm font-medium shadow-sm backdrop-blur-md xl:mt-5">
+        <div className="relative mt-6 flex flex-wrap items-center justify-center gap-3 self-center text-meta font-medium">
           <motion.button
             type="button"
             onClick={() => {
@@ -401,19 +346,19 @@ export function Hero() {
             initial={{ opacity: 1, y: -4 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.4, delay: 0.36, ease: EASE_OUT }}
-            className="flex items-center gap-1.5 text-ink hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink"
+            className="inline-flex items-center gap-1.5 rounded-control border border-line-strong bg-card px-3.5 py-2 text-ink transition-colors hover:bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
           >
-            <Undo2 className="h-4 w-4 text-ink" />
+            <Undo2 className="h-3.5 w-3.5 text-ink-2" aria-hidden />
             {h.tryCleveland}
           </motion.button>
-          <span className="hidden text-ink-3 sm:inline" aria-hidden>•</span>
           <Link
             href={listingsHref}
-            className="flex items-center gap-1.5 font-semibold text-ink underline underline-offset-4 hover:text-ink-2"
+            prefetch={false}
+            className="inline-flex items-center gap-1.5 rounded-control border border-line-strong bg-card px-3.5 py-2 font-semibold text-ink transition-colors hover:bg-surface"
           >
-            <Database className="h-4 w-4 text-ink-2" />
+            <Database className="h-3.5 w-3.5 text-ink-2" aria-hidden />
             {h.browseListings}
-            <ArrowRight className="h-3.5 w-3.5 text-ink-2" />
+            <ArrowRight className="h-3.5 w-3.5 text-ink-2" aria-hidden />
           </Link>
         </div>
         <p className="sr-only" aria-live="polite">{status}</p>

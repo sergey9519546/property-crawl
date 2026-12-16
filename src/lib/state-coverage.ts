@@ -54,6 +54,7 @@ export async function loadStateCounts(): Promise<{ rows: { state: string; count:
   // First attempt: fetch from ${apiUrl}/api/coverage with a 4s timeout
   try {
     const response = await fetch(`${apiUrl}/api/coverage`, {
+      next: { revalidate: 1800 },
       signal: AbortSignal.timeout(4_000),
     });
     if (response.ok) {
@@ -86,6 +87,7 @@ export async function loadStateCounties(state: string): Promise<{ total: number;
   // First attempt: fetch from ${apiUrl}/api/coverage with a 4s timeout
   try {
     const response = await fetch(`${apiUrl}/api/coverage`, {
+      next: { revalidate: 1800 },
       signal: AbortSignal.timeout(4_000),
     });
     if (response.ok) {

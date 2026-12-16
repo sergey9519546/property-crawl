@@ -22,16 +22,20 @@ export function SectionHeading({
   return (
     <GsapReveal className={centered ? "mx-auto max-w-[760px] text-center" : "max-w-[760px]"}>
       <p
-        className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-label font-semibold uppercase tracking-[0.12em] ${
+        className={
           tone === "catch"
-            ? "border-[var(--catch-border)] bg-[var(--catch-bg)] text-[var(--catch-ink)]"
-            : "border-line bg-card text-ink-2"
-        }`}
+            ? "inline-flex items-center gap-2 text-label font-mono uppercase tracking-[0.12em] text-ink-3"
+            : "inline-flex items-center gap-2 rounded-full border border-line bg-card px-3 py-1 text-label font-semibold uppercase tracking-[0.12em] text-ink-2"
+        }
+
+
+
+
       >
-        <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${tone === "catch" ? "bg-catch" : "bg-signature ring-1 ring-ink/20"}`} />
+        <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${tone === "catch" ? "bg-signature" : "bg-signature ring-1 ring-ink/20"}`} />
         {eyebrow}
       </p>
-      <h2 className="mt-5 text-balance text-display font-semibold text-ink">
+      <h2 className="mt-5 text-balance font-serif text-display font-semibold text-ink">
         {title}
       </h2>
       {children ? (

@@ -199,7 +199,7 @@ export function DiscoveryMap({
       const eps = Math.max(0.0005, 360 / Math.pow(2, Math.round(map.getZoom()) + 4));
     const clusterBbox = [coords[0] - eps, coords[1] - eps, coords[0] + eps, coords[1] + eps].map((v) => v.toFixed(5)).join(",");
     const clusterParams = discoverySearchParams(filtersRef.current, { bbox: clusterBbox, limit: 20 });
-    void fetch(`/api/listings?${clusterParams}`, { cache: "no-store" })
+    void fetch(`/api/listings?${clusterParams}`)
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         const items = Array.isArray(data?.listings) ? data.listings : [];
@@ -314,7 +314,7 @@ export function DiscoveryMap({
     const map = mapRef.current;
     if (!map) return;
     const bounds = map.getBounds();
-    const bbox = [bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()].map((value: number) => value.toFixed(5)).join(",");
+    const bbox = [bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()].map((value: number) => value.toFixed(2)).join(",");
     const params = discoverySearchParams(filters, { bbox, limit: 500, zoom: Math.round(map.getZoom()) });
     const signature = params.toString();
     if (signature === settledRef.current || signature === requestRef.current?.signature) return;
@@ -323,7 +323,7 @@ export function DiscoveryMap({
     requestRef.current = request;
     try {
       setError(""); setNotice(m.listingsUi.mapLoading);
-      const response = await fetch(`/api/listings/map?${params}`, { cache: "no-store", signal: request.controller.signal });
+      const response = await fetch(`/api/listings/map?${params}`, { signal: request.controller.signal });
       const payload = await response.json() as MapResponse;
       if (!response.ok) throw new Error((payload as { error?: string }).error || "Map records are unavailable.");
       if (requestRef.current?.id !== request.id) return;

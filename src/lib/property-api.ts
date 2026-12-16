@@ -146,12 +146,11 @@ export async function proxyPropertyApi(request: Request, dependencies: {
       && !request.headers.get("authorization")
       && !request.headers.get("x-scraper-admin-token")
       && !request.headers.get("x-scraper-token")
-      && !watchlistCookie
-      && (/^\/api\/(?:listings(?:\/(?:map|(?!compare$)[^/]+))?|coverage|sources|auction-calendar|neighborhoods|property-image\/providers|parcel-boundary|federal-hazards|enrich|property-intelligence|property-signals)(?:\/|$)/.test(url.pathname)
+      && (/^\/api\/(?:listings(?:\/(?:map|(?!compare$)[^/]+(?:\/assessor)?))?|watchlist\/[^/]+\/comps|enrichment(?:\/[^/]+)?|health(?:\/ready)?|coverage|sources|auction-calendar|neighborhoods|property-image\/providers|parcel-boundary|federal-hazards|enrich|property-intelligence|property-signals)(?:\/|$)/.test(url.pathname)
         || (url.pathname === "/api/property-image" && ["aerial", "composite"].includes(url.searchParams.get("mode")?.toLowerCase() || "")));
     const upstream = await (dependencies.fetchImpl || fetch)(`${base.replace(/\/$/, "")}${url.pathname}${url.search}`, {
       method: request.method, headers, body: body as BodyInit | undefined,
-      ...(isPublicCacheableGet ? { next: { revalidate: 60 } } : { cache: "no-store" }),
+      ...(isPublicCacheableGet ? { next: { revalidate: 1800 } } : { cache: "no-store" }),
       redirect: "error", signal: AbortSignal.timeout(timeoutMs),
     });
     const responseHeaders = new Headers({ "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
@@ -162,7 +161,7 @@ export async function proxyPropertyApi(request: Request, dependencies: {
     if (isPublicCacheableGet && upstream.status === 200) {
       responseHeaders.set(
         "Cache-Control",
-        upstream.headers.get("cache-control") || "public, max-age=60, s-maxage=300, stale-while-revalidate=1800"
+        upstream.headers.get("cache-control") || "public, max-age=300, s-maxage=3600, stale-while-revalidate=43200"
       );
     }
     const imageProvider = upstream.headers.get("x-property-image-provider") || "";

@@ -28,6 +28,7 @@ const CACHEABLE_PATHS = new Set([
   '/api/enrich',
   '/api/property-intelligence',
   '/api/property-signals',
+  '/api/health',
 ]);
 const LONG_TTL_CACHE_PATHS = new Set([
   '/api/parcel-boundary',
@@ -54,10 +55,13 @@ function buildKvCacheKey(url) {
 }
 
 function getEdgeCacheControl(pathname, isPublicAerialImage) {
+  if (pathname === '/api/health') {
+    return 'public, max-age=60, s-maxage=900, stale-while-revalidate=3600';
+  }
   if (isPublicAerialImage || LONG_TTL_CACHE_PATHS.has(pathname)) {
     return 'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400';
   }
-  return 'public, max-age=60, s-maxage=300, stale-while-revalidate=1800';
+  return 'public, max-age=300, s-maxage=3600, stale-while-revalidate=43200';
 }
 const NO_STORE_PREFIXES = [
   '/api/property-image',
@@ -69,7 +73,6 @@ const NO_STORE_PREFIXES = [
   '/api/alerts',
   '/api/saved-searches',
   '/api/account',
-  '/api/health',
 ];
 const STANDARD_UPSTREAM_TIMEOUT_MS = 30_000;
 const HEAVY_UPSTREAM_TIMEOUT_MS = 60_000;
@@ -653,7 +656,12 @@ export default {
         const isPublicAerialImage = url.pathname === '/api/property-image'
           && ['aerial', 'composite'].includes((url.searchParams.get('mode') || '').toLowerCase());
         const isListingDetailPath = /^\/api\/listings\/[^/]+$/.test(url.pathname) && url.pathname !== '/api/listings/compare';
-        const isCacheablePath = CACHEABLE_PATHS.has(url.pathname) || isListingDetailPath || isPublicAerialImage;
+        const isPublicAnalyticsPath =
+          /^\/api\/listings\/[^/]+\/assessor$/.test(url.pathname) ||
+          /^\/api\/watchlist\/[^/]+\/comps$/.test(url.pathname) ||
+          /^\/api\/enrichment(?:\/[^/]+)?$/.test(url.pathname) ||
+          url.pathname.startsWith('/api/neighborhoods/');
+        const isCacheablePath = CACHEABLE_PATHS.has(url.pathname) || isListingDetailPath || isPublicAnalyticsPath || isPublicAerialImage;
         const isNoStorePath = !isCacheablePath && NO_STORE_PREFIXES.some((p) => url.pathname.startsWith(p));
         const reqCacheControl = (request.headers.get('cache-control') || '').toLowerCase();
         const rawCookie = request.headers.get('cookie') || '';
@@ -661,7 +669,7 @@ export default {
         const hasAuthHeader = request.headers.has('authorization')
           || request.headers.has('x-scraper-admin-token')
           || request.headers.has('x-scraper-token')
-          || hasAuthCookie;
+          || (!isCacheablePath && hasAuthCookie);
         const isIdsBatchRequest = url.pathname === '/api/listings' && url.searchParams.has('ids');
         const bypassCache = !isRead || isWebSocket || hasAuthHeader || isNoStorePath || isIdsBatchRequest || /\bno-(?:store|cache)\b/.test(reqCacheControl);
 
@@ -730,7 +738,7 @@ export default {
             if (cache) safeWaitUntil(ctx, cache.put(cacheKey, cloned.clone()), 'edge_cache_put_failed', url.pathname);
             const contentType = cloned.headers.get('content-type') || '';
             if (kvKey && typeof env.EDGE_CACHE?.put === 'function' && contentType.toLowerCase().includes('application/json')) {
-              const kvTtl = LONG_TTL_CACHE_PATHS.has(url.pathname) ? 3600 : 300;
+              const kvTtl = url.pathname === '/api/health' ? 900 : 3600;
               safeWaitUntil(
                 ctx,
                 cloned.clone().text().then((bodyText) => {
