@@ -542,7 +542,7 @@ export default async function ListingPage({ params, searchParams }: Props) {
               <strong className="text-ink">{dUi.unverifiedBannerBold} </strong>{dUi.unverifiedBannerBody}
             </div>
           )}
-          <h1 className="font-serif text-3xl font-normal tracking-tight text-ink sm:text-4xl">{headlineAddress}</h1>
+          <h1 className="text-3xl font-bold tracking-tight text-ink sm:text-4xl">{headlineAddress}</h1>
           <p className="mt-2 flex min-w-0 items-start gap-2 text-base text-ink-3 sm:text-lg"><MapPin className="mt-1 h-4 w-4 shrink-0" /><span className="min-w-0 break-words">{[publishedText(listing.city, ""), publishedText(listing.state, ""), publishedText(listing.zip, ""), publishedText(listing.county, "") ? formatCountyDisplayName(publishedText(listing.county, "")) : null].filter(Boolean).join(" · ") || dUi.locationNotPublished}</span></p>
           <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-3"><span className="rounded-full border border-line bg-card px-2.5 py-0.5 text-xs font-semibold text-ink-2">{localizeSaleKind(saleTitleKind(listing), m, locale)}</span><span className="font-semibold text-ink">{sourceDisplayText(publishedText(provenance.publisher, source?.label ?? listing.source))}</span>{observedAt ? <> <span aria-hidden>·</span> {interpolate(dUi.sourceObservedPrefix, { date: observedAt })}</> : null}</p>
         </div>

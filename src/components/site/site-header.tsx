@@ -64,14 +64,14 @@ function buildMenuGroups(m: Messages): MenuGroup[] {
       columns: [
         [
           { label: p.listingsLabel, desc: p.listingsDesc, icon: LayoutDashboard, href: "/listings", tint: "#e7f8f0" },
-          { label: p.catchLabel, desc: p.catchDesc, icon: Target, href: "/#the-catch", tint: "#efece5" },
+          { label: p.catchLabel, desc: p.catchDesc, icon: Target, href: "/#the-catch", tint: "#eef0f3" },
           { label: p.underwriteLabel, desc: p.underwriteDesc, icon: Calculator, href: "/underwrite", tint: "#eef1ff" },
           { label: p.bidSheetLabel, desc: p.bidSheetDesc, icon: Banknote, href: "/bid-sheet", tint: "#e7f8f0" },
         ],
         [
           { label: p.huntsLabel, desc: p.huntsDesc, icon: Radar, href: "/hunts", tint: "#e7f8f0" },
           { label: p.portfolioLabel, desc: p.portfolioDesc, icon: PieChart, href: "/portfolio", tint: "#eef1ff" },
-          { label: p.researchLabel, desc: p.researchDesc, icon: BookOpen, href: "/research", tint: "#efece5" },
+          { label: p.researchLabel, desc: p.researchDesc, icon: BookOpen, href: "/research", tint: "#eef0f3" },
         ],
       ],
     },

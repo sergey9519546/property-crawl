@@ -3,6 +3,7 @@ import { GrainOverlay } from "@/components/site/grain-overlay";
 import { BottomBlur } from "@/components/site/bottom-blur";
 import { SiteHeader } from "@/components/site/site-header";
 import { Hero } from "@/components/site/hero";
+import { AuroraDivider } from "@/components/site/aurora-divider";
 import { SocialProof } from "@/components/site/social-proof";
 import { CatchReveal } from "@/components/site/catch-reveal";
 import { Storyteller } from "@/components/site/storyteller";
@@ -39,13 +40,13 @@ export default async function PerfectPropertyPage() {
       <Hero />
       <SocialProof />
 
-      <div aria-hidden className="border-t border-line" />
+      <AuroraDivider index={0} />
       <CatchReveal />
 
-      <div aria-hidden className="border-t border-line" />
+      <AuroraDivider index={1} />
       <Storyteller />
 
-      <div aria-hidden className="border-t border-line" />
+      <AuroraDivider index={2} />
       <section id="live-search" className="scroll-mt-24 px-5 pt-20 pb-4 lg:px-8">
         <SectionHeading eyebrow={live.eyebrow} title={live.title}>
           {live.subtitle}
@@ -54,12 +55,12 @@ export default async function PerfectPropertyPage() {
       <DataModeBanner />
       <InteractiveTerminal />
 
-      <div aria-hidden className="border-t border-line" />
+      <AuroraDivider index={3} />
       <SecondLookShowcase />
 
       <AiComparison />
 
-      <div aria-hidden className="border-t border-line" />
+      <AuroraDivider index={4} />
       <Faq />
 
       <FinalCta />

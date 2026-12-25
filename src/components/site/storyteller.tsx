@@ -535,7 +535,7 @@ function VerificationPanel() {
                 <span className="block text-meta font-bold text-ink">{check.label}</span>
                 <span className="mt-0.5 block text-label font-medium leading-[1.45] text-ink-3">{check.detail}</span>
               </span>
-              <span className={`shrink-0 rounded-tag px-2.5 py-1 font-mono text-label font-medium uppercase tracking-[0.08em] ${
+              <span className={`shrink-0 rounded-full px-2.5 py-1 text-label font-semibold uppercase tracking-[0.08em] ${
                 check.detail === "Not listed"
                   ? "bg-surface text-ink-3"
                   : "bg-line text-ink-2"

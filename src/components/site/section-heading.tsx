@@ -21,21 +21,11 @@ export function SectionHeading({
   const centered = align === "center";
   return (
     <GsapReveal className={centered ? "mx-auto max-w-[760px] text-center" : "max-w-[760px]"}>
-      <p
-        className={
-          tone === "catch"
-            ? "inline-flex items-center gap-2 text-label font-mono uppercase tracking-[0.12em] text-ink-3"
-            : "inline-flex items-center gap-2 rounded-full border border-line bg-card px-3 py-1 text-label font-semibold uppercase tracking-[0.12em] text-ink-2"
-        }
-
-
-
-
-      >
-        <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${tone === "catch" ? "bg-signature" : "bg-signature ring-1 ring-ink/20"}`} />
+      <p className={`inline-flex items-center gap-2 rounded-full border bg-card px-3 py-1 text-label font-semibold uppercase tracking-[0.12em] text-ink-2 ${tone === "catch" ? "border-line-strong" : "border-line"}`}>
+        <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${tone === "catch" ? "bg-condition-rule" : "bg-signature ring-1 ring-ink/20"}`} />
         {eyebrow}
       </p>
-      <h2 className="mt-5 text-balance font-serif text-display font-semibold text-ink">
+      <h2 className="mt-5 text-balance text-display font-semibold text-ink">
         {title}
       </h2>
       {children ? (

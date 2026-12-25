@@ -203,7 +203,7 @@ export function CatchReveal() {
                   <p className="font-mono text-label uppercase tracking-wider text-ink-3">
                     {SOURCE_NAMES[String(listing.source)] ?? sourceDisplayText(String(listing.source ?? "Public sale"))}
                   </p>
-                  <h3 className="mt-2 font-serif text-title font-normal leading-snug text-ink">
+                  <h3 className="mt-2 text-title font-semibold leading-snug tracking-tight text-ink">
                     <Link href={`/listings/${encodeURIComponent(listing.id)}`} prefetch={false} className="hover:underline underline-offset-4">
                       {listing.address}
                     </Link>
@@ -245,7 +245,7 @@ export function CatchReveal() {
 
             {!revealed ? (
               <div className="flex flex-1 flex-col items-start justify-center py-8">
-                <p className="font-serif text-title font-normal leading-snug text-ink">
+                <p className="text-title font-semibold leading-snug tracking-tight text-ink">
                   {found
                     ? found.flags.length > 0
                       ? plural(found.flags.length, cr.checksCount)
