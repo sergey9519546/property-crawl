@@ -119,8 +119,11 @@ test("discovery workbench provides seniorLien and redemption filter controls in 
     path.join(import.meta.dirname, "..", "src/components/listings/discovery-workbench.tsx"),
     "utf8",
   );
-  assert.match(workbench, /aria-label="Senior lien risk"/);
-  assert.match(workbench, /aria-label="Redemption period"/);
+  assert.match(workbench, /aria-label=\{lUi\.seniorLienRiskAria\}/);
+  assert.match(workbench, /aria-label=\{lUi\.redemptionPeriodAria\}/);
+  const en = fs.readFileSync(path.join(import.meta.dirname, "..", "src/lib/i18n/messages/en.ts"), "utf8");
+  assert.match(en, /seniorLienRiskAria:\s*"Senior lien risk"/);
+  assert.match(en, /redemptionPeriodAria:\s*"Redemption period"/);
   assert.match(workbench, /filters\.seniorLien/);
   assert.match(workbench, /filters\.redemption/);
 });

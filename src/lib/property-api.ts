@@ -146,7 +146,8 @@ export async function proxyPropertyApi(request: Request, dependencies: {
       && !request.headers.get("authorization")
       && !request.headers.get("x-scraper-admin-token")
       && !request.headers.get("x-scraper-token")
-      && (/^\/api\/(?:listings(?:\/(?:map|(?!compare$)[^/]+(?:\/assessor)?))?|watchlist\/[^/]+\/comps|enrichment(?:\/[^/]+)?|health(?:\/ready)?|coverage|sources|auction-calendar|neighborhoods|property-image\/providers|parcel-boundary|federal-hazards|enrich|property-intelligence|property-signals)(?:\/|$)/.test(url.pathname)
+      && !(url.pathname === "/api/property-intelligence" && /(?:^|;\s*)(?:pp_session|pp_workspace|pp_member)=/.test(request.headers.get("cookie") || ""))
+      && (/^\/api\/(?:listings(?:\/(?:map|(?!compare$)[^/]+(?:\/assessor)?))?|watchlist\/[^/]+\/comps|enrichment(?:\/[^/]+)?|health$|coverage|sources|auction-calendar|neighborhoods|property-image\/providers|parcel-boundary|federal-hazards|enrich|property-intelligence|property-signals)(?:\/|$)/.test(url.pathname)
         || (url.pathname === "/api/property-image" && ["aerial", "composite"].includes(url.searchParams.get("mode")?.toLowerCase() || "")));
     const upstream = await (dependencies.fetchImpl || fetch)(`${base.replace(/\/$/, "")}${url.pathname}${url.search}`, {
       method: request.method, headers, body: body as BodyInit | undefined,

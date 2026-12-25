@@ -379,6 +379,7 @@ async function handleRequest(req, res) {
     if (webQueryTracked) db.enterWebQuery();
     try {
       if (url.pathname === '/api/health/ready') {
+        res.setHeader('Cache-Control', 'no-store');
         try {
           const readiness = await discoveryReadiness({ databaseProbe: () => probeDiscoveryDatabase(db.pool) });
           return res.status(readiness.ready ? 200 : 503).json(readiness);

@@ -666,10 +666,11 @@ export default {
         const reqCacheControl = (request.headers.get('cache-control') || '').toLowerCase();
         const rawCookie = request.headers.get('cookie') || '';
         const hasAuthCookie = /(?:^|;\s*)(?:pp_watchlist|pp_member|pp_session|pp_workspace)=/.test(rawCookie);
+        const isCookieVaryingPath = url.pathname === '/api/property-intelligence';
         const hasAuthHeader = request.headers.has('authorization')
           || request.headers.has('x-scraper-admin-token')
           || request.headers.has('x-scraper-token')
-          || (!isCacheablePath && hasAuthCookie);
+          || ((isCookieVaryingPath || !isCacheablePath) && hasAuthCookie);
         const isIdsBatchRequest = url.pathname === '/api/listings' && url.searchParams.has('ids');
         const bypassCache = !isRead || isWebSocket || hasAuthHeader || isNoStorePath || isIdsBatchRequest || /\bno-(?:store|cache)\b/.test(reqCacheControl);
 

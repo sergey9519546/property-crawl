@@ -491,6 +491,7 @@ export default async function ListingPage({ params, searchParams }: Props) {
   const blockerSignals = underwritingSignals.filter((s) => s.tier === "blocker");
   const conditionSignals = underwritingSignals.filter((s) => s.tier === "condition");
   const diligenceSignals = underwritingSignals.filter((s) => s.tier === "diligence");
+  const totalUnderwritingItems = blockerSignals.length + conditionSignals.length + diligenceSignals.length;
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -760,7 +761,7 @@ export default async function ListingPage({ params, searchParams }: Props) {
                 )}
               </p>
             )}
-            <h2 className="mt-4 text-base font-bold text-ink">{catchSummary.flags.length ? selectPlural(locale, catchSummary.flags.length, dUi.catchHeadlineCount) : dUi.catchHeadlineNone}</h2>
+            <h2 className="mt-4 text-base font-bold text-ink">{totalUnderwritingItems ? selectPlural(locale, totalUnderwritingItems, dUi.catchHeadlineCount) : dUi.catchHeadlineNone}</h2>
             {catchSummary.notes.length ? <p className="mt-2 text-sm leading-relaxed text-ink-2">{catchSummary.notes.join(" ")}</p> : null}
             <div className="mt-3 space-y-3">
               {blockerSignals.length > 0 ? (

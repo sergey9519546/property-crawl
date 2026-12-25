@@ -200,7 +200,7 @@ export function CatchReveal() {
                 </div>
               ) : listing ? (
                 <>
-                  <p className="font-mono text-label uppercase tracking-wider text-ink-3">
+                  <p className="text-label font-semibold uppercase tracking-wider text-ink-3">
                     {SOURCE_NAMES[String(listing.source)] ?? sourceDisplayText(String(listing.source ?? "Public sale"))}
                   </p>
                   <h3 className="mt-2 text-title font-semibold leading-snug tracking-tight text-ink">
@@ -211,11 +211,11 @@ export function CatchReveal() {
                   {place ? <p className="mt-1 text-meta text-ink-3">{place}</p> : null}
                   <div className="mt-auto flex items-end justify-between gap-4 border-t border-line pt-5">
                     <div>
-                      <p className="font-mono text-label uppercase tracking-wider text-ink-3">{cr.openingBid}</p>
+                      <p className="text-label font-semibold uppercase tracking-wider text-ink-3">{cr.openingBid}</p>
                       <p className="mt-1 text-title font-semibold tracking-tight text-ink tabular-nums"><Fact origin="printed" value={listing.openingBid} format="money" /></p>
                     </div>
                     <div className="text-right">
-                      <p className="font-mono text-label uppercase tracking-wider text-ink-3">{cr.saleDate}</p>
+                      <p className="text-label font-semibold uppercase tracking-wider text-ink-3">{cr.saleDate}</p>
                       <p className="mt-1 text-meta font-semibold text-ink"><Fact origin="printed" value={listing.saleDate} format="date" /></p>
                     </div>
                   </div>
@@ -239,7 +239,7 @@ export function CatchReveal() {
             aria-live="polite"
             className="relative flex flex-col bg-surface/40 p-6 sm:p-7"
           >
-            <p className="font-mono text-label uppercase tracking-wider text-ink-3">
+            <p className="text-label font-semibold uppercase tracking-wider text-ink-3">
               {cr.theCatchBadge}
             </p>
 
@@ -247,8 +247,8 @@ export function CatchReveal() {
               <div className="flex flex-1 flex-col items-start justify-center py-8">
                 <p className="text-title font-semibold leading-snug tracking-tight text-ink">
                   {found
-                    ? found.flags.length > 0
-                      ? plural(found.flags.length, cr.checksCount)
+                    ? signals.length > 0
+                      ? plural(signals.length, cr.checksCount)
                       : messages.detailUi.catchHeadlineNone
                     : cr.defaultHeadline}
                 </p>
@@ -266,7 +266,7 @@ export function CatchReveal() {
               </div>
             ) : found ? (
               <div className="mt-5 flex flex-1 flex-col gap-4">
-                {found.flags.length === 0 && signals.length === 0 ? (
+                {signals.length === 0 ? (
                   <p className="rounded-control border border-line bg-card px-3.5 py-2.5 text-body font-medium text-ink">
                     {messages.detailUi.catchHeadlineNone}
                   </p>
@@ -277,7 +277,7 @@ export function CatchReveal() {
                     <p className="font-mono text-label uppercase tracking-wider text-blocker">Title &amp; Legal Blockers</p>
                     <ul className="space-y-2">
                       {blockerSignals.map((sig) => (
-                        <li key={`${sig.category}-${sig.shortLabel}`} className="border-l-2 border-blocker-rule bg-blocker-wash/60 px-3 py-2 text-meta text-blocker">
+                        <li key={`${sig.category}-${sig.shortLabel}`} className="rounded-r-control border-l-2 border-blocker-rule bg-blocker-wash/60 px-3 py-2 text-meta text-blocker">
                           <span className="font-semibold">{sig.shortLabel}: </span>{sig.detail}
                         </li>
                       ))}
@@ -292,7 +292,7 @@ export function CatchReveal() {
                       {conditionSignals.map((sig) => {
                         const mitigation = getMitigationHeuristic(sig.detail, cr.mitigations);
                         return (
-                          <li key={`${sig.category}-${sig.shortLabel}`} className="border-l-2 border-condition-rule bg-condition-wash/50 px-3 py-2 text-meta text-ink-2">
+                          <li key={`${sig.category}-${sig.shortLabel}`} className="rounded-r-control border-l-2 border-condition-rule bg-condition-wash/50 px-3 py-2 text-meta text-ink-2">
                             <p>{sig.detail}</p>
                             {mitigation ? <p className="mt-1 text-xs text-ink-3">{mitigation}</p> : null}
                           </li>
@@ -304,10 +304,10 @@ export function CatchReveal() {
 
                 {diligenceSignals.length > 0 ? (
                   <div className="space-y-2">
-                    <p className="font-mono text-label uppercase tracking-wider text-ink-3">Open Diligence</p>
+                    <p className="text-label font-semibold uppercase tracking-wider text-ink-3">Open Diligence</p>
                     <ul className="space-y-1.5">
                       {diligenceSignals.map((sig) => (
-                        <li key={`${sig.category}-${sig.shortLabel}`} className="border-l-2 border-line-strong bg-card px-3 py-1.5 text-meta text-ink-2">
+                        <li key={`${sig.category}-${sig.shortLabel}`} className="rounded-r-control border-l-2 border-line-strong bg-card px-3 py-1.5 text-meta text-ink-2">
                           {sig.detail}
                         </li>
                       ))}

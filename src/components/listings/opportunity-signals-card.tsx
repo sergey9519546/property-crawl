@@ -156,7 +156,7 @@ export function OpportunitySignalsCard({ listingId, initialData = null, compact 
           <div
             className={cn(
               "px-2.5 py-1 rounded-control text-label font-extrabold uppercase tracking-wide shrink-0",
-              isHigh && "rounded-tag border border-blocker-rule/40 bg-blocker-wash text-blocker",
+              isHigh && "rounded-full border border-blocker-rule/60 bg-blocker-rule/25 text-white",
               isMed && "bg-white/10 text-white/75 border border-white/20",
               !isHigh && !isMed && "bg-white/5 text-white/60 border border-white/10"
             )}

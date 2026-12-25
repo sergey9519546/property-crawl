@@ -314,8 +314,10 @@ export function DiscoveryMap({
     const map = mapRef.current;
     if (!map) return;
     const bounds = map.getBounds();
-    const bbox = [bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()].map((value: number) => value.toFixed(2)).join(",");
-    const params = discoverySearchParams(filters, { bbox, limit: 500, zoom: Math.round(map.getZoom()) });
+    const zoomLevel = Math.round(map.getZoom());
+    const bboxPrecision = zoomLevel >= 14 ? 4 : zoomLevel >= 11 ? 3 : 2;
+    const bbox = [bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()].map((value: number) => value.toFixed(bboxPrecision)).join(",");
+    const params = discoverySearchParams(filters, { bbox, limit: 500, zoom: zoomLevel });
     const signature = params.toString();
     if (signature === settledRef.current || signature === requestRef.current?.signature) return;
     requestRef.current?.controller.abort();

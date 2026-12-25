@@ -35,7 +35,7 @@ export function TriageChips({ listing, className, iconSize = 11 }: Props) {
     return (
       <li
         key={chip.key}
-        className="inline-flex items-center gap-1 rounded-tag border border-line bg-surface/60 px-1.5 py-0.5 text-label font-medium text-ink-2"
+        className="inline-flex items-center gap-1 rounded-full border border-line bg-surface/60 px-2 py-0.5 text-label font-medium text-ink-2"
         data-triage-chip={chip.key}
       >
         <Icon size={iconSize} aria-hidden />

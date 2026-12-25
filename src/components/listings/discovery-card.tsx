@@ -22,11 +22,11 @@ import { STATE_NAMES } from "@/lib/hero-market-suggestions";
 import { summarizeCardUnderwriting } from "@/lib/listing-catch";
 import { isNominalStartingBid, publisherValuationOf } from "@server/intelligence/nominal-bid";
 
-const DISTRESS_STAGE_BADGE: Record<string, { label: string; className: string }> = {
-  reo: { label: "REO", className: "bg-paper text-ink-2" },
-  pre_foreclosure: { label: "Pre-FC", className: "bg-paper text-ink-2" },
-  scheduled: { label: "Scheduled", className: "bg-go-wash text-go" },
-  tax_sale: { label: "Tax sale", className: "bg-paper text-ink-2" },
+const DISTRESS_STAGE_BADGE: Record<string, { label: string }> = {
+  reo: { label: "REO" },
+  pre_foreclosure: { label: "Pre-FC" },
+  scheduled: { label: "Scheduled" },
+  tax_sale: { label: "Tax sale" },
 };
 
 function readable(value: string) {
@@ -83,20 +83,13 @@ export const DiscoveryCard = React.memo(function DiscoveryCard({ listing, href, 
   const opportunity = listing.opportunity;
   const effectiveDealScore = knownNumber(listing.dealScore) ?? knownNumber(listing.opportunity?.dealScore);
   const qualityBadge = quality
-    ? quality.band === 'strong'
-      ? { label: format(m.listingsUi.evidenceScore, { score: quality.score }), className: 'bg-paper text-ink' }
-      : quality.band === 'usable'
-        ? { label: format(m.listingsUi.evidenceScore, { score: quality.score }), className: 'bg-paper text-ink-2' }
-        : { label: format(m.listingsUi.evidenceScore, { score: quality.score }), className: 'bg-catch-wash text-catch-ink' }
+    ? { label: format(m.listingsUi.evidenceScore, { score: quality.score }) }
     : null;
   const urgencyBadge = opportunity && ['imminent', 'near_term'].includes(opportunity.urgency)
     ? {
         label: opportunity.urgency === 'imminent'
           ? `${m.states.saleLabel} ${opportunity.daysToSale}${m.listingsUi.daysShort}`
           : `${m.states.saleLabel} ~${opportunity.daysToSale}${m.listingsUi.daysShort}`,
-        className: opportunity.urgency === 'imminent'
-          ? 'bg-go-fill text-ink'
-          : 'bg-go-wash text-go',
       }
     : null;
 
@@ -131,7 +124,7 @@ export const DiscoveryCard = React.memo(function DiscoveryCard({ listing, href, 
       </button>
     </div>
     <div className="flex flex-1 flex-col p-4 sm:p-5">
-      <div className="mb-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 font-mono text-label text-ink-3">
+      <div className="mb-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-label text-ink-3">
         <span className="font-medium text-ink-3">{sourceDisplayText(SOURCES[listing.source]?.label || listing.source)}</span>
         {lifecycle && !/^(?:unknown|n\/a)$/i.test(lifecycle.trim()) && !(lifecycle.trim().toLowerCase() === "scheduled" && listing.triage?.distressStage === "scheduled") ? <><span aria-hidden>·</span><span>{formatSlugLabel(sourceDisplayText(lifecycle))}</span></> : null}
         {!observed ? <><span aria-hidden>·</span><span>{archived ? m.listingsUi.datedArchive : m.listingsUi.demoUnverified}</span></> : null}
@@ -208,10 +201,10 @@ export const DiscoveryCard = React.memo(function DiscoveryCard({ listing, href, 
         const underwriting = summarizeCardUnderwriting(listing.catchSummary, listing);
         if (!underwriting.label) return null;
         const railClass = underwriting.tier === "blocker"
-          ? "border-l-2 border-blocker-rule bg-blocker-wash/60 pl-2.5 pr-2 py-1.5 text-xs leading-relaxed text-blocker"
+          ? "rounded-r-control border-l-2 border-blocker-rule bg-blocker-wash/60 pl-2.5 pr-2 py-1.5 text-xs leading-relaxed text-blocker"
           : underwriting.tier === "condition"
-            ? "border-l-2 border-condition-rule bg-condition-wash/50 pl-2.5 pr-2 py-1.5 text-xs leading-relaxed text-ink-2"
-            : "border-l-2 border-line-strong bg-surface/60 pl-2.5 pr-2 py-1.5 text-xs leading-relaxed text-ink-3";
+            ? "rounded-r-control border-l-2 border-condition-rule bg-condition-wash/50 pl-2.5 pr-2 py-1.5 text-xs leading-relaxed text-ink-2"
+            : "rounded-r-control border-l-2 border-line-strong bg-surface/60 pl-2.5 pr-2 py-1.5 text-xs leading-relaxed text-ink-3";
         return (
           <p className={`mt-2 ${railClass}`}>
             {underwriting.tier === "blocker" ? <span className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-blocker-rule align-middle" aria-hidden /> : null}

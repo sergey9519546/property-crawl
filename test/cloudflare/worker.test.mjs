@@ -1378,6 +1378,27 @@ test('Cloudflare edge worker caches /api/health (900s), public analytics routes,
     );
     assert.equal(pubWithAuth.headers.get('X-Edge-Cache'), null);
     assert.equal(upstreamCalls, callsBeforeAuth + 1);
+
+    // 5. Cookie-varying /api/property-intelligence bypasses Edge cache when auth cookies are present
+    const ctxPiAnon = createCtx();
+    const piAnon = await worker.fetch(
+      new Request('https://edge.perfectproperty.bid/api/property-intelligence?listingId=L1'),
+      env,
+      ctxPiAnon,
+    );
+    await ctxPiAnon.flush();
+    assert.equal(piAnon.headers.get('X-Edge-Cache'), 'MISS');
+
+    const callsBeforePiCookie = upstreamCalls;
+    const piWithCookie = await worker.fetch(
+      new Request('https://edge.perfectproperty.bid/api/property-intelligence?listingId=L1', {
+        headers: { cookie: 'pp_session=op-sess' },
+      }),
+      env,
+      createCtx(),
+    );
+    assert.equal(piWithCookie.headers.get('X-Edge-Cache'), null);
+    assert.equal(upstreamCalls, callsBeforePiCookie + 1);
   } finally {
     globalThis.caches = prevCaches;
     globalThis.fetch = prevFetch;

@@ -83,7 +83,7 @@ export const enMessages = {
     productItems: {
       listingsLabel: "Search listings",
       listingsDesc: "Upcoming sales on a list, a map or a calendar",
-      catchLabel: "Diligence",
+      catchLabel: "The catch",
       catchDesc: "What could cost you, on every listing",
       underwriteLabel: "Run your numbers",
       underwriteDesc: "Work out your top bid from your own estimates",
@@ -232,15 +232,15 @@ export const enMessages = {
       whereNote: "Public sale notices and government listings. Coverage varies by county. Names are for reference, not endorsements.",
     },
     catchReveal: {
-      eyebrow: "Primary-source underwriting",
-      title: "What the courthouse prints — and what your capital actually faces.",
+      eyebrow: "The catch",
+      title: "Every auction has a catch. See it before you bid.",
       subtitle: "Flip through a real listing. Price on the left; what we flagged on the right.",
       whatPostsBadge: "What the sale posts",
       openingBid: "Opening bid",
       saleDate: "Sale date",
       loadError: "We couldn't load a listing just now.",
       searchInstead: "Search listings instead",
-      theCatchBadge: "Underwriting Brief",
+      theCatchBadge: "The catch",
       checksCount: {
         one: "{count} thing to check before you bid.",
         few: "{count} things to check before you bid.",

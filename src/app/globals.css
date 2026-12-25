@@ -5,7 +5,7 @@
 
 /* PERFECTPROPERTY exact design tokens */
 :root {
-  /* The catch: persimmon wash, border and text (same values as the catch tokens).
+  /* The catch: muted crimson wash, border and text for fatal blockers/errors.
      Used as var(--catch-*) in a few inline styles. */
   --catch-bg: #faf0ef;
   --catch-border: #e5c6c4;
@@ -928,8 +928,8 @@ button[class*="nextjs"] {
    Evidence ink. Every value is drawn in one of three materials:
      printed  — published by the source. Plain ink. No decoration.
      yours    — a number the buyer typed. Periwinkle, dashed "pencil" underline.
-     unknown  — nobody has published it. Persimmon hatch, same footprint as a
-                value, never collapsed, never quieter than a real fact.
+     unknown  — nobody has published it. Calm italic omission with dotted rule,
+                same footprint as a value, never collapsed, never fabricated.
    Rendered by <Fact> (src/components/evidence/fact.tsx).
    ───────────────────────────────────────────────────────────────────────── */
 .ev-printed { color: var(--color-ink); }
