@@ -1021,3 +1021,85 @@ test('next-slice does not let a 25h-ago multi-slice source with 28d-old active r
     delete process.env.SCRAPER_ADMIN_TOKEN;
   }
 });
+
+test('POST /api/scrapers/run action=run-source on VERCEL=1 caps timeoutMs at 22_000 and sets 20_000 sliceDeadlineAt', async () => {
+  const { createScrapersHandler } = require('../../server/routes/scrapers');
+  let capturedRunOptions = null;
+  const handler = createScrapersHandler({
+    env: { SCRAPER_ADMIN_TOKEN: 'test-run-source-cap', VERCEL: '1' },
+    scheduler: {
+      async runAll(opts) {
+        capturedRunOptions = opts;
+        return { totalIngested: 0, totalRejected: 0, sourceResults: [] };
+      },
+    },
+  });
+  const res = { statusCode: 200, body: null, status(c) { this.statusCode = c; return this; }, json(b) { this.body = b; return this; } };
+  const before = Date.now();
+  await handler(
+    {
+      method: 'POST',
+      url: '/api/scrapers/run',
+      headers: { authorization: 'Bearer test-run-source-cap' },
+      body: { action: 'run-source', source: 'sheriff', timeoutMs: 25_000 },
+    },
+    res
+  );
+  const after = Date.now();
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(capturedRunOptions.sourceIds, ['sheriff']);
+  assert.equal(capturedRunOptions.scraperTimeoutMs, 22_000);
+  assert.equal(capturedRunOptions.slice, true);
+  assert.ok(
+    capturedRunOptions.sliceDeadlineAt >= before + 20_000 && capturedRunOptions.sliceDeadlineAt <= after + 20_000,
+    `expected sliceDeadlineAt within [before+20000, after+20000], got ${capturedRunOptions.sliceDeadlineAt}`
+  );
+});
+
+test('ai-prewarm surfaces sanitized failureReasons when generateAiNarrative fails', async () => {
+  const { createScrapersHandler } = require('../../server/routes/scrapers');
+  const mockDb = {
+    async listListings() {
+      return {
+        listings: [
+          { id: 'L-FAIL-1', address: '100 Main St', city: 'Cleveland', state: 'OH', source: 'sheriff', status: 'active' },
+        ],
+      };
+    },
+  };
+  const secretToken = 'secret-oidc-token-do-not-leak';
+  const handler = createScrapersHandler({
+    env: { SCRAPER_ADMIN_TOKEN: 'test-prewarm-diag' },
+    database: mockDb,
+    fetchFn: async () => ({ ok: false, status: 502 }),
+  });
+
+  const resGateway502 = { statusCode: 200, body: null, status(c) { this.statusCode = c; return this; }, json(b) { this.body = b; return this; } };
+  await handler(
+    {
+      method: 'POST',
+      url: '/api/scrapers/run',
+      headers: { authorization: 'Bearer test-prewarm-diag', 'x-vercel-oidc-token': secretToken },
+      body: { action: 'ai-prewarm', limit: 1 },
+    },
+    resGateway502
+  );
+  assert.equal(resGateway502.statusCode, 200);
+  assert.equal(resGateway502.body.failed, 1);
+  assert.deepEqual(resGateway502.body.failureReasons, { gateway_http_502: 1 });
+  assert.equal(JSON.stringify(resGateway502.body).includes(secretToken), false);
+
+  const resMissingToken = { statusCode: 200, body: null, status(c) { this.statusCode = c; return this; }, json(b) { this.body = b; return this; } };
+  await handler(
+    {
+      method: 'POST',
+      url: '/api/scrapers/run',
+      headers: { authorization: 'Bearer test-prewarm-diag' },
+      body: { action: 'ai-prewarm', limit: 1, freeOnly: true },
+    },
+    resMissingToken
+  );
+  assert.equal(resMissingToken.statusCode, 200);
+  assert.equal(resMissingToken.body.failed, 1);
+  assert.deepEqual(resMissingToken.body.failureReasons, { missing_gateway_token: 1 });
+});

@@ -193,13 +193,7 @@ class DiscoveryUiRegression(unittest.TestCase):
                     page.wait_for_function("img => img.complete && img.naturalWidth > 0", arg=aerial_img.element_handle())
                 self.assertEqual(billable_requests, [], "thumbnail fetched billable Street View before user action")
 
-                if aerial.count() > 0 and aerial.is_visible():
-                    aerial.get_by_role("button", name="Street View", exact=True).click()
-                else:
-                    placeholder.get_by_role(
-                        "button",
-                        name=re.compile(r"^(?:Check|Retry) Street View for 125 Fixture Avenue, Los Angeles, CA 90049$"),
-                    ).click()
+                aerial.get_by_role("button", name="Street View", exact=True).or_(placeholder.get_by_role("button", name=re.compile(r"^(?:Check|Retry) Street View for 125 Fixture Avenue, Los Angeles, CA 90049$"))).first.click()
                 page.get_by_text("Coverage is temporarily unavailable.", exact=True).wait_for()
                 self.assertEqual(billable_requests, ["metadata"])
 

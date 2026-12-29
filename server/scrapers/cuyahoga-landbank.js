@@ -186,6 +186,21 @@ function parseCuyahogaTableHtml(html, scraper = null) {
   return listings;
 }
 
+function parseOffsetCursor(cursor) {
+  let raw = cursor;
+  if (raw && typeof raw === 'object') {
+    raw = raw.continuationToken
+      ?? raw.nextContinuationToken
+      ?? raw.nextCursor
+      ?? raw.cursor
+      ?? raw.offset
+      ?? 0;
+  }
+  const num = Number(raw);
+  if (!Number.isFinite(num) || num <= 0) return 0;
+  return Math.floor(num);
+}
+
 class CuyahogaLandBankScraper extends BaseScraper {
   constructor(options = {}) {
     super({
@@ -202,6 +217,12 @@ class CuyahogaLandBankScraper extends BaseScraper {
       ?? (process.env.VERCEL === '1' ? 60 : 500);
     this.lastRunReport = null;
     this._rawRecordsById = new Map();
+    this._checkpoint = null;
+  }
+
+  setCheckpoint(checkpoint) {
+    this._checkpoint = checkpoint ?? null;
+    return this;
   }
 
   getCollectionScope() {
@@ -262,10 +283,22 @@ class CuyahogaLandBankScraper extends BaseScraper {
       ? await this.executeWithRetry(() => this.requestText(this.listingsUrl, { timeoutMs: this.timeoutMs }))
       : await this.requestText(this.listingsUrl, { timeoutMs: this.timeoutMs });
     const parsed = parseCuyahogaTableHtml(html, this);
-    const truncated = parsed.length > maxRecords;
-    const listings = truncated ? parsed.slice(0, maxRecords) : parsed;
+    let offset = parseOffsetCursor(
+      options.cursor ?? options.continuationToken ?? options.checkpoint ?? this._checkpoint,
+    );
+    if (offset >= parsed.length) {
+      offset = 0;
+    }
+    const listings = parsed.slice(offset, offset + maxRecords);
+    const hasMore = offset + listings.length < parsed.length;
+    const nextOffset = hasMore ? offset + listings.length : 0;
+    const nextToken = String(nextOffset);
+    const truncated = hasMore;
 
-    const complete = !truncated;
+
+    const partialSweep = hasMore ? true : offset > 0;
+    const complete = hasMore ? false : offset === 0;
+    const fullSweepComplete = hasMore ? false : offset === 0;
     this.lastRunReport = {
       outcome: complete ? (listings.length ? 'success' : 'empty') : 'partial',
       scope: this.getCollectionScope(),
@@ -277,9 +310,12 @@ class CuyahogaLandBankScraper extends BaseScraper {
       recordsRejected: 0,
       failures: [],
       complete,
-      fullSweepComplete: complete,
+      fullSweepComplete,
+      nextContinuationToken: nextToken,
+      continuationToken: nextToken,
+      nextCursor: nextToken,
       truncated,
-      partialSweep: truncated,
+      partialSweep,
       fixtureFallbackUsed: false,
     };
 

@@ -231,6 +231,14 @@ async function persistAiBriefCache({ dbClient = db, model, prompt, narrative, in
   }
 }
 
+function isTimeoutError(err) {
+  if (!err) return false;
+  const name = String(err.name || '');
+  const code = String(err.code || '');
+  const msg = String(err.message || '');
+  return name === 'AbortError' || name === 'TimeoutError' || code === 'ETIMEDOUT' || /timeout|timed out|aborted/i.test(msg);
+}
+
 async function generateAiNarrative(listing, options = {}) {
   const env = options.env || process.env;
   const fetchFn = options.fetchFn || globalThis.fetch;
@@ -302,10 +310,18 @@ async function generateAiNarrative(listing, options = {}) {
           }),
           signal: options.signal || AbortSignal.timeout(8000),
         });
-        if (!resp || !resp.ok) continue;
+        if (!resp || !resp.ok) {
+          failureReason = resp && Number.isFinite(Number(resp.status))
+            ? `gateway_http_${Number(resp.status)}`
+            : 'gateway_error';
+          continue;
+        }
         const body = await resp.json();
         const text = body?.choices?.[0]?.message?.content?.trim();
-        if (!text) continue;
+        if (!text) {
+          failureReason = 'gateway_empty_response';
+          continue;
+        }
 
         const grounded = validateGroundedNarrative(text, deterministicSummary);
         if (!grounded.ok) {
@@ -340,7 +356,8 @@ async function generateAiNarrative(listing, options = {}) {
           fallback: false,
           reason: null,
         };
-      } catch (_) {
+      } catch (err) {
+        failureReason = isTimeoutError(err) ? 'timeout' : 'gateway_error';
         // Gateway model failed; try next model in chain or direct fallback
       }
     }
@@ -355,7 +372,14 @@ async function generateAiNarrative(listing, options = {}) {
       body: JSON.stringify({ model: actualModel, messages: [{ role: 'user', content: prompt }], temperature: 0 }),
       signal: options.signal || AbortSignal.timeout(8000),
     });
-    if (!resp || !resp.ok) return null;
+    if (!resp || !resp.ok) {
+      if (failureReason === 'llm_unavailable') {
+        failureReason = resp && Number.isFinite(Number(resp.status))
+          ? `openai_http_${Number(resp.status)}`
+          : 'error';
+      }
+      return null;
+    }
     const body = await resp.json();
     const text = body?.choices?.[0]?.message?.content?.trim();
     if (!text) return null;
@@ -384,7 +408,14 @@ async function generateAiNarrative(listing, options = {}) {
       }),
       signal: options.signal || AbortSignal.timeout(8000),
     });
-    if (!resp || !resp.ok) return null;
+    if (!resp || !resp.ok) {
+      if (failureReason === 'llm_unavailable') {
+        failureReason = resp && Number.isFinite(Number(resp.status))
+          ? `gemini_http_${Number(resp.status)}`
+          : 'error';
+      }
+      return null;
+    }
     const body = await resp.json();
     const text = (body?.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('').trim();
     if (!text) return null;
@@ -437,7 +468,12 @@ async function generateAiNarrative(listing, options = {}) {
         }
         return { ...res, cached: false, fallback: false, reason: null };
       }
-    } catch (_) {
+    } catch (err) {
+      if (isTimeoutError(err)) {
+        failureReason = 'timeout';
+      } else if (failureReason === 'llm_unavailable') {
+        failureReason = 'error';
+      }
       // Primary provider failed; fall through to alternate provider or deterministic summary
     }
   }

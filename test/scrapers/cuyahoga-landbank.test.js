@@ -186,3 +186,73 @@ test('cuyahoga-landbank exposes bounded collectionScope and Migration 014 clean 
   const sanitized = sanitizeRunReport(scraper.lastRunReport, { accepted: 3, ingestionRejected: 0 });
   assert.deepEqual(sanitized.acquisitionScope, scope);
 });
+
+
+test('CuyahogaLandBankScraper paginates 126-row HTML across 3 slices of 60 with setCheckpoint and rotating offset cursor', async () => {
+  const rows = [];
+  for (let i = 1; i <= 126; i += 1) {
+    const parcelId = `100-00-${String(i).padStart(3, '0')}`;
+    rows.push(`
+      <tr>
+        <td><a href="/property-detail/?parcel_id=${parcelId}">${parcelId}</a></td>
+        <td>${1000 + i}</td>
+        <td>Euclid Ave</td>
+        <td>Cleveland</td>
+        <td>5</td>
+        <td>October 12, 2026</td>
+        <td><p><span>Vacant Land - Available</span></p></td>
+      </tr>
+    `);
+  }
+  const html126 = `<table id="parcel-list-table"><tbody>${rows.join('\n')}</tbody></table>`;
+
+  const scraper = new CuyahogaLandBankScraper({ maxRecords: 60, sleep: async () => {} });
+  scraper.requestText = async () => html126;
+
+  // Slice 1: 0..60 -> token '60'
+  const slice1 = await scraper.scrapeFeed();
+  assert.equal(slice1.length, 60);
+  assert.equal(scraper.lastRunReport.nextContinuationToken, '60');
+  assert.equal(scraper.lastRunReport.continuationToken, '60');
+  assert.equal(scraper.lastRunReport.nextCursor, '60');
+  assert.equal(scraper.lastRunReport.truncated, true);
+  assert.equal(scraper.lastRunReport.partialSweep, true);
+  assert.equal(scraper.lastRunReport.complete, false);
+  assert.equal(scraper.lastRunReport.fullSweepComplete, false);
+
+  // Slice 2: 60..120 -> token '120' via setCheckpoint
+  assert.equal(typeof scraper.setCheckpoint, 'function');
+  scraper.setCheckpoint({ continuationToken: scraper.lastRunReport.nextContinuationToken });
+  const slice2 = await scraper.scrapeFeed();
+  assert.equal(slice2.length, 60);
+  assert.equal(scraper.lastRunReport.nextContinuationToken, '120');
+  assert.equal(scraper.lastRunReport.continuationToken, '120');
+  assert.equal(scraper.lastRunReport.nextCursor, '120');
+  assert.equal(scraper.lastRunReport.truncated, true);
+  assert.equal(scraper.lastRunReport.partialSweep, true);
+  assert.equal(scraper.lastRunReport.complete, false);
+  assert.equal(scraper.lastRunReport.fullSweepComplete, false);
+
+  // Slice 3: 120..126 -> wraps '0' via options.cursor object
+  const slice3 = await scraper.scrapeFeed({ cursor: { nextCursor: scraper.lastRunReport.nextCursor } });
+  assert.equal(slice3.length, 6);
+  assert.equal(scraper.lastRunReport.nextContinuationToken, '0');
+  assert.equal(scraper.lastRunReport.continuationToken, '0');
+  assert.equal(scraper.lastRunReport.nextCursor, '0');
+  assert.equal(scraper.lastRunReport.truncated, false);
+  assert.equal(scraper.lastRunReport.partialSweep, true);
+  assert.equal(scraper.lastRunReport.complete, false);
+  assert.equal(scraper.lastRunReport.fullSweepComplete, false);
+
+  const allIds = new Set([...slice1, ...slice2, ...slice3].map((l) => l.id));
+  assert.equal(allIds.size, 126);
+
+  // Out-of-range offset resets to 0, negative offset clamps to 0
+  const wrapped = await scraper.scrapeFeed({ checkpoint: { offset: 999 } });
+  assert.equal(wrapped.length, 60);
+  assert.equal(wrapped[0].id, slice1[0].id);
+
+  const clamped = await scraper.scrapeFeed({ continuationToken: '-15' });
+  assert.equal(clamped.length, 60);
+  assert.equal(clamped[0].id, slice1[0].id);
+});

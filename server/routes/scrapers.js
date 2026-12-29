@@ -1136,6 +1136,7 @@ function createScrapersHandler(dependencies = {}) {
           let stoppedEarly = false;
           let stopReason = null;
           const modelsUsedSet = new Set();
+          const failureReasons = {};
 
           for (const listing of activeListings) {
             if (attempted >= limit) break;
@@ -1185,8 +1186,16 @@ function createScrapersHandler(dependencies = {}) {
               await recordSpendPg(spendPool, spendRecord, { route: 'ai-enrich-batch' });
             } else if (resNarrative?.reason === 'ungrounded_claim') {
               rejectedUngrounded += 1;
+              failureReasons.ungrounded = (failureReasons.ungrounded || 0) + 1;
             } else {
               failed += 1;
+              const rawReason = String(resNarrative?.reason || 'error');
+              const safeReason = rawReason === 'free_only_no_gateway' || rawReason === 'api_key_missing'
+                ? 'missing_gateway_token'
+                : (/^(gateway_http_\d{3}|openai_http_\d{3}|gemini_http_\d{3}|timeout|ungrounded|fetch_unavailable|llm_unavailable|gateway_empty_response|gateway_error|error)$/.test(rawReason)
+                  ? rawReason
+                  : 'error');
+              failureReasons[safeReason] = (failureReasons[safeReason] || 0) + 1;
             }
           }
 
@@ -1203,6 +1212,7 @@ function createScrapersHandler(dependencies = {}) {
             stoppedEarly,
             stopReason,
             freeOnly,
+            ...(Object.keys(failureReasons).length > 0 ? { failureReasons } : {}),
             elapsedMs: Date.now() - startedAt,
           });
         } catch (err) {
@@ -1229,7 +1239,7 @@ function createScrapersHandler(dependencies = {}) {
       const rawTimeoutMs = body.timeoutMs ?? url.searchParams.get('timeoutMs');
       const parsedTimeoutMs = rawTimeoutMs != null && rawTimeoutMs !== '' ? Number(rawTimeoutMs) : NaN;
       const scraperTimeoutMs = Number.isFinite(parsedTimeoutMs) && parsedTimeoutMs > 0
-        ? Math.min(Math.floor(parsedTimeoutMs), isServerlessOrigin ? 12_000 : 120_000)
+        ? Math.min(Math.floor(parsedTimeoutMs), isServerlessOrigin ? 22_000 : 120_000)
         : undefined;
 
       const isSlice = body.slice === true || url.searchParams.get('slice') === 'true';
@@ -1239,7 +1249,7 @@ function createScrapersHandler(dependencies = {}) {
       const effectiveSlice = explicitSliceFalse ? false : (isSlice || serverlessSourceSlice);
       const sliceDeadlineAt = Number.isFinite(Number(body.sliceDeadlineAt))
         ? Number(body.sliceDeadlineAt)
-        : (serverlessSourceSlice ? Date.now() + 18_000 : undefined);
+        : (serverlessSourceSlice ? Date.now() + 20_000 : undefined);
       const enableAssessorHarvest = serverlessSourceSlice
         ? body.enableAssessorHarvest === true
         : (body.enableAssessorHarvest !== undefined ? Boolean(body.enableAssessorHarvest) : undefined);
