@@ -80,7 +80,7 @@ test('Layer 1 (Cloudflare Edge): wrangler.toml sets safe 6-action/day budget-cap
   const cronsLine = wranglerToml.split(/\r?\n/).find((line) => line.startsWith('crons ='));
   assert.ok(cronsLine);
   assert.equal(DEFAULT_VERCEL_DAILY_CRON_RUNS, 6);
-  assert.deepEqual(JSON.parse(cronsLine.replace(/^crons\s*=\s*/, '')), ['0 0,12 * * *', '45 3 * * *', '15 4 * * *', '41 5 * * *']);
+  assert.deepEqual(JSON.parse(cronsLine.replace(/^crons\s*=\s*/, '')), ['0 0,12 * * *', '0 6,18 * * *', '45 3 * * *', '15 4 * * *', '41 5 * * *']);
 
   const prevFetch = globalThis.fetch;
   const prevCaches = globalThis.caches;

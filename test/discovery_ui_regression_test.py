@@ -4,13 +4,30 @@ import re
 import unittest
 from urllib.parse import parse_qs, urlparse
 
-from playwright.sync_api import Route, expect, sync_playwright
+from playwright.sync_api import Error as PlaywrightError, Route, expect, sync_playwright
 
 
 BASE_URL = os.environ.get("NEXT_UI_URL", "http://localhost:3103").rstrip("/")
 PNG = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFElEQVR42mNk+M/wn4GBgYGJAQoAHgQCAftBaxkAAAAASUVORK5CYII="
 )
+
+
+def launch_chromium(playwright):
+    last_error = None
+    for kwargs in ({}, {"channel": "chrome"}, {"channel": "msedge"}):
+        try:
+            return playwright.chromium.launch(headless=True, **kwargs)
+        except PlaywrightError as exc:
+            last_error = exc
+            msg = str(exc)
+            if (
+                "Executable doesn't exist" not in msg
+                and "is not found" not in msg
+                and "not installed" not in msg.lower()
+            ):
+                raise
+    raise last_error
 
 
 def listing(listing_id="fixture-one", address="125 Fixture Avenue, Los Angeles, CA 90049"):
@@ -73,7 +90,7 @@ class DiscoveryUiRegression(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.playwright = sync_playwright().start()
-        cls.browser = cls.playwright.chromium.launch(headless=True)
+        cls.browser = launch_chromium(cls.playwright)
 
     @classmethod
     def tearDownClass(cls):
@@ -103,6 +120,16 @@ class DiscoveryUiRegression(unittest.TestCase):
         page = context.new_page()
         page.set_default_timeout(8_000)
         return context, page
+
+    def refresh_listings_from_ui(self, page):
+        try:
+            page.wait_for_load_state("networkidle", timeout=5_000)
+        except Exception:
+            pass
+        main = page.get_by_role("main")
+        self.assertEqual(main.count(), 1, "more than one main landmark is exposed")
+        with page.expect_response(lambda r: "/api/listings?" in r.url):
+            main.get_by_role("button", name="Refresh", exact=True).click()
 
     def test_thumbnail_is_on_demand_retriable_and_responsive(self):
         for width in (1440, 390):
@@ -155,7 +182,8 @@ class DiscoveryUiRegression(unittest.TestCase):
 
                 page.route("**/api/listings?**", listings_route)
                 page.route("**/api/property-image?**", property_image_route)
-                page.goto(f"{BASE_URL}/listings", wait_until="domcontentloaded")
+                page.goto(f"{BASE_URL}/listings", wait_until="load")
+                self.refresh_listings_from_ui(page)
                 page.get_by_role("heading", name="125 Fixture Avenue").wait_for()
                 aerial = page.get_by_test_id("listing-thumbnail-aerial")
                 placeholder = page.get_by_test_id("listing-thumbnail-unavailable")
@@ -210,14 +238,13 @@ class DiscoveryUiRegression(unittest.TestCase):
                 route.fulfill(json=listing_payload())
 
         page.route("**/api/listings?**", listings_route)
-        page.goto(f"{BASE_URL}/listings", wait_until="domcontentloaded")
+        page.goto(f"{BASE_URL}/listings", wait_until="load")
+        self.refresh_listings_from_ui(page)
         card = page.get_by_role("heading", name="125 Fixture Avenue")
         card.wait_for()
 
         fail_requests = True
-        main = page.get_by_role("main")
-        self.assertEqual(main.count(), 1, "more than one main landmark is exposed")
-        main.get_by_role("button", name="Refresh", exact=True).click()
+        self.refresh_listings_from_ui(page)
         page.get_by_text("Showing previously loaded results. Refresh to check for updates.", exact=True).wait_for()
         self.assertTrue(card.is_visible())
 
@@ -249,7 +276,8 @@ class DiscoveryUiRegression(unittest.TestCase):
                 })
             ),
         )
-        page.goto(f"{BASE_URL}/listings?state=CA", wait_until="domcontentloaded")
+        page.goto(f"{BASE_URL}/listings?state=CA", wait_until="load")
+        self.refresh_listings_from_ui(page)
         page.get_by_role("heading", name="No listings match your filters.").wait_for()
         # Next's development router can retain an inert previous route briefly.
         # Scope to the exposed main landmark, and still fail if two State
@@ -271,10 +299,8 @@ class DiscoveryUiRegression(unittest.TestCase):
     def test_watchlist_unlock_focus_and_escape_restore_opener(self):
         context, page = self.make_page({"width": 1280, "height": 800})
         page.route("**/api/listings?**", lambda route: route.fulfill(json=listing_payload()))
-        page.goto(f"{BASE_URL}/listings", wait_until="domcontentloaded")
-        opener = page.get_by_role(
-            "button", name="Save search", exact=True
-        )
+        page.goto(f"{BASE_URL}/listings", wait_until="load")
+        self.refresh_listings_from_ui(page)
         bookmark = page.get_by_role(
             "button", name="Add to watchlist: 125 Fixture Avenue, Los Angeles, CA 90049"
         )
@@ -286,6 +312,8 @@ class DiscoveryUiRegression(unittest.TestCase):
             ).get_attribute("aria-pressed"),
             "true",
         )
+        page.get_by_role("button", name="Advanced", exact=True).click()
+        opener = page.get_by_role("button", name="Unlock", exact=True)
         opener.wait_for()
         opener.click()
         dialog = page.get_by_role("dialog", name="Unlock operator tools")
@@ -341,7 +369,7 @@ class DiscoveryUiRegression(unittest.TestCase):
             "storageMode": "fixture",
         }
         page.route("**/api/source-network", lambda route: route.fulfill(json=fixture))
-        page.goto(f"{BASE_URL}/sources", wait_until="domcontentloaded")
+        page.goto(f"{BASE_URL}/sources", wait_until="load")
         page.get_by_role("heading", name="Fixture County Records").wait_for()
         self.assertTrue(page.get_by_text("No operational collection coverage recorded.", exact=True).is_visible())
         self.assertTrue(page.get_by_text("Collector registered · not run", exact=True).is_visible())

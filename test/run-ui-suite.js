@@ -127,6 +127,20 @@ function restoreNextEnv(snapshot) {
   fs.writeFileSync(file, snapshot);
 }
 
+function resolvePython() {
+  if (process.platform === 'win32') {
+    const venvPython = path.join(ROOT, '.cache', 'crawler-tools', 'venv', 'Scripts', 'python.exe');
+    if (
+      fs.existsSync(venvPython)
+      && spawnSync(venvPython, ['-c', 'import playwright'], { stdio: 'ignore' }).status === 0
+    ) {
+      return venvPython;
+    }
+    return 'python';
+  }
+  return spawnSync('python3', ['--version']).status === 0 ? 'python3' : 'python';
+}
+
 async function main() {
   const owned = [];
   const nextEnvSnapshot = snapshotNextEnv();
@@ -195,9 +209,9 @@ if (bundleIsStale()) {
     owned.push(ui);
     await waitFor(ui, UI_PORT, '/', 'Next production server', 60_000);
 
-    const py = process.platform === 'win32'
-      ? 'python'
-      : (spawnSync('python3', ['--version']).status === 0 ? 'python3' : 'python');
+    const py = resolvePython();
+
+
     process.exitCode = 0;
     for (const suite of ['next_ui_e2e_test.py', 'detail_media_recovery_e2e_test.py', 'discovery_ui_regression_test.py']) {
       const result = spawnSync(py, [path.join('test', suite)], {

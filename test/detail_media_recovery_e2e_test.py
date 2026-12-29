@@ -2,7 +2,7 @@ import base64
 import os
 import unittest
 
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import Error as PlaywrightError, expect, sync_playwright
 
 
 BASE_URL = os.environ.get("NEXT_UI_URL", "http://localhost:3001")
@@ -42,11 +42,28 @@ def detail_url(page):
     return _DETAIL_URL[0]
 
 
+def launch_chromium(playwright):
+    last_error = None
+    for kwargs in ({}, {"channel": "chrome"}, {"channel": "msedge"}):
+        try:
+            return playwright.chromium.launch(headless=True, **kwargs)
+        except PlaywrightError as exc:
+            last_error = exc
+            msg = str(exc)
+            if (
+                "Executable doesn't exist" not in msg
+                and "is not found" not in msg
+                and "not installed" not in msg.lower()
+            ):
+                raise
+    raise last_error
+
+
 class DetailMediaRecoveryE2E(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.playwright = sync_playwright().start()
-        cls.browser = cls.playwright.chromium.launch(headless=True)
+        cls.browser = launch_chromium(cls.playwright)
 
     @classmethod
     def tearDownClass(cls):

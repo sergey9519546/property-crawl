@@ -34,6 +34,7 @@ test('property-crawl-edge crons stay within 15 wakeups/day quota budget and disp
   const crons = Array.from(cronMatch[1].matchAll(/"([^"]+)"/g)).map((m) => m[1]);
   assert.deepEqual(crons, [
     '0 0,12 * * *',
+    '0 6,18 * * *',
     '45 3 * * *',
     '15 4 * * *',
     '41 5 * * *',
@@ -62,6 +63,7 @@ test('property-crawl-edge crons stay within 15 wakeups/day quota budget and disp
   }
   await Promise.all(pending);
   assert.deepEqual(seenActions, [
+    'next-slice',
     'next-slice',
     'prune',
     'repair-enrichment',

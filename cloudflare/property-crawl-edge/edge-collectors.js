@@ -103,7 +103,6 @@ export async function collectDetroitDlba({ maxRecords = 200, offset = 0, fetchIm
   const seen = new Set();
   let curOffset = Math.max(0, Math.floor(Number(offset) || 0));
   let truncated = false;
-  let activeHudQueryUrl = HUD_QUERY_URL;
 
   while (listings.length < target) {
     const requestCount = Math.min(pageSize, target - listings.length);
@@ -198,7 +197,6 @@ export async function collectMecklenburgTax({ maxRecords = 200, offset = 0, fetc
   const seen = new Set();
   let curOffset = Math.max(0, Math.floor(Number(offset) || 0));
   let truncated = false;
-  let activeHudQueryUrl = HUD_QUERY_URL;
 
   while (listings.length < target) {
     const requestCount = Math.min(pageSize, target - listings.length);

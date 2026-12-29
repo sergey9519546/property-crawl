@@ -70,7 +70,20 @@ class PerfectPropertyNextUiE2E(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.playwright = sync_playwright().start()
-        cls.browser = cls.playwright.chromium.launch(headless=True)
+        for launch_kwargs in (
+            {"headless": True},
+            {"headless": True, "channel": "chrome"},
+            {"headless": True, "channel": "msedge"},
+        ):
+            try:
+                cls.browser = cls.playwright.chromium.launch(**launch_kwargs)
+                break
+            except Exception as exc:
+                msg = str(exc).lower()
+                if "executable doesn't exist" not in msg and "not found" not in msg:
+                    raise
+        else:
+            raise RuntimeError("Could not launch Chromium, Chrome, or Edge headless browser")
 
     @classmethod
     def tearDownClass(cls):
@@ -185,10 +198,28 @@ class PerfectPropertyNextUiE2E(unittest.TestCase):
         marker.click()
         return address.group(1), chosen
 
-    def wait_for_live_feed(self):
-        self.page.get_by_role(
+    def wait_for_live_feed(self, page=None):
+        target = page or self.page
+        feed = target.locator("#live-feed")
+        feed.wait_for(state="attached", timeout=30_000)
+        feed.scroll_into_view_if_needed()
+        target.get_by_role(
             "button", name=re.compile(rf"Deal Grid \((?:{self.live_count:,}|{self.live_count}) records\)")
         ).wait_for(state="visible", timeout=30_000)
+
+    def enable_advanced_mode(self, page=None):
+        target = page or self.page
+        button = target.get_by_role("button", name="Advanced", exact=True)
+        button.wait_for(state="visible", timeout=15_000)
+        if button.get_attribute("aria-pressed") != "true":
+            button.click()
+
+    def discovery_match_count(self):
+        page_count = self.page.locator("main").get_by_test_id("inventory-page-count")
+        expect(page_count).to_contain_text("match this search", timeout=30_000)
+        match = re.search(r"([\d,]+)\s+match this search", page_count.inner_text())
+        self.assertIsNotNone(match, f"could not read match count from {page_count.inner_text()!r}")
+        return int(match.group(1).replace(",", ""))
 
     def grid_record_count(self):
         """The inventory total the grid header currently advertises."""
@@ -232,7 +263,7 @@ class PerfectPropertyNextUiE2E(unittest.TestCase):
         total = min(self.page.get_by_test_id("listing-detail-link").count(), limit)
         for index in range(total):
             link = self.page.get_by_test_id("listing-detail-link").nth(index)
-            listing_id = (link.get_attribute("href") or "").rstrip("/").split("/")[-1]
+            listing_id = (link.get_attribute("href") or "").split("?", 1)[0].rstrip("/").split("/")[-1]
             record = self._record_for(listing_id)
             if record and predicate(record):
                 return index
@@ -325,7 +356,7 @@ class PerfectPropertyNextUiE2E(unittest.TestCase):
             index = self.rendered_card_index_where(self.has_county)
         link = self.page.get_by_test_id("listing-detail-link").nth(index)
         expect(link).to_be_visible(timeout=30_000)
-        listing_id = (link.get_attribute("href") or "").rstrip("/").split("/")[-1]
+        listing_id = (link.get_attribute("href") or "").split("?", 1)[0].rstrip("/").split("/")[-1]
         label = link.get_attribute("aria-label") or ""
         address = label[len("Open listing page for "):] if label.startswith("Open listing page for ") else label
         record = self._record_for(listing_id)
@@ -506,13 +537,12 @@ class PerfectPropertyNextUiE2E(unittest.TestCase):
                     self.assertLessEqual(nav["x"] + nav["width"], trailing["x"])
 
     def test_every_feed_card_links_to_its_exact_listing_page(self):
-        # The grid renders one page, and the feed is server-rendered, so there
-        # is no client request to compare against and no per-card text to read
-        # an id out of. What does distinguish "this card points at its own
-        # listing" is that every card names a DISTINCT record that exists. An
-        # existence check alone cannot do that: repointing one card at a
-        # different real listing still resolves, which is exactly how this
-        # assertion was found to be defeatable.
+        self.wait_for_live_feed()
+        # The grid renders one page, and the feed is client-hydrated, so what
+        # distinguishes "this card points at its own listing" is that every card
+        # names a DISTINCT record that exists. An existence check alone cannot
+        # do that: repointing one card at a different real listing still
+        # resolves, which is exactly how this assertion was found to be defeatable.
         links = self.page.get_by_test_id("listing-detail-link")
         # The feed is filled by the inventory request, not by the fixture
         # listings it used to render on first paint, so wait for real cards.
@@ -525,7 +555,7 @@ class PerfectPropertyNextUiE2E(unittest.TestCase):
             self.assertTrue(href.startswith("/listings/"),
                             f"a feed card linked somewhere other than a listing page: {href}")
 
-        ids = [href[len("/listings/"):] for href in hrefs]
+        ids = [href[len("/listings/"):].split("?", 1)[0] for href in hrefs]
         duplicates = sorted({i for i in ids if ids.count(i) > 1})
         self.assertEqual(
             duplicates, [],
@@ -665,9 +695,7 @@ class PerfectPropertyNextUiE2E(unittest.TestCase):
         self.install_map_fixture(reduced_page)
         try:
             reduced_page.goto(BASE_URL, wait_until="domcontentloaded")
-            reduced_page.get_by_role(
-                "button", name=re.compile(rf"Deal Grid \((?:{self.live_count:,}|{self.live_count}) records\)")
-            ).wait_for(state="visible")
+            self.wait_for_live_feed(reduced_page)
             market_map = self.open_live_market_map(reduced_page)
             expect(reduced_page.get_by_test_id("market-map")).to_have_attribute("data-map-motion", "reduced")
             self.wait_for_map_settled(page=reduced_page)
@@ -727,9 +755,7 @@ class PerfectPropertyNextUiE2E(unittest.TestCase):
         self.install_map_fixture(offline_page, tiles_available=False)
         try:
             offline_page.goto(BASE_URL, wait_until="domcontentloaded")
-            offline_page.get_by_role(
-                "button", name=re.compile(rf"Deal Grid \((?:{self.live_count:,}|{self.live_count}) records\)")
-            ).wait_for(state="visible")
+            self.wait_for_live_feed(offline_page)
             market_map = self.open_live_market_map(offline_page)
             self.assertEqual(market_map.get_attribute("data-map-engine"), "maplibre")
             canvas = offline_page.get_by_test_id("live-market-maplibre").locator(
@@ -828,155 +854,164 @@ class PerfectPropertyNextUiE2E(unittest.TestCase):
         hero_input.fill(city)
         self.page.get_by_role("button", name="Search market").click()
 
-        self.assertEqual(self.page.url, f"{BASE_URL}/#live-feed")
-        feed_search = self.page.get_by_placeholder("Search address, county, court docket...")
+        self.page.wait_for_url(re.compile(r"/listings\?q="), timeout=15_000)
+        feed_search = self.page.get_by_placeholder("Address, city, ZIP, parcel or case number")
         expect(feed_search).to_have_value(city, timeout=15_000)
-        # The grid re-filters asynchronously. Reading .count() straight after the
-        # click samples the DOM before it has updated, so a fixed sleep here
-        # reported "no cards" for a search that had already succeeded.
-        expect(self.page.get_by_role("button", name="Underwrite Deal").first).to_be_visible(timeout=15_000)
+        expect(self.page.get_by_role("link", name="View property").first).to_be_visible(timeout=15_000)
+        self.assertGreater(self.discovery_match_count(), 0)
 
     def test_hero_suggests_and_selects_real_markets_as_user_types(self):
-        self.wait_for_live_feed()
-        # The hero suggests from the markets that are on screen. market_listing
-        # comes from setUp's 1000-row API sample and is frequently not rendered,
-        # so its market has no suggestion to find at all.
-        market = self.rendered_listing()
-        city = market["city"]
-        state = market["state"]
+        city_states = {}
+        for item in self.listings:
+            c = str(item.get("city") or "").strip()
+            s = str(item.get("state") or "").strip().upper()
+            if c and c.lower() != "unknown" and s in STATE_NAMES:
+                city_states.setdefault(c.lower(), set()).add(s)
+        market = next(
+            (
+                item for item in self.listings
+                if str(item.get("city") or "").strip()
+                and str(item.get("city") or "").strip().lower() != "unknown"
+                and str(item.get("state") or "").strip().upper() in STATE_NAMES
+                and len(city_states.get(str(item.get("city") or "").strip().lower(), ())) == 1
+                and len(str(item.get("city") or "").strip()) >= 4
+            ),
+            self.market_listing,
+        )
+        city = str(market["city"]).strip()
+        state = str(market["state"]).strip().upper()
         unfiltered = self.live_count
         hero_input = self.page.get_by_role("combobox", name="Market or address")
         hero_input.fill(city)
 
-        # The option renders as "JERSEY CITY, NJ" then "CITY MARKET" on a
-        # second line, uppercased. Match it on shape rather than exact casing so
-        # the test is about the suggestion existing, not how it is styled.
         suggestion = self.page.get_by_role(
             "option",
             name=re.compile(rf"^{re.escape(city)}\s*,\s*{re.escape(state)}\s+City market", re.IGNORECASE),
         )
-        suggestion.wait_for(state="visible")
+        suggestion.wait_for(state="visible", timeout=15_000)
         hero_input.press("ArrowDown")
         hero_input.press("Enter")
         selected = hero_input.input_value()
-        # The inventory carries this market in both "Haddon Township" and
-        # "HADDON TOWNSHIP"; which spelling the suggestion shows depends on
-        # which record was ranked last. The market is the same either way, so
-        # compare identity rather than the publisher's casing.
         self.assertEqual(
             selected.upper(), f"{city.upper()}, {state.upper()}",
             "selecting a city suggestion must load that market",
         )
 
         self.page.get_by_role("button", name="Search market").click()
-        feed_search = self.page.get_by_placeholder("Search address, county, court docket...")
-        # The suggestion's own query string, which may differ in case from the
-        # record this test read the market from.
+        self.page.wait_for_url(re.compile(r"/listings\?"), timeout=15_000)
+        feed_search = self.page.get_by_placeholder("Address, city, ZIP, parcel or case number")
         expect(feed_search).to_have_value(
             re.compile(f"^{re.escape(city)}$", re.IGNORECASE), timeout=15_000,
         )
-        # The expected count cannot come from setUp's sample: the grid ranks
-        # across the whole inventory, so the chosen market is often absent from
-        # those 1,000 rows and a sample-derived count would be 0. Assert the
-        # behaviour instead - the search returns records and narrows the grid.
-        expect(self.page.get_by_role("button", name="Underwrite Deal").first).to_be_visible(timeout=15_000)
-        shown = self.grid_record_count()
+        expect(self.page.get_by_label("State", exact=True)).to_have_value(state, timeout=15_000)
+        expect(self.page.get_by_role("link", name="View property").first).to_be_visible(timeout=15_000)
+        shown = self.discovery_match_count()
         self.assertGreater(shown, 0, f"searching {city} returned no records")
         self.assertLess(shown, unfiltered, f"searching {city} did not narrow the inventory")
 
     def test_hero_can_launch_a_county_market(self):
-        self.wait_for_live_feed()
-        market = self.rendered_listing(require_county=True)
-        county = market["county"]
-        state = market["state"]
+        city_names = {str(item.get("city") or "").strip().lower() for item in self.listings}
+        state_names = {name.lower() for name in STATE_NAMES.values()}
+        market = next(
+            (
+                item for item in self.listings
+                if self.has_county(item)
+                and str(item.get("state") or "").strip().upper() in STATE_NAMES
+                and re.sub(r"\s+county\s*$", "", str(item["county"]), flags=re.I).strip().lower() not in city_names
+                and re.sub(r"\s+county\s*$", "", str(item["county"]), flags=re.I).strip().lower() not in state_names
+            ),
+            None,
+        )
+        if market is None:
+            self.wait_for_live_feed()
+            market = self.rendered_listing(require_county=True)
+            self.page.evaluate("window.scrollTo(0, 0)")
+        county = str(market["county"]).strip()
+        state = str(market["state"]).strip().upper()
         unfiltered = self.live_count
         hero_input = self.page.get_by_role("combobox", name="Market or address")
-        hero_input.fill(county)
-        # Mirror the label the hero actually builds. Publishers are
-        # inconsistent: some send "Camden", others "Bergen County", and the
-        # hero strips a trailing "County" before appending its own so the
-        # suggestion reads "Bergen County, NJ" rather than "Bergen County
-        # County, NJ". This test was appending unconditionally to the raw
-        # value, so on a publisher that already includes the suffix it looked
-        # for "Hudson County County, NJ County market" and timed out.
-        county_label = re.sub(r"\s+county\s*$", "", str(county), flags=re.I)
+        county_label = re.sub(r"\s+county\s*$", "", county, flags=re.I).strip()
+        hero_input.fill(county_label)
         self.page.get_by_role(
             "option", name=f"{county_label} County, {state} County market"
         ).click()
         self.page.get_by_role("button", name="Search market").click()
 
-        feed_search = self.page.get_by_placeholder("Search address, county, court docket...")
-        expect(feed_search).to_have_value(county, timeout=15_000)
-        expect(self.page.get_by_role("button", name="Underwrite Deal").first).to_be_visible(timeout=15_000)
-        shown = self.grid_record_count()
+        self.page.wait_for_url(re.compile(r"/listings\?.*county="), timeout=15_000)
+        expect(self.page.get_by_label("State", exact=True).first).to_have_value(state, timeout=15_000)
+        expect(self.page.get_by_label("County", exact=True).first).to_have_value(
+            re.compile(re.escape(county_label), re.IGNORECASE), timeout=15_000,
+        )
+        expect(self.page.get_by_role("link", name="View property").first).to_be_visible(timeout=15_000)
+        shown = self.discovery_match_count()
         self.assertGreater(shown, 0, f"searching {county} County returned no records")
         self.assertLess(shown, unfiltered, f"searching {county} County did not narrow the inventory")
 
     def test_hero_supports_state_country_zip_and_address_scopes(self):
-        self.wait_for_live_feed()
-        hero_input = self.page.get_by_role("combobox", name="Market or address")
-        # Every scope below has to be one the page actually knows about. The
-        # most common state in setUp's 1000-row sample is frequently absent from
-        # the rendered page, which has no suggestion for it at all.
-        market = self.rendered_listing()
-        state = market["state"]
+        market = next(
+            (
+                item for item in self.listings
+                if str(item.get("state") or "").strip().upper() in STATE_NAMES
+                and str(item.get("city") or "").strip()
+                and str(item.get("city") or "").strip().lower() != "unknown"
+                and re.fullmatch(r"\d{5}", str(item.get("zip") or "").strip())
+                and str(item.get("zip") or "").strip() != "00000"
+                and "," in str(item.get("address") or "")
+                and len(str(item.get("address") or "").split(",")[0].strip()) >= 5
+                and "unknown" not in str(item.get("address") or "").lower()
+            ),
+            self.market_listing,
+        )
+        state = str(market["state"]).strip().upper()
         state_name = STATE_NAMES.get(state, state)
-        address = market["address"]
-        city = market["city"]
-        zip_code = market["zip"]
+        address = str(market["address"]).strip()
+        city = str(market["city"]).strip()
+        zip_code = str(market["zip"]).strip()
 
+        hero_input = self.page.get_by_role("combobox", name="Market or address")
         hero_input.fill(state_name)
         self.page.get_by_role("option", name=f"{state_name} State").click()
         self.page.get_by_role("button", name="Search market").click()
-        # A state-scope handoff routes to the terminal's State filter control
-        # (the search box stays empty by design; text scopes use the search box).
-        expect(
-            self.page.get_by_role("combobox", name="State filter")
-        ).to_have_value(state, timeout=15_000)
-        # The grid renders a page of results; state_result_count is computed from
-        # setUp's limit=1000 sample of a much larger inventory, so neither is the
-        # rendered count and comparing them could only pass by accident. Assert
-        # the search narrowed to this state and returned something instead.
-        expect(
-            self.page.get_by_role("button", name="Underwrite Deal").first,
-        ).to_be_visible(timeout=15_000)
+        self.page.wait_for_url(re.compile(rf"/listings\?state={re.escape(state)}"), timeout=15_000)
+        expect(self.page.get_by_label("State", exact=True)).to_have_value(state, timeout=15_000)
+        expect(self.page.get_by_role("link", name="View property").first).to_be_visible(timeout=15_000)
 
-        self.page.evaluate("window.scrollTo(0, 0)")
+        self.page.goto(BASE_URL, wait_until="domcontentloaded")
+        hero_input = self.page.get_by_role("combobox", name="Market or address")
         hero_input.fill(address.split(",")[0])
         self.page.get_by_role(
             "option", name=f"{address} Address nearby {city}"
         ).click()
         self.page.get_by_role("button", name="Search market").click()
-        self.assertEqual(
-            self.page.get_by_placeholder("Search address, county, court docket...").input_value(),
-            city,
-        )
+        self.page.wait_for_url(re.compile(r"/listings\?q="), timeout=15_000)
+        expect(
+            self.page.get_by_placeholder("Address, city, ZIP, parcel or case number")
+        ).to_have_value(re.compile(f"^{re.escape(city)}$", re.IGNORECASE), timeout=15_000)
 
-        self.page.evaluate("window.scrollTo(0, 0)")
+        self.page.goto(BASE_URL, wait_until="domcontentloaded")
+        hero_input = self.page.get_by_role("combobox", name="Market or address")
         hero_input.fill(zip_code)
         self.page.get_by_role(
             "option", name=f"{zip_code} — {city} area ZIP area"
         ).click()
         self.page.get_by_role("button", name="Search market").click()
-        self.assertEqual(
-            self.page.get_by_placeholder("Search address, county, court docket...").input_value(),
-            zip_code,
-        )
+        self.page.wait_for_url(re.compile(rf"/listings\?q={re.escape(zip_code)}"), timeout=15_000)
+        expect(
+            self.page.get_by_placeholder("Address, city, ZIP, parcel or case number")
+        ).to_have_value(zip_code, timeout=15_000)
 
-        self.page.evaluate("window.scrollTo(0, 0)")
+        self.page.goto(BASE_URL, wait_until="domcontentloaded")
+        hero_input = self.page.get_by_role("combobox", name="Market or address")
         hero_input.fill("United States")
         self.page.get_by_role("option", name="United States Country coverage").click()
         self.page.get_by_role("button", name="Search market").click()
+        self.page.wait_for_url(re.compile(r"/listings(?:\?|$)"), timeout=15_000)
         expect(
-            self.page.get_by_placeholder("Search address, county, court docket...")
+            self.page.get_by_placeholder("Address, city, ZIP, parcel or case number")
         ).to_have_value("", timeout=15_000)
-        # The grid renders one page of the inventory, not all of it, so the
-        # action count belongs to the page - comparing it to live_count demanded
-        # one button per record in a 2,095-record inventory. Wait for the grid to
-        # settle on that page rather than sampling it mid-re-filter.
-        expect(self.page.get_by_role("button", name="Underwrite Deal")).to_have_count(
-            self.page.get_by_test_id("listing-detail-link").count(), timeout=15_000,
-        )
+        view_links = self.page.get_by_role("link", name="View property")
+        expect(view_links.first).to_be_visible(timeout=15_000)
+        self.assertEqual(view_links.count(), self.page.locator("article").count())
 
     def test_first_impression_copy_and_wide_navigation_layout(self):
         self.assertTrue(
@@ -1416,7 +1451,7 @@ class PerfectPropertyNextUiE2E(unittest.TestCase):
         # action count belongs to the page - comparing it to live_count demanded
         # one button per record in a 2,095-record inventory.
         self.assertEqual(
-            self.page.get_by_role("button", name="Underwrite Deal").count(),
+            self.page.get_by_role("button", name=re.compile(r"^(?:Underwrite Deal|Estimate costs)$")).count(),
             self.page.get_by_test_id("listing-detail-link").count(),
         )
 
@@ -1495,7 +1530,7 @@ class PerfectPropertyNextUiE2E(unittest.TestCase):
         address = self.primary_listing["address"]
         self.wait_for_live_feed()
         self.page.get_by_placeholder("Search address, county, court docket...").fill(address)
-        self.page.get_by_role("button", name="Underwrite Deal").first.click()
+        self.page.get_by_role("button", name=re.compile(r"^(?:Underwrite Deal|Estimate costs)$")).first.click()
 
         # Unchanged: the DRAWER heads the listing with the full address as an
         # h2. The standalone /listings/<id> page is different - it uses the
@@ -1551,6 +1586,8 @@ class PerfectPropertyNextUiE2E(unittest.TestCase):
 
     def test_notice_parser_never_fabricates_facts_when_the_workspace_is_locked(self):
         address = "1248 W 76th St, Cleveland, OH 44102"
+        self.enable_advanced_mode()
+        self.wait_for_live_feed()
         self.page.get_by_role("button", name="Notice Parser").click()
         self.page.get_by_role("button", name="Paste sample notice").click()
         self.page.get_by_role("button", name="Extract stated facts").click()
@@ -1603,18 +1640,32 @@ class PerfectPropertyNextUiE2E(unittest.TestCase):
         )
 
     def test_account_entry_does_not_collect_credentials_for_a_nonexistent_service(self):
-        # Sign-in offers an emailed link for members and the shared operator key.
-        # Registration is the same emailed link and never collects a password.
+        # Sign-in offers member email+password, a passwordless email-link tab,
+        # and a collapsed staff operator-key <details> panel.
         sign_in = self.page.goto(f"{BASE_URL}/sign-in", wait_until="domcontentloaded")
         self.assertEqual(sign_in.status, 200)
-        expect(self.page.get_by_role("heading", name="Operator sign-in")).to_be_visible(timeout=20_000)
+        expect(self.page.get_by_role("heading", name="Sign in", level=1)).to_be_visible(timeout=20_000)
+        expect(self.page.get_by_role("tab", name="Sign in", exact=True)).to_have_attribute("aria-selected", "true")
+        expect(self.page.get_by_label("Email", exact=True)).to_be_visible(timeout=20_000)
+        expect(self.page.get_by_label("Password", exact=True)).to_be_visible(timeout=20_000)
+
+        self.page.get_by_role("tab", name="Email link", exact=True).click()
+        expect(self.page.get_by_role("button", name="Email me a sign-in link", exact=True)).to_be_visible(timeout=20_000)
+        self.assertEqual(self.page.locator("#member-password").count(), 0)
+
+        self.page.locator("details summary", has_text="Operator sign-in").click()
         expect(self.page.get_by_label("Workspace access key")).to_be_visible(timeout=20_000)
-        self.assertEqual(self.page.locator('input[type="password"]').count(), 1)
+        self.assertEqual(self.page.locator('input[type="password"]:visible').count(), 1)
 
         register = self.page.goto(f"{BASE_URL}/register", wait_until="domcontentloaded")
         self.assertEqual(register.status, 200)
-        expect(self.page.get_by_role("heading", name="Create an account")).to_be_visible(timeout=20_000)
-        self.assertEqual(self.page.locator('input[type="password"]').count(), 0)
+        expect(self.page.get_by_role("heading", name="Create an account", level=1)).to_be_visible(timeout=20_000)
+        expect(self.page.get_by_role("tab", name="Create account", exact=True)).to_have_attribute("aria-selected", "true")
+        expect(self.page.get_by_label("Email", exact=True)).to_be_visible(timeout=20_000)
+        expect(self.page.locator("#member-password")).to_be_visible(timeout=20_000)
+        expect(self.page.get_by_role("button", name="Create free account", exact=True)).to_be_visible(timeout=20_000)
+        self.page.get_by_role("tab", name="Email link", exact=True).click()
+        self.assertEqual(self.page.locator("#member-password").count(), 0)
 
     def test_watchlist_modal_is_escape_closeable(self):
         self.page.get_by_role("button", name="Watchlist (0)").click()
@@ -1657,7 +1708,7 @@ class PerfectPropertyNextUiE2E(unittest.TestCase):
             out = []
             for i in range(links.count()):
                 href = links.nth(i).get_attribute("href") or ""
-                listing_id = href.rsplit("/", 1)[-1]
+                listing_id = href.split("?", 1)[0].rsplit("/", 1)[-1]
                 detail = self.page.request.get(f"{BASE_URL}/api/listings/{listing_id}")
                 if not detail.ok:
                     continue
@@ -1665,8 +1716,12 @@ class PerfectPropertyNextUiE2E(unittest.TestCase):
                 out.append((row.get("state"), row.get("source")))
             return out
 
-        self.page.get_by_role("combobox", name="State filter").select_option(state)
-        self.page.wait_for_timeout(1_200)
+        with self.page.expect_response(
+            lambda r: "/api/listings" in r.url and f"state={state}" in r.url and r.ok,
+            timeout=15_000,
+        ):
+            self.page.get_by_role("combobox", name="State filter").select_option(state)
+        expect(self.page.get_by_test_id("listing-detail-link").first).to_be_visible(timeout=15_000)
         rows = rendered_states_and_sources()
         self.assertTrue(rows, f"filtering to {state} showed nothing")
         # The discriminating check. Counting cards cannot tell a working filter
@@ -1678,8 +1733,12 @@ class PerfectPropertyNextUiE2E(unittest.TestCase):
             f"the state filter to {state} left records from other states on screen: {off_state}",
         )
 
-        self.page.get_by_role("combobox", name="Source filter").select_option(source)
-        self.page.wait_for_timeout(1_200)
+        with self.page.expect_response(
+            lambda r: "/api/listings" in r.url and f"source={source}" in r.url and r.ok,
+            timeout=15_000,
+        ):
+            self.page.get_by_role("combobox", name="Source filter").select_option(source)
+        expect(self.page.get_by_test_id("listing-detail-link").first).to_be_visible(timeout=15_000)
         rows = rendered_states_and_sources()
         self.assertTrue(rows, f"filtering to {state}/{source} showed nothing")
         off = sorted({(s, src) for s, src in rows if s != state or src != source})
@@ -1695,6 +1754,7 @@ class PerfectPropertyNextUiE2E(unittest.TestCase):
         self.assertEqual(bid_values, sorted(known) + [None] * (len(bid_values) - len(known)))
 
     def test_source_observed_filter_excludes_demo_and_unverified_records(self):
+        self.enable_advanced_mode()
         self.wait_for_live_feed()
         self.page.get_by_role("button", name="Source-observed only").click()
         self.assertEqual(self.page.get_by_role("button", name="Source-observed only").get_attribute("aria-pressed"), "true")
@@ -1727,10 +1787,10 @@ class PerfectPropertyNextUiE2E(unittest.TestCase):
             """
             self.wait_for_live_feed()
     
-            trigger = self.page.get_by_role("button", name="Underwrite Deal").first
+            trigger = self.page.get_by_role("button", name=re.compile(r"^(?:Underwrite Deal|Estimate costs)$")).first
             trigger.focus()
             self.assertTrue(
-                self.page.evaluate("() => document.activeElement?.textContent?.includes('Underwrite Deal')"),
+                self.page.evaluate("() => /(?:Underwrite Deal|Estimate costs)/.test(document.activeElement?.textContent || '')"),
                 "the trigger must be focusable before the test means anything",
             )
     
@@ -1777,7 +1837,7 @@ class PerfectPropertyNextUiE2E(unittest.TestCase):
             self.page.get_by_role("dialog").first.wait_for(state="hidden")
             self.assertTrue(
                 self.page.evaluate(
-                    "() => document.activeElement?.textContent?.includes('Underwrite Deal') === true"
+                    "() => /(?:Underwrite Deal|Estimate costs)/.test(document.activeElement?.textContent || '')"
                 ),
                 "closing the drawer must return focus to the control that opened it",
             )
@@ -1806,7 +1866,7 @@ class PerfectPropertyNextUiE2E(unittest.TestCase):
 
     def test_property_drawer_is_an_accessible_escape_closeable_dialog(self):
         self.wait_for_live_feed()
-        self.page.get_by_role("button", name="Underwrite Deal").first.click()
+        self.page.get_by_role("button", name=re.compile(r"^(?:Underwrite Deal|Estimate costs)$")).first.click()
         dialog = self.page.get_by_role("dialog").first
         dialog.wait_for(state="visible")
         self.page.keyboard.press("Escape")
@@ -1855,11 +1915,14 @@ class PerfectPropertyNextUiE2E(unittest.TestCase):
 
     def test_docket_agent_runs_verification_in_property_drawer(self):
         self.wait_for_live_feed()
-        # Drive the card that actually carries a county. The control is disabled
-        # without one -- correctly -- so clicking the top-ranked card timed out
-        # on a 15s actionability timeout that read like a broken drawer.
-        index = self.rendered_card_index_where(self.has_county)
-        self.page.get_by_role("button", name="Underwrite Deal").nth(index).click()
+        # Drive a card that actually carries address, county, and state.
+        # Default PAGE_SIZE=12 may rank county-less records first, so narrow
+        # the feed to a known county-bearing listing first.
+        target = self.docket_agent_listing()
+        self.page.get_by_placeholder("Search address, county, court docket...").fill(target["address"])
+        card = self.page.locator(f'[data-listing-id="{target["id"]}"]').first
+        expect(card).to_be_visible(timeout=15_000)
+        card.get_by_role("button", name=re.compile(r"^(?:Underwrite Deal|Estimate costs)$")).click()
         dialog = self.page.get_by_role("dialog").first
         dialog.wait_for(state="visible")
         self.assertTrue(self.page.get_by_text("Court-record evidence check").is_visible())
@@ -2126,6 +2189,7 @@ class PerfectPropertyNextUiE2E(unittest.TestCase):
 
         self.page.route("**/api/property-image?**", media_response)
         self.page.reload(wait_until="domcontentloaded")
+        self.page.locator("#live-feed").scroll_into_view_if_needed()
         self.page.get_by_role("button", name="Deal Grid (1 records)", exact=True).wait_for(state="visible")
         aerial = self.page.get_by_test_id("listing-thumbnail-aerial")
         placeholder = self.page.get_by_test_id("listing-thumbnail-unavailable")
