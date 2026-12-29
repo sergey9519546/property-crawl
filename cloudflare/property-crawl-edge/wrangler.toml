@@ -9,7 +9,7 @@ API_ORIGIN = "https://property-crawl-api.vercel.app"
 CRONS_PAUSED = "0"
 EDGE_NATIVE_COLLECT = "1"
 EDGE_BACKUP_PG = "1"
-VERCEL_DAILY_MAX_CRONS = "16"
+VERCEL_DAILY_MAX_CRONS = "20"
 
 [[r2_buckets]]
 binding = "VAULT"
@@ -38,7 +38,7 @@ tag = "v1"
 new_sqlite_classes = ["OperationsAgent", "EmailNoticeAgent"]
 
 [triggers]
-# Ultra-lean budget-capped schedule (5 wakeups/day, 4 crons, 6 actions/day: 2x next-slice,
-# 1x prune, 1x repair-enrichment, 1x second-look + dispatch-digests), enforced by OperationsAgent's
-# hard daily/monthly CPU caps (4 min/day, 90 min/mo, max 6 cron runs/day).
-crons = ["0 0,12 * * *", "45 3 * * *", "15 4 * * *", "41 5 * * *"]
+# Ultra-lean budget-capped schedule (5 crons: 2x edge-collect + 4x next-slice,
+# 1x prune + backup-pg, 1x repair-enrichment, 1x second-look + dispatch-digests), enforced by OperationsAgent's
+# hard daily/monthly CPU caps (4 min/day, 90 min/mo).
+crons = ["0 0,12 * * *", "0 6,18 * * *", "45 3 * * *", "15 4 * * *", "41 5 * * *"]

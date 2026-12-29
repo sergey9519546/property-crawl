@@ -952,3 +952,67 @@ test('TreasuryForfeitureScraper does not copy site acreage into living sqft for 
   assert.equal(item.sqft, null);
   assert.equal(item.sourceFacts.siteAcres, 12.04);
 });
+
+test('next-slice does not let a 25h-ago multi-slice source with 28d-old active rows starve 13d-unattempted sources', async () => {
+  const { createScrapersHandler } = require('../../server/routes/scrapers');
+  createScrapersHandler._sliceLastRunAt?.clear();
+  process.env.SCRAPER_ADMIN_TOKEN = 'test-slice-token-attempt-starvation';
+  const now = Date.now();
+  const oneHourAgo = new Date(now - 3600_000).toISOString();
+  const twentyFiveHoursAgo = new Date(now - 25 * 3600_000).toISOString();
+  const thirteenDaysAgo = new Date(now - 13 * 24 * 3600_000).toISOString();
+  const twentyEightDaysAgo = new Date(now - 28 * 24 * 3600_000).toISOString();
+  let ranWith = null;
+  const mockDb = {
+    isPg: true,
+    pool: {
+      async query(sql) {
+        if (sql.includes('discovery_checkpoints')) return { rows: [] };
+        if (sql.includes('GROUP BY source_key')) {
+          return {
+            rows: [
+              { source_key: 'servicelink', latest_at: oneHourAgo, oldest_active_at: oneHourAgo },
+              { source_key: 'hud', latest_at: oneHourAgo, oldest_active_at: oneHourAgo },
+              { source_key: 'sheriff', latest_at: twentyFiveHoursAgo, oldest_active_at: twentyEightDaysAgo },
+              { source_key: 'civilview', latest_at: twentyFiveHoursAgo, oldest_active_at: twentyEightDaysAgo },
+              { source_key: 'gsa', latest_at: thirteenDaysAgo, oldest_active_at: thirteenDaysAgo },
+              { source_key: 'usda', latest_at: thirteenDaysAgo, oldest_active_at: thirteenDaysAgo },
+              { source_key: 'treasury', latest_at: thirteenDaysAgo, oldest_active_at: thirteenDaysAgo },
+              { source_key: 'irs', latest_at: oneHourAgo, oldest_active_at: oneHourAgo },
+              { source_key: 'detroit-dlba', latest_at: oneHourAgo, oldest_active_at: oneHourAgo },
+              { source_key: 'cuyahoga-landbank', latest_at: oneHourAgo, oldest_active_at: oneHourAgo },
+              { source_key: 'mecklenburg-tax', latest_at: oneHourAgo, oldest_active_at: oneHourAgo },
+            ],
+          };
+        }
+        if (sql.includes('FROM source_observation_runs')) {
+          return {
+            rows: [
+              { source_key: 'trustee', last_run_at: oneHourAgo, last_success_at: oneHourAgo, accepted_count: 0, error: null },
+              { source_key: 'sheriff', last_run_at: twentyFiveHoursAgo, last_success_at: twentyFiveHoursAgo, accepted_count: 41, error: null },
+              { source_key: 'civilview', last_run_at: twentyFiveHoursAgo, last_success_at: twentyFiveHoursAgo, accepted_count: 15, error: null },
+              { source_key: 'gsa', last_run_at: thirteenDaysAgo, last_success_at: thirteenDaysAgo, accepted_count: 37, error: null },
+              { source_key: 'usda', last_run_at: thirteenDaysAgo, last_success_at: thirteenDaysAgo, accepted_count: 15, error: null },
+              { source_key: 'treasury', last_run_at: thirteenDaysAgo, last_success_at: thirteenDaysAgo, accepted_count: 6, error: null },
+            ],
+          };
+        }
+        if (sql.includes('FROM durable_kv_cache')) return { rows: [] };
+        return { rows: [] };
+      },
+    },
+  };
+  const handler = createScrapersHandler({
+    database: mockDb,
+    scheduler: { database: mockDb, async runAll(opts) { ranWith = opts; return { totalIngested: 0 }; } },
+  });
+  const res = { statusCode: 200, body: null, status(c) { this.statusCode = c; return this; }, json(b) { this.body = b; return this; } };
+  try {
+    await handler({ method: 'POST', url: '/api/scrapers/run', headers: { authorization: 'Bearer test-slice-token-attempt-starvation' }, body: { action: 'next-slice' } }, res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.body.source, 'treasury');
+    assert.equal(ranWith.slice, true);
+  } finally {
+    delete process.env.SCRAPER_ADMIN_TOKEN;
+  }
+});

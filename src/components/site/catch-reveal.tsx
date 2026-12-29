@@ -178,8 +178,8 @@ export function CatchReveal() {
                 {showingPhoto
                   ? cr.whatPostsBadge
                   : showingAerial
-                  ? `${cr.whatPostsBadge} · Aerial parcel view`
-                  : `${getPropertyPlaceholder(listing?.propType, { address: listing?.address, source: listing?.source }).typeLabel} · Placeholder${aerialError ? " (aerial unavailable)" : ""}`}
+                  ? `${cr.whatPostsBadge} · ${cr.aerialParcelBadge}`
+                  : `${getPropertyPlaceholder(listing?.propType, { address: listing?.address, source: listing?.source }).typeLabel} · ${cr.placeholderBadge}${aerialError ? ` ${cr.aerialUnavailableSuffix}` : ""}`}
               </span>
               {!showingPhoto && !showAerial && !aerialError && listing?.id ? (
                 <button
@@ -187,7 +187,7 @@ export function CatchReveal() {
                   onClick={() => setShowAerial(true)}
                   className="absolute bottom-3 right-3 rounded-control border border-line-strong bg-card/95 px-3 py-1.5 text-xs font-semibold text-ink shadow-sm hover:bg-card"
                 >
-                  Aerial view
+                  {cr.aerialViewBtn}
                 </button>
               ) : null}
             </div>
@@ -222,7 +222,7 @@ export function CatchReveal() {
                 </>
               ) : status === "empty" ? (
                 <p className="text-body text-ink-2">
-                  No active public-sale listings are currently loaded.{" "}
+                  {cr.emptyListings}{" "}
                   <Link href="/listings" prefetch={false} className="font-semibold text-ink underline underline-offset-4">{cr.searchInstead}</Link>.
                 </p>
               ) : (
@@ -274,7 +274,7 @@ export function CatchReveal() {
 
                 {blockerSignals.length > 0 ? (
                   <div className="space-y-2">
-                    <p className="font-mono text-label uppercase tracking-wider text-blocker">Title &amp; Legal Blockers</p>
+                    <p className="text-label font-semibold uppercase tracking-wider text-blocker">{messages.detailUi.tierBlockers}</p>
                     <ul className="space-y-2">
                       {blockerSignals.map((sig) => (
                         <li key={`${sig.category}-${sig.shortLabel}`} className="rounded-r-control border-l-2 border-blocker-rule bg-blocker-wash/60 px-3 py-2 text-meta text-blocker">
@@ -287,7 +287,7 @@ export function CatchReveal() {
 
                 {conditionSignals.length > 0 ? (
                   <div className="space-y-2">
-                    <p className="font-mono text-label uppercase tracking-wider text-condition">Sale Conditions</p>
+                    <p className="text-label font-semibold uppercase tracking-wider text-condition">{messages.detailUi.tierConditions}</p>
                     <ul className="space-y-2">
                       {conditionSignals.map((sig) => {
                         const mitigation = getMitigationHeuristic(sig.detail, cr.mitigations);
@@ -304,7 +304,7 @@ export function CatchReveal() {
 
                 {diligenceSignals.length > 0 ? (
                   <div className="space-y-2">
-                    <p className="text-label font-semibold uppercase tracking-wider text-ink-3">Open Diligence</p>
+                    <p className="text-label font-semibold uppercase tracking-wider text-ink-3">{messages.detailUi.tierDiligence}</p>
                     <ul className="space-y-1.5">
                       {diligenceSignals.map((sig) => (
                         <li key={`${sig.category}-${sig.shortLabel}`} className="rounded-r-control border-l-2 border-line-strong bg-card px-3 py-1.5 text-meta text-ink-2">

@@ -31,7 +31,6 @@ const HUD_QUERY_URL =
   'https://egis.hud.gov/arcgis/rest/services/cpdmaps/HudSfReo/MapServer/1/query';
 const HUD_FALLBACK_QUERY_URL =
   'https://services.arcgis.com/VTyQ9soqVukalItT/arcgis/rest/services/SF_REO/FeatureServer/0/query';
-const DEFAULT_HUD_STATES = Object.freeze(['OH', 'NJ']);
 
 const SERVICELINK_LISTINGS_URL =
   'https://www.servicelinkauction.com/api/listingsvc/v1/Listings';
@@ -93,7 +92,7 @@ function resolveHudStates(statesOpt, env) {
     const list = rawEnv.split(',').map((s) => cleanText(s, 2).toUpperCase()).filter((s) => /^[A-Z]{2}$/.test(s));
     if (list.length > 0) return list;
   }
-  return [...DEFAULT_HUD_STATES];
+  return null;
 }
 
 export async function collectDetroitDlba({ maxRecords = 200, offset = 0, fetchImpl = fetch } = {}) {
@@ -313,7 +312,9 @@ export async function collectHud({ maxRecords = 200, offset = 0, states = null, 
   const target = Math.max(1, Math.min(500, Math.floor(Number(maxRecords) || 200)));
   const pageSize = Math.min(100, target);
   const hudStates = resolveHudStates(states, env);
-  const stateFilterSql = `CASE_STEP_NUMBER = 6 AND STATE_CODE IN (${hudStates.map((s) => `'${s}'`).join(',')})`;
+  const stateFilterSql = hudStates
+    ? `CASE_STEP_NUMBER = 6 AND STATE_CODE IN (${hudStates.map((s) => `'${s}'`).join(',')})`
+    : 'CASE_STEP_NUMBER = 6';
   const listings = [];
   const seen = new Set();
   let curOffset = Math.max(0, Math.floor(Number(offset) || 0));
@@ -366,7 +367,7 @@ export async function collectHud({ maxRecords = 200, offset = 0, states = null, 
       const caseNum = cleanText(p.CASE_NUM, 40);
       if (!/^\d{3}-\d{6}$/.test(caseNum)) continue;
       const state = cleanText(p.STATE_CODE, 2).toUpperCase();
-      if (!/^[A-Z]{2}$/.test(state) || !hudStates.includes(state)) continue;
+      if (!/^[A-Z]{2}$/.test(state) || (hudStates && !hudStates.includes(state))) continue;
       const city = cleanText(p.CITY, 120) || null;
       const rawZip = p.DISPLAY_ZIP_CODE == null ? '' : String(p.DISPLAY_ZIP_CODE).trim().replace(/\D/g, '').slice(0, 5);
       const zip = rawZip ? rawZip.padStart(5, '0') : null;

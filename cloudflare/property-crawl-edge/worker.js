@@ -816,7 +816,7 @@ export default {
     const cron = controller?.cron;
     const shouldEdgeCollect = String(env?.EDGE_NATIVE_COLLECT || '').trim() === '1' && cron === '0 0,12 * * *';
     // Only the cron expressions actually declared in wrangler.toml are mapped
-    // (0 0,12 * * * -> next-slice, 45 3 * * * -> prune, 15 4 * * * -> repair-enrichment, 41 5 * * * -> second-look + dispatch-digests).
+    // (0 0,12 * * * -> edge-collect + next-slice, 0 6,18 * * * -> next-slice, 45 3 * * * -> prune, 15 4 * * * -> repair-enrichment, 41 5 * * * -> second-look + dispatch-digests).
     // Any other fire falls through to the default next-slice slice.
     const actions = cron === '45 3 * * *'
       ? (String(env?.EDGE_BACKUP_PG || '').trim() === '1' ? ['prune', 'backup-pg'] : ['prune'])
@@ -825,7 +825,7 @@ export default {
     const task = (async () => {
       if (shouldEdgeCollect) {
         try {
-          const edgeRes = await runEdgeCollection({ source: 'all', env, maxRecords: 200 });
+          const edgeRes = await runEdgeCollection({ source: 'all', env, maxRecords: 250 });
           console.log(JSON.stringify({ event: 'edge_native_collect_cron', cron, ok: edgeRes.ok, collected: edgeRes.collected, ingested: edgeRes.ingested }));
           if (!edgeRes?.ok) {
             await notifyOperatorFailure(env, 'edge-collect', { error: edgeRes?.error || 'all edge collectors failed', perSource: edgeRes?.perSource });

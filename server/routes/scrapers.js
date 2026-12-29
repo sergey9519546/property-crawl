@@ -997,6 +997,11 @@ function createScrapersHandler(dependencies = {}) {
               if (last <= 0) return Number.POSITIVE_INFINITY;
               return (nowMs - last) / (cadenceHours(key) * 3_600_000);
             };
+            const attemptStalenessRatio = (key) => {
+              const last = activityMs(key);
+              if (last <= 0) return Number.POSITIVE_INFINITY;
+              return (nowMs - last) / (cadenceHours(key) * 3_600_000);
+            };
             const pickMostOverdue = () => {
               const hasActiveWithRows = Array.from(latestBySource.keys()).some((k) => {
                 const ageMs = nowMs - activityMs(k);
@@ -1008,11 +1013,13 @@ function createScrapersHandler(dependencies = {}) {
               const poolKeys = eligible.length > 0 ? eligible : SLICE_PRIORITY;
               const staleAttemptPool = poolKeys.filter((k) => activityMs(k) === 0 || (nowMs - activityMs(k)) >= 24 * 3_600_000);
               const selectionPool = staleAttemptPool.length > 0 ? staleAttemptPool : poolKeys;
+              const rankRatio = staleAttemptPool.length > 0 ? attemptStalenessRatio : stalenessRatio;
+              const rankTime = staleAttemptPool.length > 0 ? activityMs : effectiveFreshnessMs;
               return selectionPool.reduce((best, key) => {
-                const bestRatio = stalenessRatio(best);
-                const keyRatio = stalenessRatio(key);
+                const bestRatio = rankRatio(best);
+                const keyRatio = rankRatio(key);
                 if (keyRatio !== bestRatio) return keyRatio > bestRatio ? key : best;
-                return effectiveFreshnessMs(key) < effectiveFreshnessMs(best) ? key : best;
+                return rankTime(key) < rankTime(best) ? key : best;
               }, selectionPool[0]);
             };
             const resumed = SLICE_PRIORITY.find((key) => activeCheckpoints.has(key) && !isRecentZeroYieldTrustee(key));

@@ -766,10 +766,10 @@ export default async function ListingPage({ params, searchParams }: Props) {
             <div className="mt-3 space-y-3">
               {blockerSignals.length > 0 ? (
                 <div className="space-y-1.5">
-                  <p className="font-mono text-label uppercase tracking-wider text-blocker">Title &amp; Legal Blockers</p>
+                  <p className="text-label font-semibold uppercase tracking-wider text-blocker">{dUi.tierBlockers}</p>
                   <ul className="space-y-1.5">
                     {blockerSignals.map((sig) => (
-                      <li key={`${sig.category}-${sig.shortLabel}`} className="border-l-2 border-blocker-rule bg-blocker-wash/60 px-3 py-2 text-sm text-blocker">
+                      <li key={`${sig.category}-${sig.shortLabel}`} className="rounded-r-control border-l-2 border-blocker-rule bg-blocker-wash/60 px-3 py-2 text-sm text-blocker">
                         <span className="font-semibold">{sig.shortLabel}: </span>{sig.detail}
                       </li>
                     ))}
@@ -778,10 +778,10 @@ export default async function ListingPage({ params, searchParams }: Props) {
               ) : null}
               {conditionSignals.length > 0 ? (
                 <div className="space-y-1.5">
-                  <p className="font-mono text-label uppercase tracking-wider text-condition">Sale Conditions</p>
+                  <p className="text-label font-semibold uppercase tracking-wider text-condition">{dUi.tierConditions}</p>
                   <ul className="space-y-1.5">
                     {conditionSignals.map((sig) => (
-                      <li key={`${sig.category}-${sig.shortLabel}`} className="border-l-2 border-condition-rule bg-condition-wash/50 px-3 py-2 text-sm text-ink-2">
+                      <li key={`${sig.category}-${sig.shortLabel}`} className="rounded-r-control border-l-2 border-condition-rule bg-condition-wash/50 px-3 py-2 text-sm text-ink-2">
                         {sig.detail}
                       </li>
                     ))}
@@ -790,10 +790,10 @@ export default async function ListingPage({ params, searchParams }: Props) {
               ) : null}
               {diligenceSignals.length > 0 ? (
                 <div className="space-y-1.5">
-                  <p className="font-mono text-label uppercase tracking-wider text-ink-3">Open Diligence</p>
+                  <p className="text-label font-semibold uppercase tracking-wider text-ink-3">{dUi.tierDiligence}</p>
                   <ul className="space-y-1.5">
                     {diligenceSignals.map((sig) => (
-                      <li key={`${sig.category}-${sig.shortLabel}`} className="border-l-2 border-line-strong bg-surface/60 px-3 py-1.5 text-sm text-ink-2">
+                      <li key={`${sig.category}-${sig.shortLabel}`} className="rounded-r-control border-l-2 border-line-strong bg-surface/60 px-3 py-1.5 text-sm text-ink-2">
                         {sig.detail}
                       </li>
                     ))}

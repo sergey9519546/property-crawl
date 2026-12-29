@@ -244,7 +244,7 @@ test('Cloudflare edge worker scheduled() maps cron expressions to actions, abort
     assert.ok(cronsLine, 'wrangler.toml must declare crons');
     const parsedCrons = JSON.parse(cronsLine.replace(/^crons\s*=\s*/, ''));
     assert.ok(parsedCrons.length <= 5, `Expected <= 5 Workers Free crons, found ${parsedCrons.length}`);
-    assert.deepEqual(parsedCrons, ['0 0,12 * * *', '45 3 * * *', '15 4 * * *', '41 5 * * *']);
+    assert.deepEqual(parsedCrons, ['0 0,12 * * *', '0 6,18 * * *', '45 3 * * *', '15 4 * * *', '41 5 * * *']);
     assert.match(wranglerToml, /CRONS_PAUSED = "0"/);
 
     const ctxDailyEnrich = createCtx();
@@ -1139,6 +1139,21 @@ test('scheduled() with EDGE_NATIVE_COLLECT=1 runs edge collectors AND still disp
     await worker.scheduled({ cron: '0 0,12 * * *' }, env, ctx);
     await ctx.flush();
     assert.deepEqual(dispatched, ['next-slice']);
+
+    // 0 6,18 * * * dispatches next-slice without invoking edge collectors
+    let edgeCalledOnOffPeak = false;
+    globalThis.fetch = async (input) => {
+      const urlStr = typeof input === 'string' ? input : input.url;
+      if (urlStr.includes('arcgis.com') || urlStr.includes('meckags.') || urlStr.includes('egis.hud.gov') || urlStr.includes('servicelinkauction.com')) {
+        edgeCalledOnOffPeak = true;
+      }
+      return Response.json({ ok: true });
+    };
+    const ctxOffPeak = createCtx();
+    await worker.scheduled({ cron: '0 6,18 * * *' }, env, ctxOffPeak);
+    await ctxOffPeak.flush();
+    assert.equal(edgeCalledOnOffPeak, false);
+    assert.deepEqual(dispatched, ['next-slice', 'next-slice']);
   } finally {
     globalThis.fetch = prevFetch;
   }
@@ -1166,21 +1181,39 @@ test('edge collectors respect OPS_AGENT budget gate, do not advance KV cursor on
   assert.equal(meckOut.listings[0].auctionProgram, 'Tax Foreclosure (K&L)');
   assert.equal(meckOut.listings[0].provenance.sourceFacts.documents[0].url, 'https://meck.gov/doc%201.pdf');
 
-  // HUD OH/NJ scope + outSR=4326
+  // HUD nationwide default scope (no STATE_CODE restriction) + explicit states override + outSR=4326
   let hudUrl = '';
   const hudOut = await collectHud({
     maxRecords: 5,
     fetchImpl: async (u) => {
       hudUrl = u;
       return Response.json({
-        features: [{ attributes: { OBJECTID: 9, CASE_STEP_NUMBER: 6, CASE_NUM: '381-123456', ADDRESS: '55 Main St', CITY: 'Newark', STATE_CODE: 'NJ', DISPLAY_ZIP_CODE: '7102', MAP_LATITUDE: 40.73, MAP_LONGITUDE: -74.17 } }],
+        features: [
+          { attributes: { OBJECTID: 9, CASE_STEP_NUMBER: 6, CASE_NUM: '381-123456', ADDRESS: '55 Main St', CITY: 'Newark', STATE_CODE: 'NJ', DISPLAY_ZIP_CODE: '7102', MAP_LATITUDE: 40.73, MAP_LONGITUDE: -74.17 } },
+          { attributes: { OBJECTID: 10, CASE_STEP_NUMBER: 6, CASE_NUM: '495-123456', ADDRESS: '101 Alamo Plaza', CITY: 'San Antonio', STATE_CODE: 'TX', DISPLAY_ZIP_CODE: '78205', MAP_LATITUDE: 29.42, MAP_LONGITUDE: -98.49 } },
+        ],
       });
     },
   });
   assert.match(hudUrl, /outSR=4326/);
-  assert.match(hudUrl, /STATE_CODE\+IN\+%28%27OH%27%2C%27NJ%27%29|STATE_CODE%20IN/);
-  assert.equal(hudOut.listings.length, 1);
+  assert.doesNotMatch(hudUrl, /STATE_CODE/);
+  assert.equal(hudOut.listings.length, 2);
   assert.equal(hudOut.listings[0].zip, '07102');
+  assert.equal(hudOut.listings[1].state, 'TX');
+
+  let hudScopedUrl = '';
+  const hudScopedOut = await collectHud({
+    maxRecords: 5,
+    states: ['OH', 'NJ'],
+    fetchImpl: async (u) => {
+      hudScopedUrl = u;
+      return Response.json({
+        features: [{ attributes: { OBJECTID: 9, CASE_STEP_NUMBER: 6, CASE_NUM: '381-123456', ADDRESS: '55 Main St', CITY: 'Newark', STATE_CODE: 'NJ', DISPLAY_ZIP_CODE: '7102', MAP_LATITUDE: 40.73, MAP_LONGITUDE: -74.17 } }],
+      });
+    },
+  });
+  assert.match(hudScopedUrl, /STATE_CODE\+IN\+%28%27OH%27%2C%27NJ%27%29|STATE_CODE%20IN/);
+  assert.equal(hudScopedOut.listings.length, 1);
 
   // HUD failover to services.arcgis.com when egis.hud.gov returns HTTP 526
   const hudFailoverUrls = [];

@@ -126,3 +126,13 @@ test('Portfolio hides zero-valued KPI cards until saved positions exist', () => 
   assert.match(src, /pipelineEmptyHeading/);
   assert.match(src, /watchlistEmptyHeading/);
 });
+
+test('Underwriting 3-tier rails use localized headings and consistent non-mono typography', () => {
+  for (const rel of ['src/components/site/catch-reveal.tsx', 'src/app/listings/[id]/page.tsx']) {
+    const src = read(rel);
+    assert.match(src, /tierBlockers/);
+    assert.match(src, /tierConditions/);
+    assert.match(src, /tierDiligence/);
+    assert.doesNotMatch(src, /Title &amp; Legal Blockers|Sale Conditions|Open Diligence/);
+  }
+});
