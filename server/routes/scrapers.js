@@ -1060,11 +1060,11 @@ function createScrapersHandler(dependencies = {}) {
           }
           const isServerlessRuntime = Boolean(env?.VERCEL || env?.AWS_LAMBDA_FUNCTION_NAME || env?.SERVERLESS);
           const defaultSliceTimeoutMs = isServerlessRuntime
-            ? Math.min(Number(env?.SCRAPER_TIMEOUT_MS) || 8_000, 8_000)
+            ? Math.min(Number(env?.SCRAPER_TIMEOUT_MS) || 18_000, 18_000)
             : 25_000;
           const sliceTimeoutRaw = Number(body.timeoutMs ?? url.searchParams.get('timeoutMs'));
           const scraperTimeoutMs = Number.isFinite(sliceTimeoutRaw) && sliceTimeoutRaw > 0
-            ? Math.min(Math.floor(sliceTimeoutRaw), isServerlessRuntime ? 12_000 : 120_000)
+            ? Math.min(Math.floor(sliceTimeoutRaw), isServerlessRuntime ? 22_000 : 120_000)
             : defaultSliceTimeoutMs;
           const result = await activeScheduler.runAll({
             sourceIds: [chosenSource],

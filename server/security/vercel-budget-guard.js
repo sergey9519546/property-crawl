@@ -6,8 +6,8 @@ const { resolveOperatorToken } = require('./operator-token');
 const LEDGER_NAMESPACE = 'vercel_budget_ledger';
 const DEFAULT_DAILY_CPU_MS = 240_000;
 const DEFAULT_MONTHLY_CPU_MS = 5_400_000;
-const DEFAULT_DAILY_INVOCATIONS = 3_000;
-const DEFAULT_MONTHLY_INVOCATIONS = 90_000;
+const DEFAULT_DAILY_INVOCATIONS = 15_000;
+const DEFAULT_MONTHLY_INVOCATIONS = 150_000;
 const CACHE_TTL_MS = 15_000;
 const FLUSH_INTERVAL_MS = 10_000;
 const FLUSH_BATCH_REQUESTS = 10;
@@ -119,7 +119,7 @@ function createVercelBudgetGuard({
   function hasPgPool() {
     const dbEnabled = typeof useDb === 'boolean'
       ? useDb
-      : String(env?.VERCEL_BUDGET_GUARD_DB || '').trim() === '1';
+      : String(env?.VERCEL_BUDGET_GUARD_DB || '').trim() !== '0';
     return Boolean(dbEnabled && db && db.isPg && db.pool && typeof db.pool.query === 'function');
   }
 

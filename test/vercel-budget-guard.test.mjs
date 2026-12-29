@@ -321,6 +321,22 @@ test('Layer 2 (Origin Self-Defense): measures CPU, persists to Postgres ledger, 
     body: { dailyCpuBudgetMs: 500 },
   }, resRaise);
   assert.equal(resRaise.statusCode, 200);
+  const raiseBody = JSON.parse(resRaise.body || '{}');
+  assert.equal(raiseBody.limits?.source, 'postgres');
+  assert.equal(ledger.has('limits'), true);
+
+  // Cold-start instance without VERCEL_BUDGET_GUARD_DB explicitly set must read persisted Postgres limits
+  const coldGuard = createVercelBudgetGuard({
+    db: fakeDb,
+    env: { VERCEL: '1', VERCEL_BUDGET_GUARD_ENABLED: '1', SCRAPER_ADMIN_TOKEN: 'origin-secret' },
+  });
+  const coldStatus = await coldGuard.getStatus(true);
+  assert.equal(coldStatus.limits.source, 'postgres');
+  assert.equal(coldStatus.limits.dailyCpuBudgetMs, 500);
+  const defaultGuard = createVercelBudgetGuard({ env: { VERCEL: '1', VERCEL_BUDGET_GUARD_ENABLED: '1' } });
+  const defaultStatus = await defaultGuard.getStatus(true);
+  assert.equal(defaultStatus.limits.dailyInvocationLimit, 15_000);
+  assert.equal(defaultStatus.limits.monthlyInvocationLimit, 150_000);
 
   const res3 = makeMockRes();
   await handler({ url: '/api/listings', method: 'GET', headers: {} }, res3);
@@ -455,7 +471,7 @@ test('OperationsAgent resetTodayUsage clears daily counter and subtracts it from
   assert.deepEqual(watchdog.buildLimitsPatch(['--reset-today']), { resetTodayUsage: true });
 });
 
-test('server/routes/scrapers caps next-slice default scraperTimeoutMs to 8000 on Vercel and keeps 25000 off Vercel', async () => {
+test('server/routes/scrapers caps next-slice default scraperTimeoutMs to 18000 on Vercel and keeps 25000 off Vercel', async () => {
   const { createScrapersHandler } = require('../server/routes/scrapers');
   const runNextSlice = async (envOverrides) => {
     let capturedOpts = null;
@@ -489,7 +505,7 @@ test('server/routes/scrapers caps next-slice default scraperTimeoutMs to 8000 on
   };
 
   const vercelOpts = await runNextSlice({ VERCEL: '1' });
-  assert.equal(vercelOpts?.scraperTimeoutMs, 8_000);
+  assert.equal(vercelOpts?.scraperTimeoutMs, 18_000);
   assert.ok(Number.isFinite(vercelOpts?.sliceDeadlineAt) && vercelOpts.sliceDeadlineAt > Date.now());
   const localOpts = await runNextSlice({});
   assert.equal(localOpts?.scraperTimeoutMs, 25_000);

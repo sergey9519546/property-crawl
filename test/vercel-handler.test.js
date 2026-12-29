@@ -308,6 +308,28 @@ test('proxyPropertyApi sets x-pp-client-ip from x-real-ip or first x-forwarded-f
   assert.equal(seenHeaders[2].get('x-pp-client-ip'), null);
 });
 
+test('proxyPropertyApi gives /api/health a 60s revalidate TTL instead of 1800s while keeping /api/listings at 1800s', async () => {
+  const { proxyPropertyApi } = await import('../src/lib/property-api.ts');
+  const seenOptions = [];
+  const fetchImpl = async (_url, options) => {
+    seenOptions.push(options);
+    return Response.json({ status: 'ok' });
+  };
+
+  const healthRes = await proxyPropertyApi(
+    new Request('https://app.example/api/health'),
+    { apiUrl: 'http://127.0.0.1:3000', fetchImpl },
+  );
+  assert.deepEqual(seenOptions[0].next, { revalidate: 60 });
+  assert.equal(healthRes.headers.get('cache-control'), 'public, max-age=30, s-maxage=60, stale-while-revalidate=120');
+
+  await proxyPropertyApi(
+    new Request('https://app.example/api/listings'),
+    { apiUrl: 'http://127.0.0.1:3000', fetchImpl },
+  );
+  assert.deepEqual(seenOptions[1].next, { revalidate: 1800 });
+});
+
 test('IngestionScheduler.runAll clears a stale isRunning lock but still skips an active fresh lock', async () => {
   const { IngestionScheduler } = require('../server/scrapers/scheduler');
   const stubDb = { createListing: async () => null };

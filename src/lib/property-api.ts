@@ -140,6 +140,7 @@ export async function proxyPropertyApi(request: Request, dependencies: {
     const reqCacheControl = (request.headers.get("cache-control") || "").toLowerCase();
     const bypassesCache = /\bno-(?:store|cache)\b/.test(reqCacheControl)
       || (url.pathname === "/api/listings" && url.searchParams.has("ids"));
+    const isHealthCheckGet = request.method === "GET" && !bypassesCache && url.pathname === "/api/health";
     const isPublicCacheableGet = request.method === "GET"
       && !bypassesCache
       && !dependencies.operatorToken
@@ -151,7 +152,7 @@ export async function proxyPropertyApi(request: Request, dependencies: {
         || (url.pathname === "/api/property-image" && ["aerial", "composite"].includes(url.searchParams.get("mode")?.toLowerCase() || "")));
     const upstream = await (dependencies.fetchImpl || fetch)(`${base.replace(/\/$/, "")}${url.pathname}${url.search}`, {
       method: request.method, headers, body: body as BodyInit | undefined,
-      ...(isPublicCacheableGet ? { next: { revalidate: 1800 } } : { cache: "no-store" }),
+      ...(isHealthCheckGet ? { next: { revalidate: 60 } } : isPublicCacheableGet ? { next: { revalidate: 1800 } } : { cache: "no-store" }),
       redirect: "error", signal: AbortSignal.timeout(timeoutMs),
     });
     const responseHeaders = new Headers({ "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
@@ -159,7 +160,9 @@ export async function proxyPropertyApi(request: Request, dependencies: {
       const value = upstream.headers.get(name);
       if (value) responseHeaders.set(name, value);
     }
-    if (isPublicCacheableGet && upstream.status === 200) {
+    if (isHealthCheckGet && upstream.status === 200) {
+      responseHeaders.set("Cache-Control", "public, max-age=30, s-maxage=60, stale-while-revalidate=120");
+    } else if (isPublicCacheableGet && upstream.status === 200) {
       responseHeaders.set(
         "Cache-Control",
         upstream.headers.get("cache-control") || "public, max-age=300, s-maxage=3600, stale-while-revalidate=43200"

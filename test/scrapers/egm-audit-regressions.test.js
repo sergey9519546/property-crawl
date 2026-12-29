@@ -109,11 +109,16 @@ test('next-slice ignores idle "0" wrap cursors so stale Tier A/B sources do not 
   });
   const res = { statusCode: 200, body: null, status(c) { this.statusCode = c; return this; }, json(b) { this.body = b; return this; } };
   try {
+    process.env.VERCEL = '1';
+    process.env.SCRAPER_TIMEOUT_MS = '20000';
     await handler({ method: 'POST', url: '/api/scrapers/run', headers: { authorization: 'Bearer test-slice-token-2' }, body: { action: 'next-slice' } }, res);
     assert.equal(res.statusCode, 200);
     assert.notEqual(res.body.reason, 'resuming');
     assert.equal(ranWith.slice, true);
+    assert.ok(ranWith.scraperTimeoutMs >= 15_000 && ranWith.scraperTimeoutMs <= 22_000, `expected 15000..22000ms, got ${ranWith.scraperTimeoutMs}`);
   } finally {
+    delete process.env.VERCEL;
+    delete process.env.SCRAPER_TIMEOUT_MS;
     delete process.env.SCRAPER_ADMIN_TOKEN;
   }
 });
