@@ -146,7 +146,7 @@ To move **all** PerfectProperty surfaces off Vercel permanently onto your existi
    npx wrangler login
    ```
 3. **Upload Runtime Secrets (never commit live values)**:
-   - Push `DATABASE_URL`, `EDGE_SHARED_SECRET`, `SCRAPER_ADMIN_TOKEN`, `WORKSPACE_SESSION_SECRET`, `R2_BUCKET`, `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` (plus optional `RESEND_*`, `STRIPE_*`, `GOOGLE_MAPS_API_KEY`, `COURTLISTENER_API_KEY`, `SENTRY_DSN`) via `npx wrangler secret put <KEY>` or `npx wrangler secret bulk <local-json-file>`.
+   - Push `DATABASE_URL`, `EDGE_SHARED_SECRET`, `SCRAPER_ADMIN_TOKEN`, `WORKSPACE_SESSION_SECRET`, `R2_BUCKET`, `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `EDGE_ERROR_SINK_URL` (plus optional `RESEND_*`, `STRIPE_*`, `GOOGLE_MAPS_API_KEY`, `MAPILLARY_ACCESS_TOKEN`, `AI_GATEWAY_*`, `COURTLISTENER_API_KEY`, `SENTRY_DSN`) via `npx wrangler secret put <KEY>` or `npx wrangler secret bulk <local-json-file>`.
    - Leave `PROPERTY_API_URL` unset — `cloudflare/property-crawl-app/src/container-config.js` intentionally omits it so `scripts/start-production.js` binds the internal API at `127.0.0.1:3002`.
 4. **Build, Deploy & Smoke-Test**:
    ```bash

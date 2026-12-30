@@ -687,23 +687,45 @@ export default {
 
           const normalizedKvKey = env.EDGE_CACHE && !isPublicAerialImage ? buildKvCacheKey(url) : null;
           const kvKey = normalizedKvKey;
+          let staleKvFallback = null;
           if (kvKey && typeof env.EDGE_CACHE.get === 'function') {
             try {
               const kvHit = await env.EDGE_CACHE.get(kvKey, { type: 'json' });
               if (kvHit && typeof kvHit.body === 'string') {
-                const kvHeaders = new Headers({
-                  'Content-Type': kvHit.contentType || 'application/json; charset=utf-8',
-                  'Cache-Control': getEdgeCacheControl(url.pathname, false),
-                  'X-Content-Type-Options': 'nosniff',
-                  'X-Edge-Cache': 'KV-HIT',
-                });
-                return new Response(request.method === 'HEAD' ? null : kvHit.body, {
-                  status: kvHit.status || 200,
-                  headers: kvHeaders,
-                });
+                const isExpiredSoft = Number.isFinite(Number(kvHit.cachedAt))
+                  && Number.isFinite(Number(kvHit.staleAfterMs))
+                  && (Date.now() >= Number(kvHit.cachedAt) + Number(kvHit.staleAfterMs));
+                if (!isExpiredSoft) {
+                  const kvHeaders = new Headers({
+                    'Content-Type': kvHit.contentType || 'application/json; charset=utf-8',
+                    'Cache-Control': getEdgeCacheControl(url.pathname, false),
+                    'X-Content-Type-Options': 'nosniff',
+                    'X-Edge-Cache': 'KV-HIT',
+                  });
+                  return new Response(request.method === 'HEAD' ? null : kvHit.body, {
+                    status: kvHit.status || 200,
+                    headers: kvHeaders,
+                  });
+                }
+                staleKvFallback = kvHit;
               }
             } catch {}
           }
+
+          const buildStaleKvResponse = () => {
+            if (!staleKvFallback) return null;
+            const staleHeaders = new Headers({
+              'Content-Type': staleKvFallback.contentType || 'application/json; charset=utf-8',
+              'Cache-Control': 'public, max-age=60, stale-while-revalidate=3600',
+              'X-Content-Type-Options': 'nosniff',
+              'X-Edge-Cache': 'STALE-KV-HIT',
+              Warning: '110 - "Response is Stale"',
+            });
+            return new Response(request.method === 'HEAD' ? null : staleKvFallback.body, {
+              status: staleKvFallback.status || 200,
+              headers: staleHeaders,
+            });
+          };
 
           const upstreamResult = await fetchUpstreamWithBudget(
             env,
@@ -717,10 +739,14 @@ export default {
             request.method
           );
           if (!upstreamResult.ok) {
-            return upstreamResult.response;
+            return buildStaleKvResponse() || upstreamResult.response;
           }
 
           const upstreamRes = upstreamResult.response;
+          if (staleKvFallback && (upstreamRes.status === 402 || upstreamRes.status >= 500)) {
+            if (upstreamRes.body) safeWaitUntil(ctx, upstreamRes.body.cancel(), 'upstream_stale_cancel_failed', url.pathname);
+            return buildStaleKvResponse();
+          }
           const vary = (upstreamRes.headers.get('vary') || '').trim();
           const upstreamCc = (upstreamRes.headers.get('cache-control') || '').toLowerCase();
           const upstreamForbidsCache = /\b(?:no-store|private)\b/.test(upstreamCc);
@@ -740,14 +766,21 @@ export default {
             const contentType = cloned.headers.get('content-type') || '';
             if (kvKey && typeof env.EDGE_CACHE?.put === 'function' && contentType.toLowerCase().includes('application/json')) {
               const kvTtl = url.pathname === '/api/health' ? 900 : 3600;
+              const kvStorageTtl = url.pathname === '/api/health' ? 900 : 86_400 * 7;
               safeWaitUntil(
                 ctx,
                 cloned.clone().text().then((bodyText) => {
                   if (bodyText && bodyText.length <= 512_000) {
                     return env.EDGE_CACHE.put(
                       kvKey,
-                      JSON.stringify({ status: 200, contentType, body: bodyText }),
-                      { expirationTtl: kvTtl },
+                      JSON.stringify({
+                        status: 200,
+                        contentType,
+                        body: bodyText,
+                        cachedAt: Date.now(),
+                        staleAfterMs: kvTtl * 1000,
+                      }),
+                      { expirationTtl: kvStorageTtl },
                     );
                   }
                 }),

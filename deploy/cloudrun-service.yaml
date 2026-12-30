@@ -112,3 +112,20 @@ spec:
                 secretKeyRef:
                   name: property-crawl-r2-secret-access-key
                   key: latest
+            # Optional feature secrets (uncomment once created in Secret Manager):
+            # - name: GOOGLE_CLIENT_ID
+            #   valueFrom: { secretKeyRef: { name: property-crawl-google-client-id, key: latest } }
+            # - name: GOOGLE_CLIENT_SECRET
+            #   valueFrom: { secretKeyRef: { name: property-crawl-google-client-secret, key: latest } }
+            # - name: EDGE_ERROR_SINK_URL
+            #   valueFrom: { secretKeyRef: { name: property-crawl-edge-error-sink-url, key: latest } }
+            # - name: RESEND_API_KEY
+            #   valueFrom: { secretKeyRef: { name: property-crawl-resend-api-key, key: latest } }
+            # - name: STRIPE_SECRET_KEY
+            #   valueFrom: { secretKeyRef: { name: property-crawl-stripe-secret-key, key: latest } }
+            # - name: STRIPE_WEBHOOK_SECRET
+            #   valueFrom: { secretKeyRef: { name: property-crawl-stripe-webhook-secret, key: latest } }
+            # - name: AI_GATEWAY_API_KEY
+            #   valueFrom: { secretKeyRef: { name: property-crawl-ai-gateway-api-key, key: latest } }
+            # - name: COURTLISTENER_API_KEY
+            #   valueFrom: { secretKeyRef: { name: property-crawl-courtlistener-api-key, key: latest } }

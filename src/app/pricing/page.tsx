@@ -5,6 +5,7 @@ import { SiteFooter } from "@/components/site/site-footer";
 import { WorkspaceSessionProvider } from "@/components/workspace/workspace-shell";
 import { getRequestLocale } from "@/lib/i18n/server";
 import { getMessages } from "@/lib/i18n/messages";
+import { checkoutConfigured } from "@server/billing/stripe-checkout";
 
 export async function generateMetadata(): Promise<Metadata> {
   const locale = await getRequestLocale();
@@ -20,6 +21,7 @@ export default async function PricingPage() {
   const locale = await getRequestLocale();
   const m = getMessages(locale);
   const p = m.pricing;
+  const stripeLive = checkoutConfigured(process.env, "pro");
 
   const tiers = [
     {
@@ -37,7 +39,7 @@ export default async function PricingPage() {
       name: p.proName,
       price: p.proPrice,
       cadence: p.proCadence,
-      ctaLabel: p.proCta,
+      ctaLabel: stripeLive ? p.proCta : p.proBetaCta,
       ctaHref: "/account?tier=pro",
       highlight: true,
       features: p.proFeatures,
@@ -63,6 +65,11 @@ export default async function PricingPage() {
             <p className="text-label font-bold uppercase tracking-widest text-ink-3">{p.eyebrow}</p>
             <h1 className="mt-2 text-display font-semibold tracking-tight text-ink">{p.heading}</h1>
             <p className="mt-4 text-lead text-ink-2">{p.lead}</p>
+            {!stripeLive ? (
+              <p className="mt-4 rounded-control border border-condition-rule/40 bg-condition-wash px-4 py-2.5 text-meta font-medium text-condition">
+                {p.betaBanner}
+              </p>
+            ) : null}
           </div>
 
           <section aria-label={p.tiersAria} className="mt-12 grid gap-6 md:grid-cols-3">

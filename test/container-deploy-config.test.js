@@ -150,6 +150,13 @@ test('cloudflare/property-crawl-app defines a hardened Workers Paid Container co
   const envVars = buildContainerEnvVars({
     DATABASE_URL: 'postgres://user:pass@db.example:6543/postgres',
     SCRAPER_ADMIN_TOKEN: 'admin-tok',
+    GOOGLE_CLIENT_ID: 'gid.apps.googleusercontent.com',
+    GOOGLE_CLIENT_SECRET: 'gsec-test',
+    EDGE_ERROR_SINK_URL: 'https://edge.perfectproperty.bid/edge/telemetry/error',
+    SCRAPER_TIMEOUT_MS: '20000',
+    MAPILLARY_ACCESS_TOKEN: 'map-tok',
+    AI_GATEWAY_MODELS: 'model-a,model-b',
+    AI_GATEWAY_BASE_URL: 'https://ai-gateway.vercel.sh/v1',
     PROPERTY_API_URL: 'https://should-not-pass.example',
     UNRELATED_HOST_SECRET: 'must-be-dropped',
     EMPTY_VAR: '   ',
@@ -158,6 +165,13 @@ test('cloudflare/property-crawl-app defines a hardened Workers Paid Container co
   assert.equal(envVars.HOSTNAME, '0.0.0.0');
   assert.equal(envVars.DATABASE_URL, 'postgres://user:pass@db.example:6543/postgres');
   assert.equal(envVars.SCRAPER_ADMIN_TOKEN, 'admin-tok');
+  assert.equal(envVars.GOOGLE_CLIENT_ID, 'gid.apps.googleusercontent.com');
+  assert.equal(envVars.GOOGLE_CLIENT_SECRET, 'gsec-test');
+  assert.equal(envVars.EDGE_ERROR_SINK_URL, 'https://edge.perfectproperty.bid/edge/telemetry/error');
+  assert.equal(envVars.SCRAPER_TIMEOUT_MS, '20000');
+  assert.equal(envVars.MAPILLARY_ACCESS_TOKEN, 'map-tok');
+  assert.equal(envVars.AI_GATEWAY_MODELS, 'model-a,model-b');
+  assert.equal(envVars.AI_GATEWAY_BASE_URL, 'https://ai-gateway.vercel.sh/v1');
   assert.equal('PROPERTY_API_URL' in envVars, false);
   assert.equal('UNRELATED_HOST_SECRET' in envVars, false);
   assert.equal('EMPTY_VAR' in envVars, false);

@@ -9,8 +9,8 @@ const MAX_RUN_HISTORY = 200;
 
 export const DEFAULT_VERCEL_DAILY_CPU_MS = 240_000;
 export const DEFAULT_VERCEL_MONTHLY_CPU_MS = 5_400_000;
-export const DEFAULT_VERCEL_DAILY_INVOCATIONS = 3_000;
-export const DEFAULT_VERCEL_MONTHLY_INVOCATIONS = 90_000;
+export const DEFAULT_VERCEL_DAILY_INVOCATIONS = 15_000;
+export const DEFAULT_VERCEL_MONTHLY_INVOCATIONS = 150_000;
 export const DEFAULT_VERCEL_DAILY_CRON_RUNS = 6;
 
 export function retryDelayMs(attemptNumber) {
@@ -773,7 +773,7 @@ export class OperationsAgent {
 
       const isBillingDisabled = result.status === 402 || /DEPLOYMENT_DISABLED/i.test(String(result.body || ''));
       if (isBillingDisabled) {
-        const cooldownMs = Math.max(60_000, Number(this.env?.OPS_BREAKER_402_MS) || 60 * 60_000);
+        const cooldownMs = Math.max(60_000, Number(this.env?.OPS_BREAKER_402_MS) || 6 * 60 * 60_000);
         const pausedUntil = Date.now() + cooldownMs;
         const reason = result.status === 402 ? 'upstream_402_payment_required' : 'upstream_deployment_disabled';
         this.sql.exec(

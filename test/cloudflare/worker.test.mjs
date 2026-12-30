@@ -1367,7 +1367,8 @@ test('Cloudflare edge worker caches /api/health (900s), public analytics routes,
       await ctxP.flush();
       assert.equal(miss.headers.get('X-Edge-Cache'), 'MISS', `${p} should MISS first`);
       assert.equal(miss.headers.get('Cache-Control'), 'public, max-age=300, s-maxage=3600, stale-while-revalidate=43200');
-      assert.equal(kvStore.get(`edge_api:${p}`)?.opts?.expirationTtl, 3600);
+      assert.equal(kvStore.get(`edge_api:${p}`)?.opts?.expirationTtl, 604800);
+      assert.equal(JSON.parse(kvStore.get(`edge_api:${p}`).body).staleAfterMs, 3600_000);
       const hit = await worker.fetch(new Request(`https://edge.perfectproperty.bid${p}`), env, createCtx());
       assert.equal(hit.headers.get('X-Edge-Cache'), 'HIT', `${p} should HIT second`);
     }
@@ -1432,6 +1433,88 @@ test('Cloudflare edge worker caches /api/health (900s), public analytics routes,
     );
     assert.equal(piWithCookie.headers.get('X-Edge-Cache'), null);
     assert.equal(upstreamCalls, callsBeforePiCookie + 1);
+  } finally {
+    globalThis.caches = prevCaches;
+    globalThis.fetch = prevFetch;
+  }
+});
+
+test('Cloudflare edge worker serves STALE-KV-HIT on upstream 402 and defaults 402 breaker cooldown to 6 hours', async () => {
+  const prevCaches = globalThis.caches;
+  const prevFetch = globalThis.fetch;
+  globalThis.caches = { default: createMockCache() };
+
+  const kvStore = new Map();
+  kvStore.set(
+    'edge_api:/api/listings?limit=5',
+    JSON.stringify({
+      status: 200,
+      contentType: 'application/json; charset=utf-8',
+      body: JSON.stringify({ listings: [{ id: 'cached-1' }] }),
+      cachedAt: Date.now() - 120_000,
+      staleAfterMs: 60_000,
+    }),
+  );
+
+  globalThis.fetch = async () => new Response('Payment required DEPLOYMENT_DISABLED', { status: 402 });
+
+  try {
+    const env = {
+      ORIGIN_URL: 'https://property-crawl-api.vercel.app',
+      SCRAPER_ADMIN_TOKEN: 'edge-tok',
+      EDGE_CACHE: {
+        async get(key) {
+          const raw = kvStore.get(key);
+          return raw ? JSON.parse(raw) : null;
+        },
+        async put(key, value) {
+          kvStore.set(key, value);
+        },
+      },
+    };
+
+    const res = await worker.fetch(new Request('https://edge.perfectproperty.bid/api/listings?limit=5'), env, createCtx());
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get('X-Edge-Cache'), 'STALE-KV-HIT');
+    assert.match(res.headers.get('Warning') || '', /110/);
+    const json = await res.json();
+    assert.equal(json.listings[0].id, 'cached-1');
+
+    const db = new DatabaseSync(':memory:');
+    const ops = new OperationsAgent(
+      {
+        storage: {
+          sql: {
+            exec(query, ...params) {
+              if (params.length === 0 && !/^\s*SELECT\b/i.test(query)) {
+                db.exec(query);
+                return { toArray: () => [] };
+              }
+              const stmt = db.prepare(query);
+              if (/^\s*SELECT\b/i.test(query) || /\bRETURNING\b/i.test(query)) {
+                return { toArray: () => stmt.all(...params) };
+              }
+              stmt.run(...params);
+              return { toArray: () => [] };
+            },
+          },
+          async setAlarm() {},
+        },
+      },
+      env,
+    );
+    const beforeMs = Date.now();
+    const dispatch = await ops.fetch(
+      new Request('https://internal/dispatch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'next-slice', payload: { action: 'next-slice' } }),
+      }),
+    );
+    assert.equal(dispatch.status, 503);
+    const body = await dispatch.json();
+    assert.equal(body.circuitBreakerTripped, true);
+    assert.ok(body.pausedUntil >= beforeMs + 6 * 60 * 60_000 - 5_000, 'default 402 breaker cooldown should be 6h');
   } finally {
     globalThis.caches = prevCaches;
     globalThis.fetch = prevFetch;

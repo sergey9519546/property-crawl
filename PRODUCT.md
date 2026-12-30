@@ -27,21 +27,21 @@ Unlike retail MLS aggregators ("Zillow-style" portals) or seller-aligned auction
 
 ## Capabilities and Constraints
 
-- **Multi-source ingestion**: Ingests across 16 federal and county sources in two waves (Wave 1: Fannie, FDIC, Freddie, GSA, HUD, IRS, Marshals, Treasury, USDA, VA; Wave 2: Bid4Assets, CivilView, Landbank, ServiceLink, Sheriff, Trustee).
+- **Multi-source ingestion**: Tracks `288` catalog entries (`69` with a live adapter) across federal and county sources (`CONTEXT.md`; legacy `data.js` snapshot holds `16` v0 taxonomy entries).
 - **Zero-Fabrication Underwriting**: Never imputes `estLow`, `estHigh`, or ARV from opening bid or tax assessed value; requires explicit buyer assumptions when publisher valuations are absent.
 - **Legal & ToS Guardrails ($0 Liability Moat)**: Discovery and triage layer only. Zero cold homeowner outreach (avoids TCPA and statutory foreclosure consultant liabilities like CA Civil Code § 1695). Never bypasses CAPTCHAs, never violates `robots.txt`, and never bot-scrapes press portals with liquidated damages.
 - **Evidence-First Token Palette**: UI strictly speaks evidence tokens (`ink`, `paper`, `catch`, `yours`, `go`, `signature`).
 
 ## Brand Commitments
 
-- **Evidence Ink Identity**: `#181529` midnight ink, `#f5f6f7` cool paper, `#a92e14` persimmon catch-wash, `#ffe24a` sunlit butter signature, and `#0b7a56` celadon green.
+- **Evidence Ink Identity**: `#181529` midnight ink, `#f5f6f7` cool paper, `#b5302e` / `#8f2323` muted crimson catch, `#ffe24a` sunlit butter signature, and `#0b7a56` celadon green (`src/app/globals.css`).
 - **Color Grammar Rule**: Green is strictly prohibited from denoting "good deal" or "verified" (no distressed asset is safe by default); green is reserved exclusively for user actions and live feed indicators. Persimmon is reserved exclusively for liabilities, missing required terms, and the catch.
 - **Honest Scarcity**: Gaps in source data are drawn as explicit unknown blocks rather than masked with empty dashes or omitted rows.
 
 ## Evidence on Hand
 
 - Canonical Next.js 16 App Router UI in `src/` and Node HTTP API in `server/`.
-- Seed inventory in `data.js` and live store in `.cache/live-listings.json`.
+- Seed snapshot in `data.js` (v0 / test-double memory initialization) and live production storage in Supabase PostgreSQL + PostGIS (`46` migrations `003`–`048`).
 - Statutory distress catalog in `test/statutory-distress-catalog.test.js`.
 - Title-risk engine and notice parser in `server/intelligence/`.
 - Design token test suite in `test/design-tokens.test.mjs`.
